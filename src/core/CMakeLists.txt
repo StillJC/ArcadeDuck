@@ -297,6 +297,8 @@ add_library(core
   arcade/systems/konami/twinkle/konami_twinkle_uart.h
   arcade/systems/konami/twinkle/konami_twinkle_video.cpp
   arcade/systems/konami/twinkle/konami_twinkle_video.h
+  arcade/systems/konami/system573/konami_system573.cpp
+  arcade/systems/konami/system573/konami_system573.h
   arcade/systems/namco/system11/namco_system11.cpp
   arcade/systems/namco/system11/namco_system11.h
   arcade/third_party/h8_300h/emu.c
