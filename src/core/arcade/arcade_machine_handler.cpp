@@ -4,6 +4,7 @@
 #include "core/arcade/arcade_machine_handler.h"
 
 #include "core/arcade/systems/konami/konami.h"
+#include "core/arcade/systems/konami/system573/konami_system573.h"
 #include "core/arcade/systems/konami/twinkle/konami_twinkle.h"
 #include "core/arcade/systems/namco/system10/namco_system10.h"
 #include "core/arcade/systems/namco/system11/namco_system11.h"
@@ -322,6 +323,80 @@ public:
 private:
   std::optional<BIOS::Image> m_bios;
   std::optional<KonamiTwinkle::LoadedContent> m_content;
+};
+
+class KonamiSystem573Handler final : public MachineHandler
+{
+public:
+  VideoTimingStandard GetVideoTiming() const override { return VideoTimingStandard::NTSCDerived; }
+
+  bool Preflight(const BootContext& context, Error* error) override
+  {
+    if (!context.game_definition || !context.firmware_definition)
+    {
+      Error::SetStringView(error, "Missing Konami System 573 game or firmware definition.");
+      return false;
+    }
+
+    m_bios_variant = "std";
+    for (const Database::Property& property : context.game_definition->properties)
+    {
+      if (property.name == "biosVariant")
+      {
+        m_bios_variant = property.value;
+        break;
+      }
+    }
+
+    const std::string firmware_archive_path =
+      Path::Combine(EmuFolders::Bios, context.firmware_definition->archive_name);
+    m_bios = KonamiSystem573::LoadFirmwareBIOS(firmware_archive_path.c_str(), *context.firmware_definition,
+                                                m_bios_variant, error);
+    if (!m_bios.has_value())
+      return false;
+
+    m_h8_response = KonamiSystem573::LoadH8Response(firmware_archive_path.c_str(), *context.firmware_definition,
+                                                    m_bios_variant, error);
+    if (!m_h8_response.has_value())
+      return false;
+
+    m_storage = KonamiSystem573::LoadStorageContent(context.archive_path.c_str(), *context.game_definition, error);
+    return m_storage.has_value();
+  }
+
+  std::optional<u32> GetRAMSizeOverride() const override { return Bus::RAM_4MB_SIZE; }
+
+  void PrepareSharedHardware() const override { GPU::SetCXD8561QMode(true); }
+
+  bool Initialize(const BootContext& context, Error* error) override
+  {
+    if (!m_bios.has_value() || !m_h8_response.has_value() || !m_storage.has_value())
+    {
+      Error::SetStringView(error, "Invalid Konami System 573 boot content.");
+      return false;
+    }
+
+    if (!KonamiSystem573::Initialize(*m_bios, *m_h8_response, std::move(*m_storage)))
+    {
+      Error::SetStringView(error, "Failed to initialize the Konami System 573 base runtime.");
+      return false;
+    }
+
+    VERBOSE_LOG("KonamiSystem573.Loader dispatch_ready canonical_set='{}' profile='{}' bios_variant='{}'",
+                context.canonical_game_id, context.game_definition->hardware_profile, m_bios_variant);
+    return true;
+  }
+
+  const BIOS::Image* GetBIOSImageForSystemIdentity() const override
+  {
+    return m_bios.has_value() ? &m_bios.value() : nullptr;
+  }
+
+private:
+  std::string m_bios_variant;
+  std::optional<BIOS::Image> m_bios;
+  std::optional<KonamiSystem573::H8Response> m_h8_response;
+  std::optional<KonamiSystem573::LoadedStorage> m_storage;
 };
 
 class NamcoSystem11Handler final : public MachineHandler
@@ -1520,6 +1595,8 @@ std::unique_ptr<MachineHandler> CreateMachineHandler(std::string_view id)
     return std::make_unique<NamcoSystem10Handler>();
   if (id == "konami_twinkle")
     return std::make_unique<KonamiTwinkleHandler>();
+  if (id == "konami_system573")
+    return std::make_unique<KonamiSystem573Handler>();
   if (id == "namco_system11")
     return std::make_unique<NamcoSystem11Handler>();
   if (id == "namco_system12")

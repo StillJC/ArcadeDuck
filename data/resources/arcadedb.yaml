@@ -472,12 +472,16 @@ systems:
       archivePolicy: "complete_non_merged"
     bios:
       archive: "sys573.zip"
+      romRegions:
+        - { id: "maincpu:rom", size: 0x80000, width: 32, endianness: "little" }
+        - { id: "h8_response", size: 0x40, width: 8, endianness: "native" }
       roms:
-        - { name: "700a01.22g", size: 0x80000, crc32: "0x11812ef8", sha1: "e1284add4aaddd5337bd7f4e27614460d52b5b48", variant: "std" }
-        - { name: "700a01,gchgchmp.22g", size: 0x80000, crc32: "0x39ebb0ca", sha1: "9aab8c637dd2be84d79007e52f108abe92bf29dd", variant: "gchgchmp" }
-        - { name: "700b01.22g", size: 0x80000, crc32: "0x6cf852af", sha1: "a2421d0a494892c0e71003c96995ce8f945064dd", variant: "dsem2" }
-        - { name: "h8a01.bin", size: 0x40, crc32: "0x131e0359", sha1: "967f66578ebc0cf6b044d71af09b59bce1f4a1d0", variant: "std" }
-        - { name: "h8b01.bin", size: 0x40, crc32: "0x508b057d", sha1: "779177e6312ef272483eeb64a5e84bbae6e301f2", variant: "dsem2" }
+        - { role: "maincpu_rom_001", region: "maincpu:rom", name: "700a01.22g", size: 0x80000, crc32: "0x11812ef8", sha1: "e1284add4aaddd5337bd7f4e27614460d52b5b48", biosVariant: "std" }
+        - { role: "maincpu_rom_002", region: "maincpu:rom", name: "700a01,gchgchmp.22g", size: 0x80000, crc32: "0x39ebb0ca", sha1: "9aab8c637dd2be84d79007e52f108abe92bf29dd", biosVariant: "gchgchmp" }
+        - { role: "maincpu_rom_003", region: "maincpu:rom", name: "700b01.22g", size: 0x80000, crc32: "0x6cf852af", sha1: "a2421d0a494892c0e71003c96995ce8f945064dd", biosVariant: "dsem2" }
+        - { role: "h8_response_001", region: "h8_response", name: "h8a01.bin", size: 0x40, crc32: "0x131e0359", sha1: "967f66578ebc0cf6b044d71af09b59bce1f4a1d0", biosVariant: "std" }
+        - { role: "h8_response_002", region: "h8_response", name: "h8a01.bin", size: 0x40, crc32: "0x131e0359", sha1: "967f66578ebc0cf6b044d71af09b59bce1f4a1d0", biosVariant: "gchgchmp" }
+        - { role: "h8_response_003", region: "h8_response", name: "h8b01.bin", size: 0x40, crc32: "0x508b057d", sha1: "779177e6312ef272483eeb64a5e84bbae6e301f2", biosVariant: "dsem2" }
       undumpedRoms:
         - { name: "hd6473644h.18e", size: 0x8000, role: "mcu" }
 
@@ -16339,6 +16343,7 @@ games:
     undumpedRoms:
       - { role: "mcu_001", region: "mcu", name: "hd6473644h.18e", size: 0x8000, required: true }
     properties:
+      biosVariant: "gchgchmp"
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "konami573n"
       inputProfile: "hndlchmp"
@@ -17685,6 +17690,7 @@ games:
     undumpedRoms:
       - { role: "mcu_001", region: "mcu", name: "hd6473644h.18e", size: 0x8000, required: true }
     properties:
+      biosVariant: "gchgchmp"
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "gchgchmp"
       inputProfile: "gchgchmp"
@@ -22502,6 +22508,7 @@ games:
     media:
       - { role: "runtime", type: "chd_cdrom", name: "a40jab02", sha1: "2e4ed217a7e9f7c79abc9a1798556cc3649db30e", required: true, readOnly: true, companion: true }
     properties:
+      biosVariant: "dsem2"
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "mamboagg"
       inputProfile: "mamboagg"
@@ -22545,6 +22552,7 @@ games:
     media:
       - { role: "runtime", type: "chd_cdrom", name: "a40jab02", sha1: "2e4ed217a7e9f7c79abc9a1798556cc3649db30e", required: true, readOnly: true, companion: true }
     properties:
+      biosVariant: "dsem2"
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "mamboagga"
       inputProfile: "mamboagg"
@@ -23586,6 +23594,7 @@ games:
     media:
       - { role: "runtime", type: "chd_cdrom", name: "c23eaa02", sha1: "46868c97530db5be1b43ffa32744e3e12495c243", required: true, readOnly: true, companion: true, badDump: true }
     properties:
+      biosVariant: "dsem2"
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "dsem2"
       inputProfile: "ddr"

@@ -16,6 +16,7 @@
 #include "host.h"
 #include "interrupt_controller.h"
 #include "core/arcade/systems/konami/konami.h"
+#include "core/arcade/systems/konami/system573/konami_system573.h"
 #include "core/arcade/systems/konami/gq/konami_gq_eeprom.h"
 #include "core/arcade/systems/konami/gq/konami_gq_k056800.h"
 #include "core/arcade/systems/konami/gq/konami_gq_pcm.h"
@@ -1347,6 +1348,11 @@ u32 Bus::EXP1ReadHandler(VirtualMemoryAddress address)
     const u32 width = u32(1) << static_cast<u32>(size);
     return NamcoSystem12::ReadEXP1(width, offset);
   }
+  if (KonamiSystem573::IsActive())
+  {
+    const u32 width = u32(1) << static_cast<u32>(size);
+    return KonamiSystem573::ReadEXP1(width, offset);
+  }
   if (Konami::IsGQActive())
   {
     const u32 width = u32(1) << static_cast<u32>(size);
@@ -1534,6 +1540,14 @@ void Bus::EXP1WriteHandler(VirtualMemoryAddress address, u32 value)
       // generic EXP1 warning path; no write-side state is required here.
       return;
     }
+  }
+
+  if (KonamiSystem573::IsActive())
+  {
+    const u32 offset = address & EXP1_MASK;
+    const u32 width = u32(1) << static_cast<u32>(size);
+    if (KonamiSystem573::WriteEXP1(width, offset, value))
+      return;
   }
 
   if (Konami::IsGQActive())

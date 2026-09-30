@@ -3,19 +3,170 @@
 
 #pragma once
 
-// Konami System 573 experimental skeleton.
-//
-// Hardware direction:
-// - PlayStation-derived main CPU/GPU/SPU platform.
-// - Software/media commonly uses CD-ROM and onboard flash storage.
-// - Security, I/O and peripheral configurations vary significantly by title.
-// - Base-board behavior, media/storage, security and optional I/O should remain
-//   separated as implementation is added.
-//
-// This branch intentionally starts with a compile-only namespace. Runtime
-// integration, media loading, memory mapping, security, I/O and game gating
-// should be added as individually verified and reviewable milestones.
+#include "core/bios.h"
+#include "core/types.h"
+
+#include <array>
+#include <optional>
+#include <string_view>
+#include <vector>
+
+class Error;
+
+namespace Arcade::Database {
+struct FirmwareDefinition;
+struct GameDefinition;
+}
 
 namespace KonamiSystem573 {
+
+// System 573 peripherals are decoded inside the PlayStation EXP1 window
+// (physical 0x1F000000-0x1F7FFFFF). Keep the expansion-board window as a
+// separate target: hardware at 0x1F640000 varies by machine configuration.
+inline constexpr u32 EXP1_WINDOW_SIZE = 0x00800000;
+inline constexpr u32 H8_RESPONSE_SIZE = 0x40;
+using H8Response = std::array<u8, H8_RESPONSE_SIZE>;
+
+struct LoadedStorage
+{
+  std::vector<u8> internal_flash;
+  std::vector<u8> pccard1;
+  std::vector<u8> pccard2;
+};
+
+enum class EXP1Target : u8
+{
+  Unmapped = 0,
+  Flash,
+  BaseIO,
+  ATAPICommand,
+  ATAPIControl,
+  BankControl,
+  JVSReadyClear,
+  ATAPIReset,
+  Watchdog,
+  DigitalOutput,
+  Timekeeper,
+  Expansion,
+  JVSData,
+  SecurityLatch,
+};
+
+[[nodiscard]] constexpr EXP1Target DecodeEXP1Offset(u32 offset)
+{
+  if (offset >= EXP1_WINDOW_SIZE)
+    return EXP1Target::Unmapped;
+
+  const u32 page = offset >> 16;
+  if (page <= 0x3f)
+    return EXP1Target::Flash;
+
+  switch (page)
+  {
+    case 0x40:
+      return EXP1Target::BaseIO;
+    case 0x48:
+      return EXP1Target::ATAPICommand;
+    case 0x4c:
+      return EXP1Target::ATAPIControl;
+    case 0x50:
+      return EXP1Target::BankControl;
+    case 0x52:
+      return EXP1Target::JVSReadyClear;
+    case 0x56:
+      return EXP1Target::ATAPIReset;
+    case 0x5c:
+      return EXP1Target::Watchdog;
+    case 0x60:
+      return EXP1Target::DigitalOutput;
+    case 0x62:
+      return EXP1Target::Timekeeper;
+    case 0x64:
+      return EXP1Target::Expansion;
+    case 0x68:
+      return EXP1Target::JVSData;
+    case 0x6a:
+      return EXP1Target::SecurityLatch;
+    default:
+      return EXP1Target::Unmapped;
+  }
+}
+
+// Raw 16-bit values presented by the main-board I/O ASIC read mux.
+//
+// These are intentionally raw register values rather than title-specific input
+// semantics. The BIOS-matched H8 self-test response is overlaid on status bits
+// 7:4; JAMMA/JVS/security/ADC devices will populate the remaining fields as
+// those subsystems are connected in later milestones.
+struct BaseIOInputs
+{
+  u16 status = 0;
+  u16 misc = 0;
+  u16 jamma = 0;
+  u16 extra_player1 = 0;
+  u16 extra_player2 = 0;
+};
+
+// Verified main-board I/O register surface at EXP1 + 0x400000.
+//
+// The base-board path models the register latch/mux plus the verified H8/3644
+// startup self-test response. JVS/security/ADC behavior remains separate and is
+// added only when those devices have their own lifecycle/state.
+class BaseIOASIC
+{
+public:
+  static constexpr u16 CONTROL_ADC_DI = 0x0001;
+  static constexpr u16 CONTROL_ADC_CS = 0x0002;
+  static constexpr u16 CONTROL_ADC_CLK = 0x0004;
+  static constexpr u16 CONTROL_H8_CLK = 0x0100;
+
+  void Reset();
+  void SetH8Response(const H8Response& response) { m_h8_response = response; }
+
+  [[nodiscard]] u16 ReadRegister16(u32 byte_offset) const;
+  [[nodiscard]] bool WriteRegister16(u32 byte_offset, u16 value);
+
+  void SetInputs(const BaseIOInputs& inputs) { m_inputs = inputs; }
+
+  [[nodiscard]] const BaseIOInputs& GetInputs() const { return m_inputs; }
+  [[nodiscard]] u16 GetControl() const { return m_control; }
+
+  [[nodiscard]] bool GetADCDI() const { return (m_control & CONTROL_ADC_DI) != 0; }
+  [[nodiscard]] bool GetADCCS() const { return (m_control & CONTROL_ADC_CS) != 0; }
+  [[nodiscard]] bool GetADCClock() const { return (m_control & CONTROL_ADC_CLK) != 0; }
+  [[nodiscard]] bool GetH8Clock() const { return (m_control & CONTROL_H8_CLK) != 0; }
+
+private:
+  u16 m_control = 0;
+  BaseIOInputs m_inputs{};
+  H8Response m_h8_response{};
+  u32 m_h8_response_index = 0;
+};
+
+// Loads one validated System 573 BIOS variant from the structured sys573
+// firmware archive definition.
+std::optional<BIOS::Image> LoadFirmwareBIOS(const char* firmware_archive_path,
+                                            const Arcade::Database::FirmwareDefinition& firmware,
+                                            std::string_view bios_variant, Error* error);
+
+// Loads the BIOS-matched 64-byte host-visible H8/3644 self-test response.
+std::optional<H8Response> LoadH8Response(const char* firmware_archive_path,
+                                         const Arcade::Database::FirmwareDefinition& firmware,
+                                         std::string_view bios_variant, Error* error);
+
+// Loads raw motherboard flash / PCMCIA storage from the game archive.
+std::optional<LoadedStorage> LoadStorageContent(const char* archive_path,
+                                                const Arcade::Database::GameDefinition& game, Error* error);
+
+// System 573 runtime boundary. Initialize() installs the already validated BIOS,
+// H8 self-test response and raw storage images after shared Bus/GPU initialization,
+// then activates the EXP1 dispatcher.
+bool Initialize(const BIOS::Image& bios, const H8Response& h8_response, LoadedStorage&& storage);
+void Reset();
+void Shutdown();
+[[nodiscard]] bool IsActive();
+
+[[nodiscard]] u32 ReadEXP1(u32 width, u32 offset);
+[[nodiscard]] bool WriteEXP1(u32 width, u32 offset, u32 value);
 
 } // namespace KonamiSystem573

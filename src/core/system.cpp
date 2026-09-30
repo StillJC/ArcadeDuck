@@ -29,6 +29,7 @@
 #include "core/arcade/arcade_rom_loader.h"
 #include "core/arcade/arcade_save_state.h"
 #include "core/arcade/systems/konami/konami.h"
+#include "core/arcade/systems/konami/system573/konami_system573.h"
 #include "core/arcade/systems/namco/system10/namco_system10.h"
 #include "core/arcade/systems/konami/twinkle/konami_twinkle.h"
 #include "core/arcade/systems/namco/system11/namco_system11.h"
@@ -1607,6 +1608,8 @@ void System::ResetSystem()
 
   // These machine resets schedule or timestamp work against the global timing
   // epoch, so restart them only after InternalReset() has reset that epoch.
+  if (KonamiSystem573::IsActive())
+    KonamiSystem573::Reset();
   if (NamcoSystem11::IsActive())
     NamcoSystem11::Reset();
   if (NamcoSystem12::IsActive())
@@ -2259,6 +2262,7 @@ void System::DestroySystem()
   Konami::ShutdownGQ();
   NamcoSystem10::Shutdown();
   KonamiTwinkle::Shutdown();
+  KonamiSystem573::Shutdown();
   NamcoSystem11::Shutdown();
   NamcoSystem12::Shutdown();
   SonyZN::Shutdown();
