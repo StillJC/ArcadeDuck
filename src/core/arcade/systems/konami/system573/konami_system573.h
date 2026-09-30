@@ -32,6 +32,7 @@ struct LoadedStorage
   std::vector<u8> internal_flash;
   std::vector<u8> pccard1;
   std::vector<u8> pccard2;
+  std::vector<u8> security_eeprom;
 };
 
 enum class EXP1Target : u8
