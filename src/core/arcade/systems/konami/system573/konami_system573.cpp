@@ -12,9 +12,11 @@
 #include "util/cd_image.h"
 
 #include "common/error.h"
+#include "common/file_system.h"
 #include "common/log.h"
 #include "common/md5_digest.h"
 #include "common/minizip_helpers.h"
+#include "common/path.h"
 #include "common/sha1_digest.h"
 #include "common/string_util.h"
 
@@ -54,6 +56,11 @@ constexpr u32 TIMEKEEPER_TRACE_LIMIT = 512;
 constexpr u32 SECURITY_TRACE_LIMIT = 512;
 constexpr u32 SECURITY_LATCH_TRACE_LIMIT = 96;
 constexpr u32 X76F041_IMAGE_SIZE = 0x224;
+constexpr u32 X76F100_IMAGE_SIZE = 0x84;
+constexpr u32 ZS01_IMAGE_SIZE = 0x8c;
+constexpr u32 DS2401_SERIAL_SIZE = 8;
+constexpr u32 PCCARD_SLOT_COUNT = 2;
+constexpr u32 PCCARD_MAX_BANKS = 8;
 constexpr u16 BASE_IO_MISC_SECURITY_SDA = UINT16_C(0x0004);
 
 constexpr u8 ATA_STATUS_BSY = UINT8_C(0x80);
@@ -1766,6 +1773,7 @@ struct RuntimeState
   X76F041Security security;
   M48T58State timekeeper;
   LoadedStorage storage;
+  SetPeripherals peripherals;
   u16 bank_control = 0;
 };
 
@@ -1910,11 +1918,13 @@ enum class StorageDevice : u8
 {
   InternalFlash,
   PCCard1,
+  PCCard2,
 };
 
 struct StorageROMTarget
 {
   StorageDevice device;
+  u32 capacity_mb;
   u8 bank;
   bool upper;
 };
@@ -1925,24 +1935,223 @@ struct StorageROMTarget
     "29f016a.31m", "29f016a.31l", "29f016a.31j", "29f016a.31h"};
   static constexpr std::array<std::string_view, 4> INTERNAL_UPPER = {
     "29f016a.27m", "29f016a.27l", "29f016a.27j", "29f016a.27h"};
-  static constexpr std::array<std::string_view, 4> PCCARD1_LOWER = {
-    "pccard1:16mb:1l", "pccard1:16mb:2l", "pccard1:16mb:3l", "pccard1:16mb:4l"};
-  static constexpr std::array<std::string_view, 4> PCCARD1_UPPER = {
-    "pccard1:16mb:1u", "pccard1:16mb:2u", "pccard1:16mb:3u", "pccard1:16mb:4u"};
 
   for (u8 bank = 0; bank < 4; bank++)
   {
     if (region == INTERNAL_LOWER[bank])
-      return StorageROMTarget{StorageDevice::InternalFlash, bank, false};
+      return StorageROMTarget{StorageDevice::InternalFlash, 16, bank, false};
     if (region == INTERNAL_UPPER[bank])
-      return StorageROMTarget{StorageDevice::InternalFlash, bank, true};
-    if (region == PCCARD1_LOWER[bank])
-      return StorageROMTarget{StorageDevice::PCCard1, bank, false};
-    if (region == PCCARD1_UPPER[bank])
-      return StorageROMTarget{StorageDevice::PCCard1, bank, true};
+      return StorageROMTarget{StorageDevice::InternalFlash, 16, bank, true};
   }
 
+  // PCMCIA flash card chips are named pccard<slot>:<capacity>mb:<bank><l|u>, with banks counted from 1.
+  const std::vector<std::string_view> fields = StringUtil::SplitString(region, ':', false);
+  if (fields.size() != 3 || (fields[0] != "pccard1" && fields[0] != "pccard2") || !fields[1].ends_with("mb") ||
+      fields[2].size() != 2)
+  {
+    return std::nullopt;
+  }
+
+  const std::optional<u32> capacity_mb = StringUtil::FromChars<u32>(fields[1].substr(0, fields[1].size() - 2));
+  const char bank_digit = fields[2][0];
+  const char lane = fields[2][1];
+  if (!capacity_mb.has_value() || (*capacity_mb != 16 && *capacity_mb != 32) || bank_digit < '1' ||
+      static_cast<u32>(bank_digit - '0') > (*capacity_mb / 4) || (lane != 'l' && lane != 'u'))
+  {
+    return std::nullopt;
+  }
+
+  return StorageROMTarget{(fields[0] == "pccard1") ? StorageDevice::PCCard1 : StorageDevice::PCCard2, *capacity_mb,
+                          static_cast<u8>(bank_digit - '1'), lane == 'u'};
+}
+
+[[nodiscard]] SecurityCassette* DecodeCassetteRegion(LoadedStorage& storage, std::string_view region, bool* serial)
+{
+  *serial = region.ends_with(":id");
+  if (region == "cassette:game:eeprom" || region == "cassette:game:id")
+    return &storage.game_cassette;
+  if (region == "cassette:install:eeprom" || region == "cassette:install:id")
+    return &storage.install_cassette;
+  return nullptr;
+}
+
+[[nodiscard]] const std::string* FindGameProperty(const Arcade::Database::GameDefinition& game, std::string_view name)
+{
+  for (const Arcade::Database::Property& property : game.properties)
+  {
+    if (property.name == name)
+      return &property.value;
+  }
+  return nullptr;
+}
+
+[[nodiscard]] std::optional<SecurityDeviceType> ParseSecurityDeviceType(std::string_view value)
+{
+  if (StringUtil::EqualNoCase(value, "none"))
+    return SecurityDeviceType::None;
+  if (StringUtil::EqualNoCase(value, "x76f041"))
+    return SecurityDeviceType::X76F041;
+  if (StringUtil::EqualNoCase(value, "x76f100"))
+    return SecurityDeviceType::X76F100;
+  if (StringUtil::EqualNoCase(value, "zs01"))
+    return SecurityDeviceType::ZS01;
   return std::nullopt;
+}
+
+[[nodiscard]] const char* GetSecurityDeviceTypeName(SecurityDeviceType type)
+{
+  switch (type)
+  {
+    case SecurityDeviceType::X76F041:
+      return "X76F041";
+    case SecurityDeviceType::X76F100:
+      return "X76F100";
+    case SecurityDeviceType::ZS01:
+      return "ZS01";
+    default:
+      return "none";
+  }
+}
+
+[[nodiscard]] u32 GetSecurityImageSize(SecurityDeviceType type)
+{
+  switch (type)
+  {
+    case SecurityDeviceType::X76F041:
+      return X76F041_IMAGE_SIZE;
+    case SecurityDeviceType::X76F100:
+      return X76F100_IMAGE_SIZE;
+    case SecurityDeviceType::ZS01:
+      return ZS01_IMAGE_SIZE;
+    default:
+      return 0;
+  }
+}
+
+[[nodiscard]] std::optional<PCCardType> ParsePCCardType(std::string_view value)
+{
+  if (StringUtil::EqualNoCase(value, "none"))
+    return PCCardType::None;
+  if (StringUtil::EqualNoCase(value, "flash16"))
+    return PCCardType::Flash16MB;
+  if (StringUtil::EqualNoCase(value, "flash32"))
+    return PCCardType::Flash32MB;
+  if (StringUtil::EqualNoCase(value, "dual64"))
+    return PCCardType::KonamiDual64MB;
+  return std::nullopt;
+}
+
+[[nodiscard]] const char* GetPCCardTypeName(PCCardType type)
+{
+  switch (type)
+  {
+    case PCCardType::Flash16MB:
+      return "flash16";
+    case PCCardType::Flash32MB:
+      return "flash32";
+    case PCCardType::KonamiDual64MB:
+      return "dual64";
+    default:
+      return "none";
+  }
+}
+
+[[nodiscard]] u32 GetPCCardCapacityMB(PCCardType type)
+{
+  switch (type)
+  {
+    case PCCardType::Flash16MB:
+      return 16;
+    case PCCardType::Flash32MB:
+      return 32;
+    case PCCardType::KonamiDual64MB:
+      return 64;
+    default:
+      return 0;
+  }
+}
+
+bool ReadSecurityProperty(const Arcade::Database::GameDefinition& game, std::string_view name, bool required,
+                          SecurityDeviceType* type, Error* error)
+{
+  const std::string* value = FindGameProperty(game, name);
+  if (!value)
+  {
+    if (!required)
+      return true;
+
+    Error::SetStringFmt(error, "Konami System 573 set '{}' does not define the '{}' property.", game.id, name);
+    return false;
+  }
+
+  const std::optional<SecurityDeviceType> parsed = ParseSecurityDeviceType(*value);
+  if (!parsed.has_value())
+  {
+    Error::SetStringFmt(error, "Konami System 573 set '{}' has unknown {} '{}'.", game.id, name, *value);
+    return false;
+  }
+
+  *type = *parsed;
+  return true;
+}
+
+bool ReadPCCardProperty(const Arcade::Database::GameDefinition& game, std::string_view name, PCCardType* type,
+                        Error* error)
+{
+  const std::string* value = FindGameProperty(game, name);
+  if (!value)
+    return true;
+
+  const std::optional<PCCardType> parsed = ParsePCCardType(*value);
+  if (!parsed.has_value())
+  {
+    Error::SetStringFmt(error, "Konami System 573 set '{}' has unknown {} '{}'.", game.id, name, *value);
+    return false;
+  }
+
+  *type = *parsed;
+  return true;
+}
+
+struct SubBoardDescriptor
+{
+  std::string_view token;
+  SubBoard board;
+  bool has_firmware;
+};
+
+// The token is also the firmware id of the board's archive in the system definition.
+constexpr std::array<SubBoardDescriptor, 6> SUB_BOARDS = {{
+  {"analog_io", SubBoard::AnalogIO, false},
+  {"k573_dio", SubBoard::DigitalIO, true},
+  {"k573_kara", SubBoard::Karaoke, true},
+  {"k573_mcr", SubBoard::MemoryCardReader, true},
+  {"k573_msu", SubBoard::MultiSessionUnit, true},
+  {"k573_npu", SubBoard::NetworkUnit, true},
+}};
+
+[[nodiscard]] const SubBoardDescriptor* FindSubBoard(std::string_view token)
+{
+  for (const SubBoardDescriptor& descriptor : SUB_BOARDS)
+  {
+    if (descriptor.token == token)
+      return &descriptor;
+  }
+  return nullptr;
+}
+
+[[nodiscard]] std::string FindSubBoardArchive(std::string_view archive_path, std::string_view bios_directory,
+                                              std::string_view archive_name)
+{
+  const std::string beside_set = Path::Combine(Path::GetDirectory(archive_path), archive_name);
+  if (FileSystem::FileExists(beside_set.c_str()))
+    return beside_set;
+
+  const std::string in_bios_directory = Path::Combine(bios_directory, archive_name);
+  if (FileSystem::FileExists(in_bios_directory.c_str()))
+    return in_bios_directory;
+
+  return {};
 }
 
 bool LoadGameROMMember(const char* archive_path, const Arcade::Database::ROMDefinition& rom, std::vector<u8>* data,
@@ -2432,6 +2641,16 @@ bool WriteBaseIO(u32 width, u32 byte_offset, u32 value)
   return io.WriteRegister16(0, static_cast<u16>(value));
 }
 
+[[nodiscard]] const char* GetSubBoardToken(SubBoard board)
+{
+  for (const SubBoardDescriptor& descriptor : SUB_BOARDS)
+  {
+    if (descriptor.board == board)
+      return descriptor.token.data();
+  }
+  return "unknown";
+}
+
 } // namespace
 
 static_assert(DecodeEXP1Offset(0x000000) == EXP1Target::Flash);
@@ -2553,40 +2772,88 @@ std::optional<LoadedStorage> LoadStorageContent(const char* archive_path,
 {
   LoadedStorage storage;
   std::array<u8, 4> internal_lane_mask{};
-  std::array<u8, 4> pccard1_lane_mask{};
+  std::array<std::array<u8, PCCARD_MAX_BANKS>, PCCARD_SLOT_COUNT> pccard_lane_mask{};
+  std::array<u32, PCCARD_SLOT_COUNT> pccard_image_capacity_mb{};
   u32 recognized_rom_count = 0;
 
-  bool security_eeprom_loaded = false;
+  if (!ReadSecurityProperty(game, "gameCassette", true, &storage.game_cassette.type, error) ||
+      !ReadSecurityProperty(game, "installCassette", false, &storage.install_cassette.type, error) ||
+      !ReadPCCardProperty(game, "pcCard1", &storage.pccard1_type, error) ||
+      !ReadPCCardProperty(game, "pcCard2", &storage.pccard2_type, error))
+  {
+    return std::nullopt;
+  }
 
   for (const Arcade::Database::ROMDefinition& rom : game.roms)
   {
-    if (rom.region == "cassette:game:eeprom" && rom.size == X76F041_IMAGE_SIZE)
+    const std::string_view region = rom.region;
+
+    // These entries select the BIOS and H8 response, which are loaded from the system archive.
+    if (region == "maincpu:rom" || region == "h8_response")
+      continue;
+
+    bool is_serial = false;
+    if (SecurityCassette* cassette = DecodeCassetteRegion(storage, region, &is_serial))
     {
-      if (security_eeprom_loaded)
+      if (is_serial ? (rom.size != DS2401_SERIAL_SIZE || cassette->serial.has_value()) : !cassette->image.empty())
       {
-        Error::SetStringFmt(error, "Konami System 573 set '{}' defines more than one X76F041 game cassette image.",
-                            game.id);
+        Error::SetStringFmt(error, "Konami System 573 set '{}' region '{}' is invalid or defined more than once.",
+                            game.id, region);
         return std::nullopt;
       }
 
-      if (!LoadGameROMMember(archive_path, rom, &storage.security_eeprom, error))
+      std::vector<u8> data;
+      if (!LoadGameROMMember(archive_path, rom, &data, error))
         return std::nullopt;
 
-      security_eeprom_loaded = true;
+      if (is_serial)
+      {
+        DS2401Serial serial;
+        std::copy_n(data.begin(), serial.size(), serial.begin());
+        cassette->serial = serial;
+      }
+      else
+      {
+        cassette->image = std::move(data);
+      }
       continue;
     }
 
-    const std::optional<StorageROMTarget> target = DecodeStorageROMRegion(rom.region);
-    if (!target.has_value())
+    if (region == "ds2401_id" || region == "m48t58")
     {
-      if (rom.region.starts_with("pccard1:") || rom.region.starts_with("pccard2:"))
+      const bool is_timekeeper = (region == "m48t58");
+      const u32 expected_size = is_timekeeper ? M48T58_DATA_SIZE : DS2401_SERIAL_SIZE;
+      if (rom.size != expected_size || (is_timekeeper ? !storage.timekeeper_image.empty() :
+                                                        storage.digital_board_id.has_value()))
       {
-        WARNING_LOG(
-          "Unsupported raw System 573 storage region '{}' is being skipped so the game remains launchable.",
-          rom.region);
-        continue;
+        Error::SetStringFmt(error, "Konami System 573 set '{}' region '{}' is invalid or defined more than once.",
+                            game.id, region);
+        return std::nullopt;
+      }
+
+      std::vector<u8> data;
+      if (!LoadGameROMMember(archive_path, rom, &data, error))
+        return std::nullopt;
+
+      if (is_timekeeper)
+      {
+        storage.timekeeper_image = std::move(data);
+      }
+      else
+      {
+        DS2401Serial serial;
+        std::copy_n(data.begin(), serial.size(), serial.begin());
+        storage.digital_board_id = serial;
       }
       continue;
+    }
+
+    const std::optional<StorageROMTarget> target = DecodeStorageROMRegion(region);
+    if (!target.has_value())
+    {
+      Error::SetStringFmt(error, "Konami System 573 set '{}' ROM '{}' uses unrecognised storage region '{}'.",
+                          game.id, rom.name, region);
+      return std::nullopt;
     }
 
     if (rom.size != STORAGE_CHIP_SIZE)
@@ -2605,36 +2872,46 @@ std::optional<LoadedStorage> LoadStorageContent(const char* archive_path,
       return std::nullopt;
 
     std::vector<u8>* destination = nullptr;
-    std::array<u8, 4>* lane_mask = nullptr;
+    u8* lane_mask = nullptr;
     if (target->device == StorageDevice::InternalFlash)
     {
       if (storage.internal_flash.empty())
         storage.internal_flash.resize(INTERNAL_FLASH_SIZE, UINT8_C(0xff));
       destination = &storage.internal_flash;
-      lane_mask = &internal_lane_mask;
+      lane_mask = &internal_lane_mask[target->bank];
     }
     else
     {
-      if (storage.pccard1.empty())
-        storage.pccard1.resize(PCCARD_16MB_SIZE, UINT8_C(0xff));
-      destination = &storage.pccard1;
-      lane_mask = &pccard1_lane_mask;
+      const u32 slot = (target->device == StorageDevice::PCCard1) ? 0 : 1;
+      std::vector<u8>& card = (slot == 0) ? storage.pccard1 : storage.pccard2;
+      if (card.empty())
+      {
+        pccard_image_capacity_mb[slot] = target->capacity_mb;
+        card.resize(static_cast<size_t>(target->capacity_mb) * 1024 * 1024, UINT8_C(0xff));
+      }
+      else if (pccard_image_capacity_mb[slot] != target->capacity_mb)
+      {
+        Error::SetStringFmt(error, "Konami System 573 set '{}' mixes PCMCIA slot {} capacities.", game.id, slot + 1);
+        return std::nullopt;
+      }
+      destination = &card;
+      lane_mask = &pccard_lane_mask[slot][target->bank];
     }
 
     const u8 lane_bit = target->upper ? UINT8_C(0x02) : UINT8_C(0x01);
-    if (((*lane_mask)[target->bank] & lane_bit) != 0)
+    if ((*lane_mask & lane_bit) != 0)
     {
-      Error::SetStringFmt(error, "Konami System 573 storage region '{}' is defined more than once.", rom.region);
+      Error::SetStringFmt(error, "Konami System 573 storage region '{}' is defined more than once.", region);
       return std::nullopt;
     }
 
     InterleaveStorageChip(std::span<u8>(*destination), target->bank, target->upper, std::span<const u8>(chip));
-    (*lane_mask)[target->bank] |= lane_bit;
+    *lane_mask |= lane_bit;
     recognized_rom_count++;
   }
 
-  const auto validate_lane_pairs = [&](const std::array<u8, 4>& masks, std::string_view device_name) -> bool {
-    for (u8 bank = 0; bank < 4; bank++)
+  const auto validate_lane_masks = [&](std::span<const u8> masks, std::string_view device_name) -> bool {
+    for (size_t bank = 0; bank < masks.size(); bank++)
     {
       if (masks[bank] != 0 && masks[bank] != UINT8_C(0x03))
       {
@@ -2645,10 +2922,49 @@ std::optional<LoadedStorage> LoadStorageContent(const char* archive_path,
     return true;
   };
 
-  if (!validate_lane_pairs(internal_lane_mask, "internal flash") ||
-      !validate_lane_pairs(pccard1_lane_mask, "PCMCIA slot 1"))
+  if (!validate_lane_masks(internal_lane_mask, "internal flash") ||
+      !validate_lane_masks(pccard_lane_mask[0], "PCMCIA slot 1") ||
+      !validate_lane_masks(pccard_lane_mask[1], "PCMCIA slot 2"))
   {
     return std::nullopt;
+  }
+
+  // The cassette type comes from the set definition, so a mismatching image is a data error
+  // rather than something to infer a different device from.
+  const auto validate_cassette = [&](const SecurityCassette& cassette, std::string_view name) -> bool {
+    if (cassette.type == SecurityDeviceType::None)
+    {
+      if (!cassette.image.empty() || cassette.serial.has_value())
+      {
+        Error::SetStringFmt(error, "Konami System 573 set '{}' provides {} cassette content but no cassette device.",
+                            game.id, name);
+        return false;
+      }
+      return true;
+    }
+
+    if (!cassette.image.empty() && cassette.image.size() != GetSecurityImageSize(cassette.type))
+    {
+      Error::SetStringFmt(error, "Konami System 573 set '{}' {} cassette image is {} bytes, expected {} for {}.",
+                          game.id, name, cassette.image.size(), GetSecurityImageSize(cassette.type),
+                          GetSecurityDeviceTypeName(cassette.type));
+      return false;
+    }
+    return true;
+  };
+
+  if (!validate_cassette(storage.game_cassette, "game") || !validate_cassette(storage.install_cassette, "install"))
+    return std::nullopt;
+
+  const std::array<PCCardType, PCCARD_SLOT_COUNT> pccard_types = {storage.pccard1_type, storage.pccard2_type};
+  for (u32 slot = 0; slot < PCCARD_SLOT_COUNT; slot++)
+  {
+    if (pccard_image_capacity_mb[slot] != 0 && pccard_image_capacity_mb[slot] != GetPCCardCapacityMB(pccard_types[slot]))
+    {
+      Error::SetStringFmt(error, "Konami System 573 set '{}' provides a {} MB image for PCMCIA slot {} defined as {}.",
+                          game.id, pccard_image_capacity_mb[slot], slot + 1, GetPCCardTypeName(pccard_types[slot]));
+      return std::nullopt;
+    }
   }
 
   if (recognized_rom_count == 0)
@@ -2656,20 +2972,138 @@ std::optional<LoadedStorage> LoadStorageContent(const char* archive_path,
     // The System 573 main board has an onboard 16 MiB 29F016 flash device even
     // for titles whose game content is installed from CD or otherwise lives on
     // an expansion card. Start with an erased device instead of making the
-    // absence of a currently-supported raw storage definition a launch blocker.
+    // absence of flash images a launch blocker.
     storage.internal_flash.resize(INTERNAL_FLASH_SIZE, UINT8_C(0xff));
-    WARNING_LOG(
-      "Unsupported raw flash/PCMCIA storage definitions are non-fatal for System 573 set '{}'; "
-      "using blank 16 MiB onboard flash for launch/testing.",
-      game.id);
+    WARNING_LOG("System 573 set '{}' defines no dumped flash or PCMCIA images; using a blank 16 MiB onboard flash.",
+                game.id);
   }
 
-  VERBOSE_LOG(
-    "Loaded System 573 raw storage from '{}': internal_flash={} bytes pccard1={} bytes pccard2={} bytes "
-    "security_eeprom={} bytes.",
-    archive_path, storage.internal_flash.size(), storage.pccard1.size(), storage.pccard2.size(),
-    storage.security_eeprom.size());
+  VERBOSE_LOG("Loaded System 573 set content from '{}': internal_flash={} bytes pccard1={} bytes pccard2={} bytes.",
+              archive_path, storage.internal_flash.size(), storage.pccard1.size(), storage.pccard2.size());
   return storage;
+}
+
+std::optional<SetPeripherals> LoadPeripherals(std::string_view archive_path, std::string_view bios_directory,
+                                              const Arcade::Database::GameDefinition& game,
+                                              const Arcade::Database::SystemDefinition& system, Error* error)
+{
+  SetPeripherals peripherals;
+
+  const auto locate_disc = [&](std::string_view role) {
+    DiscImage disc;
+    if (const Arcade::Database::MediaDefinition* media = Arcade::Database::GetMediaByRole(game, role))
+    {
+      disc.name = media->name;
+      disc.path = Arcade::Database::GetCompanionMediaPath(archive_path, game, *media);
+      disc.sha1 = media->sha1;
+      disc.required = media->required;
+      disc.bad_dump = media->bad_dump;
+      disc.present = FileSystem::FileExists(disc.path.c_str());
+    }
+    else if (const Arcade::Database::MediaDefinition* undumped = Arcade::Database::GetUndumpedMediaByRole(game, role))
+    {
+      disc.name = undumped->name;
+      disc.required = undumped->required;
+      disc.undumped = true;
+    }
+    return disc;
+  };
+  peripherals.install_disc = locate_disc("install");
+  peripherals.multisession_disc = locate_disc("multisession");
+
+  const std::string* sub_boards = FindGameProperty(game, "subBoards");
+  if (!sub_boards)
+    return peripherals;
+
+  for (const std::string_view token : StringUtil::SplitString(*sub_boards, ',', true))
+  {
+    const SubBoardDescriptor* descriptor = FindSubBoard(token);
+    if (!descriptor)
+    {
+      Error::SetStringFmt(error, "Konami System 573 set '{}' lists unknown sub-board '{}'.", game.id, token);
+      return std::nullopt;
+    }
+
+    SubBoardContent& board = peripherals.sub_boards.emplace_back();
+    board.board = descriptor->board;
+    if (!descriptor->has_firmware)
+      continue;
+
+    board.firmware_id = std::string(descriptor->token);
+    const Arcade::Database::FirmwareDefinition* firmware =
+      Arcade::Database::GetFirmwareDefinition(system, descriptor->token);
+    if (!firmware)
+    {
+      Error::SetStringFmt(error, "Konami System 573 has no firmware definition for sub-board '{}' required by '{}'.",
+                          descriptor->token, game.id);
+      return std::nullopt;
+    }
+
+    // The devices behind these archives are not modelled yet, so an unusable archive is reported
+    // without preventing the set from launching.
+    const std::string archive = FindSubBoardArchive(archive_path, bios_directory, firmware->archive_name);
+    if (archive.empty())
+    {
+      WARNING_LOG("System 573 set '{}' requires sub-board firmware '{}' but '{}' was not found next to the set or in "
+                  "'{}'.",
+                  game.id, firmware->id, firmware->archive_name, bios_directory);
+      continue;
+    }
+
+    Error archive_error;
+    bool loaded = true;
+    for (const Arcade::Database::ROMDefinition& rom : firmware->roms)
+    {
+      FirmwareImage image;
+      image.name = rom.name;
+      if (!LoadROMMember(archive.c_str(), rom, &image.data, &archive_error))
+      {
+        WARNING_LOG("System 573 sub-board firmware '{}' is unusable: {}", firmware->id, archive_error.GetDescription());
+        loaded = false;
+        break;
+      }
+      board.firmware.push_back(std::move(image));
+    }
+
+    board.firmware_available = loaded;
+    if (!loaded)
+      board.firmware.clear();
+  }
+
+  return peripherals;
+}
+
+void LogSetContent(const LoadedStorage& storage, const SetPeripherals& peripherals)
+{
+  const auto describe_cassette = [](const SecurityCassette& cassette) {
+    return fmt::format("{} image={}B ds2401={}", GetSecurityDeviceTypeName(cassette.type), cassette.image.size(),
+                       cassette.serial.has_value() ? "yes" : "no");
+  };
+  const auto describe_disc = [](const DiscImage& disc) {
+    if (disc.name.empty())
+      return std::string("none");
+
+    return fmt::format("{}({}){}{}", disc.name, disc.undumped ? "undumped" : (disc.present ? "present" : "missing"),
+                       disc.required ? ",required" : "", disc.bad_dump ? ",baddump" : "");
+  };
+
+  std::string boards;
+  for (const SubBoardContent& board : peripherals.sub_boards)
+  {
+    if (!boards.empty())
+      boards += ' ';
+    boards += GetSubBoardToken(board.board);
+    if (!board.firmware_id.empty())
+      boards += board.firmware_available ? "(firmware)" : "(no firmware)";
+  }
+
+  INFO_LOG("System 573 set content: game_cassette=[{}] install_cassette=[{}] pccard1={}/{}B pccard2={}/{}B "
+           "digital_board_id={} m48t58={}B install_disc={} multisession_disc={} sub_boards=[{}]",
+           describe_cassette(storage.game_cassette), describe_cassette(storage.install_cassette),
+           GetPCCardTypeName(storage.pccard1_type), storage.pccard1.size(), GetPCCardTypeName(storage.pccard2_type),
+           storage.pccard2.size(), storage.digital_board_id.has_value() ? "yes" : "no",
+           storage.timekeeper_image.size(), describe_disc(peripherals.install_disc),
+           describe_disc(peripherals.multisession_disc), boards);
 }
 
 void DMARead(u32* words, u32 word_count)
@@ -2684,7 +3118,7 @@ void DMARead(u32* words, u32 word_count)
 }
 
 bool Initialize(const BIOS::Image& bios, const H8Response& h8_response, LoadedStorage&& storage,
-                std::unique_ptr<CDImage> media)
+                SetPeripherals&& peripherals, std::unique_ptr<CDImage> media)
 {
   Shutdown();
 
@@ -2696,9 +3130,13 @@ bool Initialize(const BIOS::Image& bios, const H8Response& h8_response, LoadedSt
   s_runtime.emplace();
   s_runtime->base_io.SetH8Response(h8_response);
   s_runtime->storage = std::move(storage);
+  s_runtime->peripherals = std::move(peripherals);
   s_runtime->atapi.SetMedia(std::move(media));
-  if (!s_runtime->storage.security_eeprom.empty())
-    s_runtime->security.LoadImage(std::span<const u8>(s_runtime->storage.security_eeprom));
+  if (s_runtime->storage.game_cassette.type == SecurityDeviceType::X76F041 &&
+      !s_runtime->storage.game_cassette.image.empty())
+  {
+    s_runtime->security.LoadImage(std::span<const u8>(s_runtime->storage.game_cassette.image));
+  }
   s_atapi_trace_count = 0;
   s_storage_trace_count = 0;
   s_timekeeper_trace_count = 0;
@@ -2708,9 +3146,10 @@ bool Initialize(const BIOS::Image& bios, const H8Response& h8_response, LoadedSt
 
   INFO_LOG(
     "System 573 base runtime activated with BIOS/H8 response, raw storage and security cassette: "
-    "internal_flash={} pccard1={} pccard2={} security_eeprom={} security_x76f041={}.",
+    "internal_flash={} pccard1={} pccard2={} game_cassette={} ({} bytes) security_x76f041={}.",
     s_runtime->storage.internal_flash.size(), s_runtime->storage.pccard1.size(), s_runtime->storage.pccard2.size(),
-    s_runtime->storage.security_eeprom.size(), s_runtime->security.IsPresent());
+    GetSecurityDeviceTypeName(s_runtime->storage.game_cassette.type), s_runtime->storage.game_cassette.image.size(),
+    s_runtime->security.IsPresent());
   return true;
 }
 
@@ -2731,10 +3170,11 @@ void Reset()
   inputs.extra_player1 = UINT16_C(0x0F00); // P1 buttons 4/5/6 and TEST inactive.
   inputs.extra_player2 = UINT16_C(0x0F00); // P2 buttons 4/5/6 plus active-low spare inactive.
 
-  if (s_runtime->storage.pccard1.empty())
+  // Only a 16 MiB card in slot 1 is served by the storage window so far, so that is the only
+  // card reported as inserted.
+  if (s_runtime->storage.pccard1.size() != PCCARD_16MB_SIZE)
     inputs.misc |= UINT16_C(0x0400);
-  if (s_runtime->storage.pccard2.empty())
-    inputs.misc |= UINT16_C(0x0800);
+  inputs.misc |= UINT16_C(0x0800);
   s_runtime->base_io.SetInputs(inputs);
 
   s_runtime->bank_control = 0;

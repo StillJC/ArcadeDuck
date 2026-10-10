@@ -9,6 +9,7 @@
 #include <array>
 #include <memory>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -18,6 +19,7 @@ class CDImage;
 namespace Arcade::Database {
 struct FirmwareDefinition;
 struct GameDefinition;
+struct SystemDefinition;
 }
 
 namespace KonamiSystem573 {
@@ -29,12 +31,90 @@ inline constexpr u32 EXP1_WINDOW_SIZE = 0x00800000;
 inline constexpr u32 H8_RESPONSE_SIZE = 0x40;
 using H8Response = std::array<u8, H8_RESPONSE_SIZE>;
 
+enum class SecurityDeviceType : u8
+{
+  None = 0,
+  X76F041,
+  X76F100,
+  ZS01,
+};
+
+enum class PCCardType : u8
+{
+  None = 0,
+  Flash16MB,
+  Flash32MB,
+  KonamiDual64MB,
+};
+
+// Boards that plug into the main board in addition to the base I/O. AnalogIO has no
+// firmware archive; the others are described by a device firmware entry in the database.
+enum class SubBoard : u8
+{
+  AnalogIO = 0,
+  DigitalIO,
+  Karaoke,
+  MemoryCardReader,
+  MultiSessionUnit,
+  NetworkUnit,
+};
+
+using DS2401Serial = std::array<u8, 8>;
+
+struct SecurityCassette
+{
+  SecurityDeviceType type = SecurityDeviceType::None;
+  std::vector<u8> image;
+  std::optional<DS2401Serial> serial;
+};
+
+// Device content defined by the set. The runtime does not model every device yet, but
+// everything the set provides is carried here with its type so nothing is dropped.
 struct LoadedStorage
 {
   std::vector<u8> internal_flash;
   std::vector<u8> pccard1;
   std::vector<u8> pccard2;
-  std::vector<u8> security_eeprom;
+  PCCardType pccard1_type = PCCardType::None;
+  PCCardType pccard2_type = PCCardType::None;
+  SecurityCassette game_cassette;
+  SecurityCassette install_cassette;
+  std::optional<DS2401Serial> digital_board_id;
+  std::vector<u8> timekeeper_image;
+};
+
+struct FirmwareImage
+{
+  std::string name;
+  std::vector<u8> data;
+};
+
+struct SubBoardContent
+{
+  SubBoard board = SubBoard::AnalogIO;
+  std::string firmware_id;
+  std::vector<FirmwareImage> firmware;
+  bool firmware_available = false;
+};
+
+// A CD image belonging to the set, located but not opened. Discs without a known dump have a
+// name but no path.
+struct DiscImage
+{
+  std::string name;
+  std::string path;
+  std::string sha1;
+  bool present = false;
+  bool undumped = false;
+  bool required = false;
+  bool bad_dump = false;
+};
+
+struct SetPeripherals
+{
+  std::vector<SubBoardContent> sub_boards;
+  DiscImage install_disc;
+  DiscImage multisession_disc;
 };
 
 enum class EXP1Target : u8
@@ -157,15 +237,25 @@ std::optional<H8Response> LoadH8Response(const char* firmware_archive_path,
                                          const Arcade::Database::FirmwareDefinition& firmware,
                                          std::string_view bios_variant, Error* error);
 
-// Loads raw motherboard flash / PCMCIA storage from the game archive.
+// Loads the device content defined by the set: flash and PCMCIA images, security cassettes,
+// DS2401 identities and the M48T58 image. Regions the loader does not recognise are an error.
 std::optional<LoadedStorage> LoadStorageContent(const char* archive_path,
                                                 const Arcade::Database::GameDefinition& game, Error* error);
+
+// Locates the set's secondary CD images and loads the firmware of each required sub-board.
+// Sub-board archives are searched next to the set archive first, then in bios_directory.
+std::optional<SetPeripherals> LoadPeripherals(std::string_view archive_path, std::string_view bios_directory,
+                                              const Arcade::Database::GameDefinition& game,
+                                              const Arcade::Database::SystemDefinition& system, Error* error);
+
+// Logs what the set provides, one line, once the content has been loaded.
+void LogSetContent(const LoadedStorage& storage, const SetPeripherals& peripherals);
 
 // System 573 runtime boundary. Initialize() installs the already validated BIOS,
 // H8 self-test response and raw storage images after shared Bus/GPU initialization,
 // then activates the EXP1 dispatcher.
 bool Initialize(const BIOS::Image& bios, const H8Response& h8_response, LoadedStorage&& storage,
-                std::unique_ptr<CDImage> media);
+                SetPeripherals&& peripherals, std::unique_ptr<CDImage> media);
 void Reset();
 void Shutdown();
 [[nodiscard]] bool IsActive();

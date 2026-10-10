@@ -373,6 +373,13 @@ public:
     if (!m_storage.has_value())
       return false;
 
+    m_peripherals = KonamiSystem573::LoadPeripherals(context.archive_path, EmuFolders::Bios, *context.game_definition,
+                                                     *context.system_definition, error);
+    if (!m_peripherals.has_value())
+      return false;
+
+    KonamiSystem573::LogSetContent(*m_storage, *m_peripherals);
+
     m_media.reset();
     const Database::MediaDefinition* const runtime_media =
       Database::GetMediaByRole(*context.game_definition, "runtime");
@@ -435,13 +442,14 @@ public:
 
   bool Initialize(const BootContext& context, Error* error) override
   {
-    if (!m_bios.has_value() || !m_h8_response.has_value() || !m_storage.has_value())
+    if (!m_bios.has_value() || !m_h8_response.has_value() || !m_storage.has_value() || !m_peripherals.has_value())
     {
       Error::SetStringView(error, "Invalid Konami System 573 boot content.");
       return false;
     }
 
-    if (!KonamiSystem573::Initialize(*m_bios, *m_h8_response, std::move(*m_storage), std::move(m_media)))
+    if (!KonamiSystem573::Initialize(*m_bios, *m_h8_response, std::move(*m_storage), std::move(*m_peripherals),
+                                     std::move(m_media)))
     {
       Error::SetStringView(error, "Failed to initialize the Konami System 573 base runtime.");
       return false;
@@ -462,6 +470,7 @@ private:
   std::optional<BIOS::Image> m_bios;
   std::optional<KonamiSystem573::H8Response> m_h8_response;
   std::optional<KonamiSystem573::LoadedStorage> m_storage;
+  std::optional<KonamiSystem573::SetPeripherals> m_peripherals;
   std::unique_ptr<CDImage> m_media;
 };
 
