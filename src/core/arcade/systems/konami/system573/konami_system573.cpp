@@ -2,11 +2,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "core/arcade/systems/konami/system573/konami_system573.h"
+#include "core/arcade/systems/konami/system573/konami_system573_storage.h"
 
 #include "core/arcade/arcade_database.h"
 #include "core/bus.h"
 #include "core/dma.h"
 #include "core/interrupt_controller.h"
+#include "core/system.h"
 #include "core/timing_event.h"
 
 #include "util/cd_image.h"
@@ -38,7 +40,6 @@ namespace {
 constexpr u32 FLASH_WINDOW_OFFSET = 0x00000000;
 constexpr u32 FLASH_WINDOW_SIZE = 0x00400000;
 constexpr u32 INTERNAL_FLASH_SIZE = 0x01000000;
-constexpr u32 PCCARD_16MB_SIZE = 0x01000000;
 constexpr u32 STORAGE_CHIP_SIZE = 0x00200000;
 constexpr u32 BANK_CONTROL_OFFSET = 0x00500000;
 constexpr u32 BASE_IO_OFFSET = 0x00400000;
@@ -48,7 +49,8 @@ constexpr u32 ATAPI_CONTROL_OFFSET = 0x004c0000;
 constexpr u32 ATAPI_RESET_OFFSET = 0x00560000;
 constexpr u32 TIMEKEEPER_OFFSET = 0x00620000;
 constexpr u32 TIMEKEEPER_WINDOW_SIZE = 0x00004000;
-constexpr u32 M48T58_DATA_SIZE = 0x00002000;
+constexpr u32 M48T58_DATA_SIZE = M48T58::DATA_SIZE;
+constexpr TickCount STORAGE_FLUSH_DELAY = System::MASTER_CLOCK * 2;
 constexpr u32 SECURITY_LATCH_OFFSET = 0x006a0000;
 constexpr u32 ATAPI_TRACE_LIMIT = 1024;
 constexpr u32 STORAGE_TRACE_LIMIT = 256;
@@ -1756,22 +1758,84 @@ private:
   std::array<u8, 512> m_data{};
 };
 
-struct M48T58State
-{
-  M48T58State()
-  {
-    data.fill(UINT8_C(0xff));
-  }
-
-  std::array<u8, M48T58_DATA_SIZE> data{};
-};
-
 struct RuntimeState
 {
+  RuntimeState()
+  {
+    flush_event =
+      std::make_unique<TimingEvent>("System 573 Storage Flush", 1, 1, &RuntimeState::FlushEventCallback, this);
+  }
+
+  ~RuntimeState()
+  {
+    if (flush_event)
+      flush_event->Deactivate();
+  }
+
+  static void FlushEventCallback(void* param, TickCount, TickCount)
+  {
+    RuntimeState* const state = static_cast<RuntimeState*>(param);
+    state->flush_pending = false;
+    state->FlushStorage();
+    state->flush_event->Schedule(ATAPI_IDLE_EVENT_DELAY);
+  }
+
+  [[nodiscard]] bool IsStorageDirty() const
+  {
+    return internal_flash.IsDirty() || timekeeper.IsDirty() || (pccard[0].has_value() && pccard[0]->IsDirty()) ||
+           (pccard[1].has_value() && pccard[1]->IsDirty());
+  }
+
+  // Writable storage is written back shortly after the last change rather than on every access.
+  void NotifyStorageWrite()
+  {
+    if (flush_pending || !IsStorageDirty())
+      return;
+
+    flush_pending = true;
+    flush_event->SetIntervalAndSchedule(STORAGE_FLUSH_DELAY);
+  }
+
+  void FlushStorage()
+  {
+    Error error;
+    const auto save = [&](FlashMemory& flash, const std::string& path) {
+      if (!flash.IsDirty())
+        return;
+
+      if (SavePersistentImage(path, flash.GetData(), &error))
+        flash.ClearDirty();
+      else
+        ERROR_LOG("Failed to save System 573 storage '{}': {}", path, error.GetDescription());
+    };
+
+    save(internal_flash, flash_path);
+    for (u32 slot = 0; slot < pccard.size(); slot++)
+    {
+      if (pccard[slot].has_value())
+        save(*pccard[slot], pccard_paths[slot]);
+    }
+
+    if (timekeeper.IsDirty())
+    {
+      if (SavePersistentImage(timekeeper_path, timekeeper.Serialize(), &error))
+        timekeeper.ClearDirty();
+      else
+        ERROR_LOG("Failed to save System 573 storage '{}': {}", timekeeper_path, error.GetDescription());
+    }
+  }
+
   BaseIOASIC base_io;
   ATAPIState atapi;
   X76F041Security security;
-  M48T58State timekeeper;
+  M48T58 timekeeper;
+  FlashMemory internal_flash;
+  std::array<std::optional<FlashMemory>, PCCARD_SLOT_COUNT> pccard;
+  std::string flash_path;
+  std::string timekeeper_path;
+  std::array<std::string, PCCARD_SLOT_COUNT> pccard_paths;
+  std::unique_ptr<TimingEvent> flush_event;
+  bool flush_pending = false;
   LoadedStorage storage;
   SetPeripherals peripherals;
   u16 bank_control = 0;
@@ -2363,27 +2427,30 @@ void InterleaveStorageChip(std::span<u8> storage, u8 bank, bool upper, std::span
   return "absent";
 }
 
-[[nodiscard]] u8 ReadStorageByte(const RuntimeState& runtime, u32 window_offset)
+// The bank register selects what appears in the 4 MiB flash window: internal flash banks 0-3, then
+// PCMCIA slot 1 at banks 16-31 and slot 2 at banks 32-47. Card capacity is a power of two, so a
+// smaller card repeats through its slot's bank range.
+[[nodiscard]] FlashMemory* DecodeStorageBank(RuntimeState& runtime, u32* bank)
 {
-  const u8 bank = static_cast<u8>(runtime.bank_control & UINT16_C(0x003f));
-
-  if (bank < 4)
+  const u32 selected = runtime.bank_control & UINT16_C(0x003f);
+  if (selected < 4)
   {
-    if (runtime.storage.internal_flash.size() != INTERNAL_FLASH_SIZE)
-      return UINT8_C(0xff);
-    return runtime.storage.internal_flash[(static_cast<size_t>(bank) * FLASH_WINDOW_SIZE) + window_offset];
+    *bank = selected;
+    return &runtime.internal_flash;
   }
 
-  if (bank >= 16 && bank < 32)
+  if (selected >= 16 && selected < 48)
   {
-    if (runtime.storage.pccard1.size() != PCCARD_16MB_SIZE)
-      return UINT8_C(0xff);
+    const u32 slot = (selected - 16) / 16;
+    std::optional<FlashMemory>& card = runtime.pccard[slot];
+    if (!card.has_value())
+      return nullptr;
 
-    const u8 card_bank = static_cast<u8>((bank - 16) & 3);
-    return runtime.storage.pccard1[(static_cast<size_t>(card_bank) * FLASH_WINDOW_SIZE) + window_offset];
+    *bank = (selected & 15) & (card->GetBankCount() - 1);
+    return &*card;
   }
 
-  return UINT8_C(0xff);
+  return nullptr;
 }
 
 [[nodiscard]] u32 ReadStorageWindow(u32 width, u32 window_offset)
@@ -2391,19 +2458,43 @@ void InterleaveStorageChip(std::span<u8> storage, u8 bank, bool upper, std::span
   if (!s_runtime.has_value() || window_offset >= FLASH_WINDOW_SIZE || width > (FLASH_WINDOW_SIZE - window_offset))
     return UINT32_C(0xffffffff);
 
-  u32 value = 0;
-  for (u32 i = 0; i < width; i++)
-    value |= static_cast<u32>(ReadStorageByte(*s_runtime, window_offset + i)) << (i * 8);
+  u32 bank = 0;
+  const FlashMemory* const memory = DecodeStorageBank(*s_runtime, &bank);
+  const u32 value = memory ? memory->Read(bank, window_offset, width) : UINT32_C(0xffffffff) >> ((4 - width) * 8);
 
   if (s_storage_trace_count < STORAGE_TRACE_LIMIT)
   {
-    const u8 bank = static_cast<u8>(s_runtime->bank_control & UINT16_C(0x003f));
+    const u8 selected = static_cast<u8>(s_runtime->bank_control & UINT16_C(0x003f));
     WARNING_LOG("[S573FLASH] #{} R addr=0x{:08X} bank=0x{:02X} source={} width={} -> 0x{:08X}",
-                s_storage_trace_count, UINT32_C(0x1F000000) + window_offset, bank, GetStorageBankName(bank), width,
-                value);
+                s_storage_trace_count, UINT32_C(0x1F000000) + window_offset, selected, GetStorageBankName(selected),
+                width, value);
   }
   s_storage_trace_count++;
   return value;
+}
+
+bool WriteStorageWindow(u32 width, u32 window_offset, u32 value)
+{
+  if (!s_runtime.has_value() || window_offset >= FLASH_WINDOW_SIZE || width > (FLASH_WINDOW_SIZE - window_offset))
+    return false;
+
+  u32 bank = 0;
+  FlashMemory* const memory = DecodeStorageBank(*s_runtime, &bank);
+  if (memory)
+  {
+    memory->Write(bank, window_offset, width, value);
+    s_runtime->NotifyStorageWrite();
+  }
+
+  if (s_storage_trace_count < STORAGE_TRACE_LIMIT)
+  {
+    const u8 selected = static_cast<u8>(s_runtime->bank_control & UINT16_C(0x003f));
+    WARNING_LOG("[S573FLASH] #{} W addr=0x{:08X} bank=0x{:02X} source={} width={} value=0x{:08X} -> {}",
+                s_storage_trace_count, UINT32_C(0x1F000000) + window_offset, selected, GetStorageBankName(selected),
+                width, value, memory ? "FLASH" : "NO DEVICE");
+  }
+  s_storage_trace_count++;
+  return memory != nullptr;
 }
 
 [[nodiscard]] u32 ReadBankControl(u32 width, u32 byte_offset)
@@ -2471,7 +2562,7 @@ bool WriteBankControl(u32 width, u32 byte_offset, u32 value)
     // at consecutive even CPU addresses across the 0x4000-byte window.
     if ((physical_offset & 1) == 0)
     {
-      byte = s_runtime->timekeeper.data[physical_offset >> 1];
+      byte = s_runtime->timekeeper.Read(physical_offset >> 1);
       has_device_lane = true;
     }
 
@@ -2503,10 +2594,12 @@ bool WriteTimekeeper(u32 width, u32 byte_offset, u32 value)
     if ((physical_offset & 1) != 0)
       continue;
 
-    const u32 index = physical_offset >> 1;
-    s_runtime->timekeeper.data[index] = static_cast<u8>((value >> (i * 8)) & UINT32_C(0xff));
+    s_runtime->timekeeper.Write(physical_offset >> 1, static_cast<u8>((value >> (i * 8)) & UINT32_C(0xff)));
     handled = true;
   }
+
+  if (handled)
+    s_runtime->NotifyStorageWrite();
 
   if (s_timekeeper_trace_count < TIMEKEEPER_TRACE_LIMIT)
   {
@@ -3117,19 +3210,90 @@ void DMARead(u32* words, u32 word_count)
   s_runtime->atapi.DMARead(words, word_count);
 }
 
+// Creates or loads the writable storage under the set's persistence directory. The images defined by the
+// set are only seeds for the first run.
+static bool InitializeStorage(RuntimeState& runtime, std::string_view persistence_directory, Error* error)
+{
+  LoadedStorage& storage = runtime.storage;
+
+  runtime.flash_path = Path::Combine(persistence_directory, "flash");
+  const bool flash_existed = FileSystem::FileExists(runtime.flash_path.c_str());
+  std::vector<u8> contents;
+  if (!LoadPersistentImage(runtime.flash_path, INTERNAL_FLASH_SIZE, storage.internal_flash, &contents, error))
+    return false;
+  runtime.internal_flash.Assign(std::move(contents));
+
+  std::array<bool, PCCARD_SLOT_COUNT> card_existed{};
+  const std::array<PCCardType, PCCARD_SLOT_COUNT> types = {storage.pccard1_type, storage.pccard2_type};
+  const std::array<const std::vector<u8>*, PCCARD_SLOT_COUNT> seeds = {&storage.pccard1, &storage.pccard2};
+  for (u32 slot = 0; slot < PCCARD_SLOT_COUNT; slot++)
+  {
+    if (types[slot] == PCCardType::None)
+      continue;
+
+    runtime.pccard_paths[slot] = Path::Combine(persistence_directory, slot == 0 ? "pccard1" : "pccard2");
+    card_existed[slot] = FileSystem::FileExists(runtime.pccard_paths[slot].c_str());
+    if (!LoadPersistentImage(runtime.pccard_paths[slot], static_cast<size_t>(GetPCCardCapacityMB(types[slot])) << 20,
+                             *seeds[slot], &contents, error))
+    {
+      return false;
+    }
+    runtime.pccard[slot].emplace().Assign(std::move(contents));
+  }
+
+  // The first run starts the clock from the host time; later runs continue it.
+  runtime.timekeeper_path = Path::Combine(persistence_directory, "m48t58");
+  const bool timekeeper_existed = FileSystem::FileExists(runtime.timekeeper_path.c_str());
+  runtime.timekeeper.Initialize({}, storage.timekeeper_image);
+  if (!LoadPersistentImage(runtime.timekeeper_path, M48T58::PERSISTENT_SIZE, runtime.timekeeper.Serialize(),
+                           &contents, error))
+  {
+    return false;
+  }
+  if (!runtime.timekeeper.Initialize(contents, {}))
+  {
+    Error::SetStringFmt(error, "System 573 timekeeper image '{}' is not valid.", runtime.timekeeper_path);
+    return false;
+  }
+
+  const M48T58& tk = runtime.timekeeper;
+  INFO_LOG("System 573 storage in '{}': flash={} pccard1={} pccard2={} m48t58={} clock=20{:02X}-{:02X}-{:02X} "
+           "{:02X}:{:02X}:{:02X}",
+           persistence_directory, flash_existed ? "loaded" : "seeded",
+           (types[0] == PCCardType::None) ? "none" : (card_existed[0] ? "loaded" : "seeded"),
+           (types[1] == PCCardType::None) ? "none" : (card_existed[1] ? "loaded" : "seeded"),
+           timekeeper_existed ? "loaded" : (storage.timekeeper_image.empty() ? "blank" : "seeded"), tk.Read(0x1fff),
+           tk.Read(0x1ffe), tk.Read(0x1ffd), tk.Read(0x1ffb), tk.Read(0x1ffa), tk.Read(0x1ff9) & 0x7f);
+
+  // The seed images are no longer needed once the persistent copies are loaded.
+  storage.internal_flash = {};
+  storage.pccard1 = {};
+  storage.pccard2 = {};
+  storage.timekeeper_image = {};
+  return true;
+}
+
+
 bool Initialize(const BIOS::Image& bios, const H8Response& h8_response, LoadedStorage&& storage,
-                SetPeripherals&& peripherals, std::unique_ptr<CDImage> media)
+                SetPeripherals&& peripherals, std::unique_ptr<CDImage> media, std::string_view persistence_directory,
+                Error* error)
 {
   Shutdown();
 
   if (bios.data.size() != BIOS::BIOS_SIZE)
     return false;
 
+  s_runtime.emplace();
+  s_runtime->storage = std::move(storage);
+  if (!InitializeStorage(*s_runtime, persistence_directory, error))
+  {
+    s_runtime.reset();
+    return false;
+  }
+
   std::memcpy(Bus::g_bios, bios.data.data(), BIOS::BIOS_SIZE);
 
-  s_runtime.emplace();
   s_runtime->base_io.SetH8Response(h8_response);
-  s_runtime->storage = std::move(storage);
   s_runtime->peripherals = std::move(peripherals);
   s_runtime->atapi.SetMedia(std::move(media));
   if (s_runtime->storage.game_cassette.type == SecurityDeviceType::X76F041 &&
@@ -3147,7 +3311,9 @@ bool Initialize(const BIOS::Image& bios, const H8Response& h8_response, LoadedSt
   INFO_LOG(
     "System 573 base runtime activated with BIOS/H8 response, raw storage and security cassette: "
     "internal_flash={} pccard1={} pccard2={} game_cassette={} ({} bytes) security_x76f041={}.",
-    s_runtime->storage.internal_flash.size(), s_runtime->storage.pccard1.size(), s_runtime->storage.pccard2.size(),
+    s_runtime->internal_flash.GetData().size(),
+    s_runtime->pccard[0].has_value() ? s_runtime->pccard[0]->GetData().size() : 0,
+    s_runtime->pccard[1].has_value() ? s_runtime->pccard[1]->GetData().size() : 0,
     GetSecurityDeviceTypeName(s_runtime->storage.game_cassette.type), s_runtime->storage.game_cassette.image.size(),
     s_runtime->security.IsPresent());
   return true;
@@ -3170,13 +3336,20 @@ void Reset()
   inputs.extra_player1 = UINT16_C(0x0F00); // P1 buttons 4/5/6 and TEST inactive.
   inputs.extra_player2 = UINT16_C(0x0F00); // P2 buttons 4/5/6 plus active-low spare inactive.
 
-  // Only a 16 MiB card in slot 1 is served by the storage window so far, so that is the only
-  // card reported as inserted.
-  if (s_runtime->storage.pccard1.size() != PCCARD_16MB_SIZE)
+  // The card-detect lines read high when the slot is empty.
+  if (!s_runtime->pccard[0].has_value())
     inputs.misc |= UINT16_C(0x0400);
-  inputs.misc |= UINT16_C(0x0800);
+  if (!s_runtime->pccard[1].has_value())
+    inputs.misc |= UINT16_C(0x0800);
   s_runtime->base_io.SetInputs(inputs);
 
+  s_runtime->internal_flash.Reset();
+  for (std::optional<FlashMemory>& card : s_runtime->pccard)
+  {
+    if (card.has_value())
+      card->Reset();
+  }
+  s_runtime->timekeeper.Reset();
   s_runtime->bank_control = 0;
   s_runtime->security.Reset();
   s_runtime->atapi.Reset();
@@ -3188,6 +3361,7 @@ void Shutdown()
   {
     DMA::SetRequest(DMA::Channel::PIO, false);
     s_runtime->atapi.ClearIRQ();
+    s_runtime->FlushStorage();
   }
   s_runtime.reset();
 }
@@ -3271,16 +3445,7 @@ bool WriteEXP1(u32 width, u32 offset, u32 value)
   switch (target)
   {
     case EXP1Target::Flash:
-      if (s_storage_trace_count < STORAGE_TRACE_LIMIT)
-      {
-        const u8 bank = static_cast<u8>(s_runtime->bank_control & UINT16_C(0x003f));
-        WARNING_LOG("[S573FLASH] #{} W addr=0x{:08X} bank=0x{:02X} source={} width={} value=0x{:08X} -> "
-                    "UNIMPLEMENTED",
-                    s_storage_trace_count, UINT32_C(0x1F000000) + offset, bank, GetStorageBankName(bank), width,
-                    value);
-      }
-      s_storage_trace_count++;
-      return false;
+      return WriteStorageWindow(width, offset - FLASH_WINDOW_OFFSET, value);
 
     case EXP1Target::BaseIO:
       return WriteBaseIO(width, offset - BASE_IO_OFFSET, value);

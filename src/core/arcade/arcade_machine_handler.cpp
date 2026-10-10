@@ -449,9 +449,10 @@ public:
     }
 
     if (!KonamiSystem573::Initialize(*m_bios, *m_h8_response, std::move(*m_storage), std::move(*m_peripherals),
-                                     std::move(m_media)))
+                                     std::move(m_media), GetContextPersistenceDirectory(context), error))
     {
-      Error::SetStringView(error, "Failed to initialize the Konami System 573 base runtime.");
+      if (error && error->GetDescription().empty())
+        Error::SetStringView(error, "Failed to initialize the Konami System 573 base runtime.");
       return false;
     }
 

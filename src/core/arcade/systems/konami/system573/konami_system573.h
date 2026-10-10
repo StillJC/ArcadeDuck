@@ -255,7 +255,8 @@ void LogSetContent(const LoadedStorage& storage, const SetPeripherals& periphera
 // H8 self-test response and raw storage images after shared Bus/GPU initialization,
 // then activates the EXP1 dispatcher.
 bool Initialize(const BIOS::Image& bios, const H8Response& h8_response, LoadedStorage&& storage,
-                SetPeripherals&& peripherals, std::unique_ptr<CDImage> media);
+                SetPeripherals&& peripherals, std::unique_ptr<CDImage> media, std::string_view persistence_directory,
+                Error* error);
 void Reset();
 void Shutdown();
 [[nodiscard]] bool IsActive();
