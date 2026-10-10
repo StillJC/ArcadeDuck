@@ -5,7 +5,11 @@
 
 #include "core/arcade/arcade_database.h"
 #include "core/bus.h"
+#include "core/dma.h"
 #include "core/interrupt_controller.h"
+#include "core/timing_event.h"
+
+#include "util/cd_image.h"
 
 #include "common/error.h"
 #include "common/log.h"
@@ -16,6 +20,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <memory>
 #include <optional>
 #include <span>
 #include <utility>
@@ -65,6 +70,9 @@ constexpr u8 ATAPI_REQUEST_SENSE_SIZE = UINT8_C(16);
 constexpr u8 ATAPI_READ_TOC_SIZE = UINT8_C(12);
 constexpr u8 ATAPI_MODE_SENSE_10_AUDIO_SIZE = UINT8_C(24);
 constexpr u8 ATAPI_READ_CAPACITY_SIZE = UINT8_C(8);
+constexpr u32 ATAPI_SECTOR_SIZE = 2048;
+constexpr TickCount ATAPI_NEXT_SECTOR_DELAY = 4096;
+constexpr TickCount ATAPI_IDLE_EVENT_DELAY = 0x7fffffff;
 
 constexpr u16 PackATAChars(char first, char second)
 {
@@ -224,6 +232,327 @@ constexpr u16 PackATAChars(char first, char second)
 
 struct ATAPIState
 {
+  ATAPIState()
+  {
+    data_ready_event =
+      std::make_unique<TimingEvent>("System 573 ATAPI Data Ready", 1, 1, &ATAPIState::DataReadyEventCallback, this);
+  }
+
+  ~ATAPIState()
+  {
+    if (data_ready_event)
+      data_ready_event->Deactivate();
+  }
+
+  static void DataReadyEventCallback(void* param, TickCount, TickCount)
+  {
+    static_cast<ATAPIState*>(param)->OnDataReadyEvent();
+  }
+
+  void ScheduleDataReady(TickCount ticks)
+  {
+    data_ready_event->SetIntervalAndSchedule(ticks);
+  }
+
+  void OnDataReadyEvent()
+  {
+    // Park the reusable event first. If DMA immediately drains the sector,
+    // FinishDiscSector() will replace this with the next-sector pacing delay.
+    data_ready_event->Schedule(ATAPI_IDLE_EVENT_DELAY);
+
+    if (completion_irq_pending)
+    {
+      completion_irq_pending = false;
+      irq_pending = true;
+      UpdateIRQ();
+      return;
+    }
+
+    if (!disc_read_active || disc_sectors_remaining == 0)
+      return;
+
+    if (!LoadDiscSector(disc_lba))
+      WARNING_LOG("[S573ATAPI] scheduled CD sector load failed lba={}", disc_lba);
+  }
+
+  void UpdateDMARequest() const
+  {
+    DMA::SetRequest(DMA::Channel::PIO,
+                    disc_read_active && (status & ATA_STATUS_DRQ) != 0);
+  }
+
+  void SetMedia(std::unique_ptr<CDImage> image)
+  {
+    if (data_ready_event)
+      data_ready_event->Deactivate();
+
+    completion_irq_pending = false;
+    media = std::move(image);
+    disc_read_active = false;
+    disc_lba = 0;
+    disc_sectors_remaining = 0;
+    disc_data_position = 0;
+    data_buffer.fill(0);
+    UpdateDMARequest();
+
+    if (media)
+    {
+      INFO_LOG("[S573ATAPI] CD mounted path='{}' tracks={} disc_lba_count={} user_lba_count={} user_lba_offset={}",
+               media->GetFileName(), media->GetTrackCount(), media->GetLBACount(),
+               GetUserLBACount(), GetUserLBAOffset());
+    }
+    else
+    {
+      INFO_LOG("[S573ATAPI] CD media detached");
+    }
+  }
+
+  [[nodiscard]] u32 GetUserLBAOffset() const
+  {
+    if (!media || media->GetTrackCount() == 0)
+      return 0;
+
+    return media->GetTrackStartPosition(1);
+  }
+
+  [[nodiscard]] u32 GetUserLBACount() const
+  {
+    if (!media)
+      return 0;
+
+    const u32 offset = GetUserLBAOffset();
+    const u32 disc_lba_count = media->GetLBACount();
+    return (disc_lba_count > offset) ? (disc_lba_count - offset) : 0;
+  }
+
+  [[nodiscard]] u32 GetUserTrackStartLBA(u8 track) const
+  {
+    if (!media || track == 0 || track > media->GetTrackCount())
+      return 0;
+
+    const u32 disc_lba = media->GetTrackStartPosition(track);
+    const u32 offset = GetUserLBAOffset();
+    return (disc_lba >= offset) ? (disc_lba - offset) : 0;
+  }
+
+  [[nodiscard]] bool IsAudioTrack(u8 track) const
+  {
+    return media && track > 0 && track <= media->GetTrackCount() &&
+           media->GetTrackMode(track) == CDImage::TrackMode::Audio;
+  }
+
+  [[nodiscard]] u16 GetReadTOCWord(u8 word_index, u8 start_track) const
+  {
+    if (!media || media->GetTrackCount() == 0)
+      return GetUnmountedReadTOCWord(word_index, start_track);
+
+    const u8 track_count =
+      static_cast<u8>(std::min<u32>(media->GetTrackCount(), UINT32_C(99)));
+    const bool lead_out = (start_track == CDImage::LEAD_OUT_TRACK_NUMBER);
+    const u8 served_track =
+      lead_out ? UINT8_C(0) :
+      ((start_track <= UINT8_C(1)) ? UINT8_C(1) : start_track);
+
+    if (!lead_out && served_track > track_count)
+      return UINT16_C(0xffff);
+
+    // The BIOS requests a 12-byte READ TOC response for the checks currently
+    // exercised by System 573. Keep the response length in bytes, then return
+    // the individual bytes through the existing little-endian 16-bit register.
+    const u16 toc_length = UINT16_C(10);
+    const u8 descriptor_track =
+      lead_out ? CDImage::LEAD_OUT_TRACK_NUMBER : served_track;
+    const bool descriptor_audio =
+      (!lead_out && IsAudioTrack(served_track));
+    const u32 descriptor_lba =
+      lead_out ? GetUserLBACount() : GetUserTrackStartLBA(served_track);
+
+    switch (word_index)
+    {
+      case 0:
+        return static_cast<u16>(((toc_length >> 8) & 0xff) |
+                                ((toc_length & 0xff) << 8));
+      case 1:
+        return static_cast<u16>(UINT16_C(0x0001) |
+                                (static_cast<u16>(track_count) << 8));
+      case 2:
+        return static_cast<u16>(
+          (descriptor_audio ? UINT8_C(0x10) : UINT8_C(0x14)) << 8);
+      case 3:
+        return static_cast<u16>(descriptor_track);
+      case 4:
+        return static_cast<u16>(((descriptor_lba >> 24) & 0xff) |
+                                (((descriptor_lba >> 16) & 0xff) << 8));
+      case 5:
+        return static_cast<u16>(((descriptor_lba >> 8) & 0xff) |
+                                ((descriptor_lba & 0xff) << 8));
+      default:
+        return 0;
+    }
+  }
+  [[nodiscard]] u16 GetReadCapacityWord(u8 word_index) const
+  {
+    const u32 last_lba =
+      (GetUserLBACount() > 0) ? (GetUserLBACount() - 1) : UINT32_C(0xffffffff);
+
+    switch (word_index)
+    {
+      case 0:
+        return static_cast<u16>(((last_lba >> 24) & 0xff) |
+                                (((last_lba >> 16) & 0xff) << 8));
+      case 1:
+        return static_cast<u16>(((last_lba >> 8) & 0xff) |
+                                ((last_lba & 0xff) << 8));
+      case 2:
+        return UINT16_C(0x0000);
+      case 3:
+        return UINT16_C(0x0008);
+      default:
+        return 0;
+    }
+  }
+
+  bool LoadDiscSector(u32 lba)
+  {
+    const u32 user_lba_count = GetUserLBACount();
+    if (!media || lba >= user_lba_count)
+    {
+      ERROR_LOG("[S573ATAPI] READ user LBA {} outside mounted CD (user_lba_count={} disc_lba_count={})",
+                lba, user_lba_count, media ? media->GetLBACount() : 0);
+      status = ATA_STATUS_DRDY | ATA_STATUS_ERR;
+      error = UINT8_C(0x10); // IDNF
+      disc_read_active = false;
+      disc_data_position = 0;
+      disc_sectors_remaining = 0;
+      UpdateDMARequest();
+      irq_pending = true;
+      UpdateIRQ();
+      return false;
+    }
+
+    const u32 physical_lba = lba + GetUserLBAOffset();
+    if (!media->Seek(physical_lba) ||
+        media->Read(CDImage::ReadMode::DataOnly, 1, data_buffer.data()) != 1)
+    {
+      ERROR_LOG("[S573ATAPI] Failed reading CD user LBA {} (physical LBA {}) from '{}'",
+                lba, physical_lba, media->GetFileName());
+      status = ATA_STATUS_DRDY | ATA_STATUS_ERR;
+      error = UINT8_C(0x04); // ABRT
+      disc_read_active = false;
+      disc_data_position = 0;
+      disc_sectors_remaining = 0;
+      UpdateDMARequest();
+      irq_pending = true;
+      UpdateIRQ();
+      return false;
+    }
+
+    disc_lba = lba;
+    disc_data_position = 0;
+    status = ATA_STATUS_DRDY | ATA_STATUS_DRQ;
+    sector_count = ATAPI_IREASON_IO;
+    error = 0;
+    irq_pending = true;
+    UpdateDMARequest();
+    UpdateIRQ();
+
+    VERBOSE_LOG("[S573ATAPI] CD READ ready lba={} remaining={}",
+                disc_lba, disc_sectors_remaining);
+    return true;
+  }
+
+  void FinishDiscSector()
+  {
+    if (!disc_read_active)
+      return;
+
+    irq_pending = false;
+    status = ATA_STATUS_BSY;
+    UpdateDMARequest();
+    UpdateIRQ();
+
+    if (disc_sectors_remaining > 1)
+    {
+      disc_sectors_remaining--;
+      disc_lba++;
+      disc_data_position = 0;
+      sector_count = ATAPI_IREASON_IO;
+      ScheduleDataReady(ATAPI_NEXT_SECTOR_DELAY);
+      return;
+    }
+
+    disc_sectors_remaining = 0;
+    disc_read_active = false;
+    disc_data_position = 0;
+    status = ATA_STATUS_DRDY | ATA_STATUS_DSC;
+    sector_count = ATAPI_IREASON_COMMAND | ATAPI_IREASON_IO;
+    UpdateDMARequest();
+
+    // DMARead() runs inside the DMA engine's device-to-RAM transfer callback.
+    // The System573_MiSTer reference uses a 4096-clk1x pacing interval for
+    // the ATAPI data/completion interrupt after the sector is consumed.
+    // Do not assert IRQ10 synchronously before the DMA transaction returns
+    // to the DMA engine.
+    irq_pending = false;
+    UpdateIRQ();
+    completion_irq_pending = true;
+    ScheduleDataReady(ATAPI_NEXT_SECTOR_DELAY);
+  }
+
+  u16 ReadDiscDataWord()
+  {
+    if (!disc_read_active || (status & ATA_STATUS_DRQ) == 0 ||
+        (disc_data_position + sizeof(u16)) > ATAPI_SECTOR_SIZE)
+      return UINT16_C(0xffff);
+
+    const u16 value = static_cast<u16>(data_buffer[disc_data_position]) |
+                      (static_cast<u16>(data_buffer[disc_data_position + 1]) << 8);
+    disc_data_position += sizeof(u16);
+    if (disc_data_position >= ATAPI_SECTOR_SIZE)
+      FinishDiscSector();
+    return value;
+  }
+
+  void DMARead(u32* words, u32 word_count)
+  {
+    DEBUG_LOG("[S573ATAPI] DMA5 entry words={} active={} drq={} status=0x{:02X} lba={} pos={} remaining={}",
+              word_count, disc_read_active ? 1 : 0,
+              (status & ATA_STATUS_DRQ) != 0 ? 1 : 0,
+              status, disc_lba, disc_data_position, disc_sectors_remaining);
+
+    if (!disc_read_active || (status & ATA_STATUS_DRQ) == 0)
+    {
+      DEBUG_LOG("[S573ATAPI] DMA5 early return active={} drq={} status=0x{:02X}",
+                disc_read_active ? 1 : 0,
+                (status & ATA_STATUS_DRQ) != 0 ? 1 : 0,
+                status);
+      std::fill_n(words, word_count, UINT32_C(0xffffffff));
+      return;
+    }
+
+    const u32 available_words =
+      (ATAPI_SECTOR_SIZE - disc_data_position) / sizeof(u32);
+    const u32 words_to_copy = std::min(word_count, available_words);
+
+    for (u32 i = 0; i < words_to_copy; i++)
+    {
+      const u32 p = disc_data_position;
+      words[i] = static_cast<u32>(data_buffer[p]) |
+                 (static_cast<u32>(data_buffer[p + 1]) << 8) |
+                 (static_cast<u32>(data_buffer[p + 2]) << 16) |
+                 (static_cast<u32>(data_buffer[p + 3]) << 24);
+      disc_data_position += sizeof(u32);
+    }
+
+    if (words_to_copy < word_count)
+      std::fill(words + words_to_copy, words + word_count, UINT32_C(0xffffffff));
+
+    if (disc_data_position >= ATAPI_SECTOR_SIZE)
+      FinishDiscSector();
+
+    DEV_LOG("[S573ATAPI] DMA5 transfer words={} lba={} bytes_consumed={} remaining_sectors={}",
+            words_to_copy, disc_lba, disc_data_position, disc_sectors_remaining);
+  }
   void Reset()
   {
     reset_asserted = false;
@@ -251,6 +580,15 @@ struct ATAPIState
     mode_sense_10_audio_word_index = 0;
     read_capacity_active = false;
     read_capacity_word_index = 0;
+    disc_read_active = false;
+    disc_lba = 0;
+    disc_sectors_remaining = 0;
+    disc_data_position = 0;
+    completion_irq_pending = false;
+    data_buffer.fill(0);
+    if (data_ready_event)
+      data_ready_event->Deactivate();
+    DMA::SetRequest(DMA::Channel::PIO, false);
     irq_pending = false;
     UpdateIRQ();
   }
@@ -272,6 +610,14 @@ struct ATAPIState
     mode_sense_10_audio_word_index = 0;
     read_capacity_active = false;
     read_capacity_word_index = 0;
+    disc_read_active = false;
+    disc_lba = 0;
+    disc_sectors_remaining = 0;
+    disc_data_position = 0;
+    completion_irq_pending = false;
+    if (data_ready_event)
+      data_ready_event->Deactivate();
+    DMA::SetRequest(DMA::Channel::PIO, false);
     irq_pending = false;
 
     if (asserted)
@@ -327,9 +673,13 @@ struct ATAPIState
   {
     if (byte_offset == 0x00 && width == 2)
     {
+      if (disc_read_active)
+        return ReadDiscDataWord();
+
       if (read_capacity_active)
       {
-        const u16 value = GetUnmountedReadCapacityWord(read_capacity_word_index);
+        const u16 value = media ? GetReadCapacityWord(read_capacity_word_index)
+                                : GetUnmountedReadCapacityWord(read_capacity_word_index);
         read_capacity_word_index++;
         if (read_capacity_word_index >= (ATAPI_READ_CAPACITY_SIZE / 2))
         {
@@ -359,7 +709,7 @@ struct ATAPIState
 
       if (read_toc_active)
       {
-        const u16 value = GetUnmountedReadTOCWord(read_toc_word_index, read_toc_start_track);
+        const u16 value = GetReadTOCWord(read_toc_word_index, read_toc_start_track);
         read_toc_word_index++;
         if (read_toc_word_index >= (ATAPI_READ_TOC_SIZE / 2))
         {
@@ -613,6 +963,101 @@ struct ATAPIState
             break;
           }
 
+          case 0x28: // READ(10)
+          case 0xa8: // READ(12)
+          {
+            const u32 requested_lba =
+              (static_cast<u32>(packet[2]) << 24) |
+              (static_cast<u32>(packet[3]) << 16) |
+              (static_cast<u32>(packet[4]) << 8) |
+              static_cast<u32>(packet[5]);
+
+            const u32 transfer_length =
+              (packet[0] == UINT8_C(0xa8)) ?
+                ((static_cast<u32>(packet[6]) << 24) |
+                 (static_cast<u32>(packet[7]) << 16) |
+                 (static_cast<u32>(packet[8]) << 8) |
+                 static_cast<u32>(packet[9])) :
+                ((static_cast<u32>(packet[7]) << 8) |
+                 static_cast<u32>(packet[8]));
+
+            if (transfer_length == 0)
+            {
+              status = ATA_STATUS_DRDY | ATA_STATUS_DSC;
+              error = 0;
+              sector_count = ATAPI_IREASON_COMMAND | ATAPI_IREASON_IO;
+              disc_read_active = false;
+              UpdateDMARequest();
+              irq_pending = true;
+              UpdateIRQ();
+              WARNING_LOG("[S573ATAPI] READ(10/12) zero transfer length -> GOOD");
+              break;
+            }
+
+            if (!media)
+            {
+              status = ATA_STATUS_DRDY | ATA_STATUS_ERR;
+              error = UINT8_C(0x50);
+              sector_count = ATAPI_IREASON_COMMAND | ATAPI_IREASON_IO;
+              disc_read_active = false;
+              UpdateDMARequest();
+              irq_pending = true;
+              UpdateIRQ();
+              WARNING_LOG("[S573ATAPI] READ(10/12) requested without mounted CD -> CHECK CONDITION");
+              break;
+            }
+
+            if (static_cast<u64>(requested_lba) + static_cast<u64>(transfer_length) >
+                static_cast<u64>(GetUserLBACount()))
+            {
+              status = ATA_STATUS_DRDY | ATA_STATUS_ERR;
+              error = UINT8_C(0x10);
+              sector_count = ATAPI_IREASON_COMMAND | ATAPI_IREASON_IO;
+              disc_read_active = false;
+              UpdateDMARequest();
+              irq_pending = true;
+              UpdateIRQ();
+              WARNING_LOG("[S573ATAPI] READ(10/12) out of range lba={} count={} capacity={} -> CHECK CONDITION",
+                          requested_lba, transfer_length, GetUserLBACount());
+              break;
+            }
+
+            identify_active = false;
+            identify_word_index = 0;
+            request_sense_active = false;
+            request_sense_word_index = 0;
+            read_toc_active = false;
+            read_toc_word_index = 0;
+            mode_sense_10_audio_active = false;
+            mode_sense_10_audio_word_index = 0;
+            read_capacity_active = false;
+            read_capacity_word_index = 0;
+
+            disc_read_active = true;
+            disc_lba = requested_lba;
+            disc_sectors_remaining = transfer_length;
+            disc_data_position = 0;
+            cylinder_low = 0;
+            cylinder_high = UINT8_C(0x08);
+            status = ATA_STATUS_DRDY | ATA_STATUS_DRQ;
+            sector_count = ATAPI_IREASON_IO;
+            error = 0;
+            irq_pending = false;
+            UpdateIRQ();
+
+            if (LoadDiscSector(disc_lba))
+            {
+              WARNING_LOG("[S573ATAPI] READ(10/12) lba={} count={} -> CD sector ready/DMA5",
+                          requested_lba, transfer_length);
+            }
+            else
+            {
+              WARNING_LOG("[S573ATAPI] READ(10/12) lba={} count={} -> sector load failed",
+                          requested_lba, transfer_length);
+            }
+            break;
+          }
+
           default:
             request_sense_active = false;
             request_sense_word_index = 0;
@@ -622,6 +1067,10 @@ struct ATAPIState
             mode_sense_10_audio_word_index = 0;
             read_capacity_active = false;
             read_capacity_word_index = 0;
+            disc_read_active = false;
+            disc_data_position = 0;
+            disc_sectors_remaining = 0;
+            UpdateDMARequest();
             status = ATA_STATUS_DRDY | ATA_STATUS_ERR;
             error = UINT8_C(0x50);
             sector_count = ATAPI_IREASON_COMMAND | ATAPI_IREASON_IO;
@@ -803,6 +1252,16 @@ struct ATAPIState
   bool mode_sense_10_audio_active = false;
   u8 read_capacity_word_index = 0;
   bool read_capacity_active = false;
+
+  std::unique_ptr<CDImage> media;
+  std::array<u8, ATAPI_SECTOR_SIZE> data_buffer{};
+  u32 disc_data_position = 0;
+  u32 disc_lba = 0;
+  u32 disc_sectors_remaining = 0;
+  bool disc_read_active = false;
+  std::unique_ptr<TimingEvent> data_ready_event;
+  bool completion_irq_pending = false;
+
   bool irq_pending = false;
 };
 
@@ -2122,8 +2581,10 @@ std::optional<LoadedStorage> LoadStorageContent(const char* archive_path,
     {
       if (rom.region.starts_with("pccard1:") || rom.region.starts_with("pccard2:"))
       {
-        Error::SetStringFmt(error, "Konami System 573 storage region '{}' is not implemented yet.", rom.region);
-        return std::nullopt;
+        WARNING_LOG(
+          "Unsupported raw System 573 storage region '{}' is being skipped so the game remains launchable.",
+          rom.region);
+        continue;
       }
       continue;
     }
@@ -2192,9 +2653,15 @@ std::optional<LoadedStorage> LoadStorageContent(const char* archive_path,
 
   if (recognized_rom_count == 0)
   {
-    Error::SetStringFmt(error, "Konami System 573 set '{}' has no supported raw flash/PCMCIA storage definitions.",
-                        game.id);
-    return std::nullopt;
+    // The System 573 main board has an onboard 16 MiB 29F016 flash device even
+    // for titles whose game content is installed from CD or otherwise lives on
+    // an expansion card. Start with an erased device instead of making the
+    // absence of a currently-supported raw storage definition a launch blocker.
+    storage.internal_flash.resize(INTERNAL_FLASH_SIZE, UINT8_C(0xff));
+    WARNING_LOG(
+      "Unsupported raw flash/PCMCIA storage definitions are non-fatal for System 573 set '{}'; "
+      "using blank 16 MiB onboard flash for launch/testing.",
+      game.id);
   }
 
   VERBOSE_LOG(
@@ -2205,7 +2672,19 @@ std::optional<LoadedStorage> LoadStorageContent(const char* archive_path,
   return storage;
 }
 
-bool Initialize(const BIOS::Image& bios, const H8Response& h8_response, LoadedStorage&& storage)
+void DMARead(u32* words, u32 word_count)
+{
+  if (!s_runtime.has_value())
+  {
+    std::fill_n(words, word_count, UINT32_C(0xffffffff));
+    return;
+  }
+
+  s_runtime->atapi.DMARead(words, word_count);
+}
+
+bool Initialize(const BIOS::Image& bios, const H8Response& h8_response, LoadedStorage&& storage,
+                std::unique_ptr<CDImage> media)
 {
   Shutdown();
 
@@ -2217,6 +2696,7 @@ bool Initialize(const BIOS::Image& bios, const H8Response& h8_response, LoadedSt
   s_runtime.emplace();
   s_runtime->base_io.SetH8Response(h8_response);
   s_runtime->storage = std::move(storage);
+  s_runtime->atapi.SetMedia(std::move(media));
   if (!s_runtime->storage.security_eeprom.empty())
     s_runtime->security.LoadImage(std::span<const u8>(s_runtime->storage.security_eeprom));
   s_atapi_trace_count = 0;
@@ -2265,7 +2745,10 @@ void Reset()
 void Shutdown()
 {
   if (s_runtime.has_value())
+  {
+    DMA::SetRequest(DMA::Channel::PIO, false);
     s_runtime->atapi.ClearIRQ();
+  }
   s_runtime.reset();
 }
 

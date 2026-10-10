@@ -7,11 +7,13 @@
 #include "core/types.h"
 
 #include <array>
+#include <memory>
 #include <optional>
 #include <string_view>
 #include <vector>
 
 class Error;
+class CDImage;
 
 namespace Arcade::Database {
 struct FirmwareDefinition;
@@ -162,10 +164,13 @@ std::optional<LoadedStorage> LoadStorageContent(const char* archive_path,
 // System 573 runtime boundary. Initialize() installs the already validated BIOS,
 // H8 self-test response and raw storage images after shared Bus/GPU initialization,
 // then activates the EXP1 dispatcher.
-bool Initialize(const BIOS::Image& bios, const H8Response& h8_response, LoadedStorage&& storage);
+bool Initialize(const BIOS::Image& bios, const H8Response& h8_response, LoadedStorage&& storage,
+                std::unique_ptr<CDImage> media);
 void Reset();
 void Shutdown();
 [[nodiscard]] bool IsActive();
+
+void DMARead(u32* words, u32 word_count);
 
 [[nodiscard]] u32 ReadEXP1(u32 width, u32 offset);
 [[nodiscard]] bool WriteEXP1(u32 width, u32 offset, u32 value);

@@ -3,6 +3,8 @@
 
 #include "core/arcade/arcade_machine_handler.h"
 
+#include "core/arcade/arcade_database.h"
+
 #include "core/arcade/systems/konami/konami.h"
 #include "core/arcade/systems/konami/system573/konami_system573.h"
 #include "core/arcade/systems/konami/twinkle/konami_twinkle.h"
@@ -18,9 +20,16 @@
 #include "core/system.h"
 
 #include "common/error.h"
+#include "common/file_system.h"
 #include "common/log.h"
 #include "common/path.h"
+#include "common/sha1_digest.h"
+#include "common/string_util.h"
 
+#include "util/cd_image.h"
+
+#include <array>
+#include <memory>
 #include <utility>
 
 Log_SetChannel(ArcadeMachineHandler);
@@ -361,7 +370,63 @@ public:
       return false;
 
     m_storage = KonamiSystem573::LoadStorageContent(context.archive_path.c_str(), *context.game_definition, error);
-    return m_storage.has_value();
+    if (!m_storage.has_value())
+      return false;
+
+    m_media.reset();
+    const Database::MediaDefinition* const runtime_media =
+      Database::GetMediaByRole(*context.game_definition, "runtime");
+
+    if (runtime_media)
+    {
+      if (runtime_media->type != Database::MediaType::CHDCDROM)
+      {
+        Error::SetStringFmt(error, "System 573 runtime media '{}' is not a CHD CD-ROM.",
+                            runtime_media->name);
+        return false;
+      }
+
+      const std::string media_path =
+        Database::GetCompanionMediaPath(context.archive_path, *context.game_definition, *runtime_media);
+
+      if (!FileSystem::FileExists(media_path.c_str()))
+      {
+        if (runtime_media->required)
+        {
+          Error::SetStringFmt(error, "System 573 runtime CD for '{}' was not found:\n{}",
+                              context.canonical_game_id, media_path);
+          return false;
+        }
+      }
+      else
+      {
+        std::unique_ptr<CDImage> media = CDImage::Open(media_path.c_str(), false, error);
+        if (!media)
+          return false;
+
+        if (!runtime_media->sha1.empty())
+        {
+          std::array<u8, SHA1Digest::DIGEST_SIZE> digest{};
+          if (!CDImage::GetCHDImageSHA1(media_path.c_str(), &digest, error))
+            return false;
+
+          const std::string digest_string = SHA1Digest::DigestToString(digest);
+          if (!StringUtil::EqualNoCase(digest_string, runtime_media->sha1))
+          {
+            Error::SetStringFmt(error,
+                                "System 573 runtime CD '{}' SHA-1 mismatch.\nGot: {}\nExpected: {}",
+                                media_path, digest_string, runtime_media->sha1);
+            return false;
+          }
+        }
+
+        m_media = std::move(media);
+        VERBOSE_LOG("KonamiSystem573.Content runtime_cd canonical_set='{}' path='{}' sha1='{}'",
+                    context.canonical_game_id, media_path, runtime_media->sha1);
+      }
+    }
+
+    return true;
   }
 
   std::optional<u32> GetRAMSizeOverride() const override { return Bus::RAM_4MB_SIZE; }
@@ -376,7 +441,7 @@ public:
       return false;
     }
 
-    if (!KonamiSystem573::Initialize(*m_bios, *m_h8_response, std::move(*m_storage)))
+    if (!KonamiSystem573::Initialize(*m_bios, *m_h8_response, std::move(*m_storage), std::move(m_media)))
     {
       Error::SetStringView(error, "Failed to initialize the Konami System 573 base runtime.");
       return false;
@@ -397,6 +462,7 @@ private:
   std::optional<BIOS::Image> m_bios;
   std::optional<KonamiSystem573::H8Response> m_h8_response;
   std::optional<KonamiSystem573::LoadedStorage> m_storage;
+  std::unique_ptr<CDImage> m_media;
 };
 
 class NamcoSystem11Handler final : public MachineHandler

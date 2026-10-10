@@ -18,6 +18,7 @@
 #include "core/arcade/systems/konami/gv/konami_gv_scsi.h"
 #include "core/arcade/systems/namco/system12/namco_system12.h"
 #include "core/arcade/systems/konami/twinkle/konami_twinkle_scsi.h"
+#include "core/arcade/systems/konami/system573/konami_system573.h"
 #include "mdec.h"
 #include "pad.h"
 #include "spu.h"
@@ -410,11 +411,16 @@ void DMA::WriteRegister(u32 offset, u32 value)
             const u32 blocks = state.block_control.manual.word_count / block_words;
             const TickCount delay_cycles = std::min(static_cast<TickCount>(cpu_cycles_per_block * blocks), 500);
             // The existing manual-chopping approximation represents all CPU windows as one aggregate delay before
-            // any DMA data is moved. That approximation is not valid for the Acclaim ZN-1 ATA bridge on DMA5/PIO:
-            // its loader expects the DMA transfer to begin when the channel is started.
+            // any DMA data is moved. That approximation is not valid for device-backed PIO DMA paths whose hardware
+            // request is expected to begin when the channel is armed.
+            //
+            // System 573 DMA5 is one of those paths. The independent System573_MiSTer reference implements ch5 as
+            // a live ATAPI DREQ-driven device->RAM channel and explicitly handles its chopping/resume in the DMA
+            // fabric rather than inserting one aggregate delay before the first data word.
             const bool use_aggregate_chopping_delay =
               static_cast<Channel>(channel_index) != Channel::PIO ||
-              (!SonyZN::AcclaimATA::IsActive() && !SonyZN::TimeWarnerATA::IsActive());
+              (!SonyZN::AcclaimATA::IsActive() && !SonyZN::TimeWarnerATA::IsActive() &&
+               !KonamiSystem573::IsActive());
             if (delay_cycles > 1 && use_aggregate_chopping_delay)
             {
               DEV_LOG("Delaying {} transfer by {} cycles due to chopping", static_cast<Channel>(channel_index),
@@ -483,6 +489,15 @@ void DMA::SetRequest(Channel channel, bool request)
     return;
 
   cs.request = request;
+
+  if (channel == Channel::PIO && KonamiSystem573::IsActive())
+  {
+    DEBUG_LOG("[S573DMA] SetRequest PIO request={} busy={} master={} chcr=0x{:08X} bcr=0x{:08X} madr=0x{:08X}",
+              request ? 1 : 0, cs.channel_control.enable_busy ? 1 : 0,
+              s_state.DPCR.GetMasterEnable(Channel::PIO) ? 1 : 0,
+              cs.channel_control.bits, cs.block_control.bits, cs.base_address);
+  }
+
   if (CanTransferChannel(channel, false))
     s_channel_transfer_functions[static_cast<u32>(channel)]();
 }
@@ -566,6 +581,18 @@ template<DMA::Channel channel>
 bool DMA::TransferChannel()
 {
   ChannelState& cs = s_state.channels[static_cast<u32>(channel)];
+
+  if constexpr (channel == Channel::PIO)
+  {
+    if (KonamiSystem573::IsActive())
+    {
+      DEBUG_LOG("[S573DMA] TransferChannel PIO entry request={} busy={} sync={} dir={} chcr=0x{:08X} bcr=0x{:08X} madr=0x{:08X}",
+                cs.request ? 1 : 0, cs.channel_control.enable_busy ? 1 : 0,
+                static_cast<u32>(cs.channel_control.sync_mode),
+                cs.channel_control.copy_to_device ? 1 : 0,
+                cs.channel_control.bits, cs.block_control.bits, cs.base_address);
+    }
+  }
 
   const bool copy_to_device = cs.channel_control.copy_to_device;
 
@@ -966,6 +993,12 @@ TickCount DMA::TransferDeviceToMemory(u32 address, u32 increment, u32 word_count
       else if (KonamiTwinkleScsi::IsActive())
       {
         KonamiTwinkleScsi::DMARead(dest_pointer, word_count);
+      }
+      else if (KonamiSystem573::IsActive())
+      {
+        DEBUG_LOG("[S573DMA] PIO dispatch -> System573::DMARead words={} dest=0x{:08X}",
+                  word_count, address);
+        KonamiSystem573::DMARead(dest_pointer, word_count);
       }
       else
       {
