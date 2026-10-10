@@ -484,6 +484,39 @@ systems:
         - { role: "h8_response_003", region: "h8_response", name: "h8b01.bin", size: 0x40, crc32: "0x508b057d", sha1: "779177e6312ef272483eeb64a5e84bbae6e301f2", biosVariant: "dsem2" }
       undumpedRoms:
         - { name: "hd6473644h.18e", size: 0x8000, role: "mcu" }
+    deviceFirmware:
+      k573_dio:
+        archive: "k573_dio.zip"
+        romRegions:
+          - { id: "digital_id", size: 0x8, width: 8, endianness: "native" }
+        roms:
+          - { role: "digital_id_001", region: "digital_id", name: "digital-id.bin", size: 0x8, crc32: "0x2b977f4d", sha1: "2b108a56653f91cb3351718c45dfcf979bc35ef1" }
+      k573_kara:
+        archive: "k573kara.zip"
+        romRegions:
+          - { id: "digital_id", size: 0x8, width: 8, endianness: "native" }
+        roms:
+          - { role: "digital_id_001", region: "digital_id", name: "digital-id.bin", size: 0x8, crc32: "0x2b977f4d", sha1: "2b108a56653f91cb3351718c45dfcf979bc35ef1" }
+      k573_mcr:
+        archive: "k573mcr.zip"
+        romRegions:
+          - { id: "tmpr3904", size: 0x80000, width: 8, endianness: "native" }
+        roms:
+          - { role: "tmpr3904_001", region: "tmpr3904", name: "885a01.bin", size: 0x80000, crc32: "0xe22d093f", sha1: "927f62f63b5caa7899392decacd12fea0e6fdbea" }
+      k573_msu:
+        archive: "k573msu.zip"
+        romRegions:
+          - { id: "tmpr3927", size: 0x80000, width: 8, endianness: "native" }
+          - { id: "m48t58y", size: 0x2000, width: 8, endianness: "native" }
+        roms:
+          - { role: "tmpr3927_001", region: "tmpr3927", name: "flash.20t", size: 0x80000, crc32: "0xb70c65b0", sha1: "d3b2bf9d3f8b1caf70755a0d7fa50ef8bbd758b8" }
+          - { role: "m48t58y_001", region: "m48t58y", name: "m48t58y.6t", size: 0x2000, crc32: "0x609ef020", sha1: "71b87c8b25b9613b4d4511c53d0a3a3aacf1499d" }
+      k573_npu:
+        archive: "k573npu.zip"
+        romRegions:
+          - { id: "npu_flash", size: 0x80000, width: 16, endianness: "little" }
+        roms:
+          - { role: "npu_flash_001", region: "npu_flash", name: "29f400.24e", size: 0x80000, crc32: "0x8dcf294b", sha1: "efac79e18db22c30886463ec1bc448187da7a95a", wordSwap: true }
 
   konami_twinkle:
     name: "Konami Twinkle"
@@ -16346,6 +16379,7 @@ games:
       biosVariant: "gchgchmp"
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "konami573n"
+      gameCassette: "none"
       inputProfile: "hndlchmp"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
@@ -16405,6 +16439,7 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "konami573n"
+      gameCassette: "none"
       inputProfile: "hndlchmp"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
@@ -16464,6 +16499,7 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "konami573n"
+      gameCassette: "none"
       inputProfile: "hndlchmp"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
@@ -16508,6 +16544,7 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "konami573x"
+      gameCassette: "x76f041"
       inputProfile: "konami573"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
@@ -16548,6 +16585,7 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "fbaitbc"
+      gameCassette: "x76f041"
       inputProfile: "fbaitbc"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
@@ -16589,6 +16627,7 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "fbaitbc"
+      gameCassette: "x76f041"
       inputProfile: "fbaitbc"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
@@ -16633,6 +16672,7 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "konami573x"
+      gameCassette: "x76f041"
       inputProfile: "konami573"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
@@ -16677,6 +16717,7 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "konami573x"
+      gameCassette: "x76f041"
       inputProfile: "konami573"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
@@ -16721,6 +16762,7 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "konami573x"
+      gameCassette: "x76f041"
       inputProfile: "konami573"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
@@ -16766,6 +16808,7 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "konami573x"
+      gameCassette: "x76f041"
       inputProfile: "konami573"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
@@ -16811,6 +16854,7 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "konami573x"
+      gameCassette: "x76f041"
       inputProfile: "konami573"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
@@ -16856,6 +16900,7 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "konami573x"
+      gameCassette: "x76f041"
       inputProfile: "konami573"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
@@ -16901,6 +16946,7 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "konami573x"
+      gameCassette: "x76f041"
       inputProfile: "konami573"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
@@ -16943,6 +16989,8 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "dsftkd"
+      gameCassette: "x76f100"
+      subBoards: "analog_io"
       inputProfile: "ddr"
       stateClass: "ddr_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
@@ -16984,6 +17032,8 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "ddr"
+      gameCassette: "x76f041"
+      subBoards: "analog_io"
       inputProfile: "ddr"
       stateClass: "ddr_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
@@ -17025,6 +17075,8 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "ddr"
+      gameCassette: "x76f041"
+      subBoards: "analog_io"
       inputProfile: "ddr"
       stateClass: "ddr_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
@@ -17066,6 +17118,8 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "ddr"
+      gameCassette: "x76f041"
+      subBoards: "analog_io"
       inputProfile: "ddr"
       stateClass: "ddr_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
@@ -17125,6 +17179,8 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "ddr"
+      gameCassette: "x76f041"
+      subBoards: "analog_io"
       inputProfile: "ddr"
       stateClass: "ddr_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -17186,6 +17242,8 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "ddr"
+      gameCassette: "x76f041"
+      subBoards: "analog_io"
       inputProfile: "ddr"
       stateClass: "ddr_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
@@ -17227,6 +17285,8 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "ddr"
+      gameCassette: "x76f041"
+      subBoards: "analog_io"
       inputProfile: "ddr"
       stateClass: "ddr_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
@@ -17269,6 +17329,8 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "ddrk"
+      gameCassette: "x76f041"
+      subBoards: "k573_kara"
       inputProfile: "ddrkara"
       stateClass: "ddr_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -17309,6 +17371,7 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "fbaitbc"
+      gameCassette: "x76f041"
       inputProfile: "fbaitbc"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
@@ -17350,6 +17413,7 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "fbaitbc"
+      gameCassette: "x76f041"
       inputProfile: "fbaitbc"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
@@ -17408,6 +17472,7 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "hyperbbc"
+      gameCassette: "x76f100"
       inputProfile: "hyperbbc"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
@@ -17467,6 +17532,7 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "hyperbbc"
+      gameCassette: "x76f100"
       inputProfile: "hyperbbc"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
@@ -17526,6 +17592,7 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "hyperbbc"
+      gameCassette: "x76f100"
       inputProfile: "hyperbbc"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
@@ -17693,6 +17760,8 @@ games:
       biosVariant: "gchgchmp"
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "gchgchmp"
+      gameCassette: "x76f041"
+      pcCard1: "flash16"
       inputProfile: "gchgchmp"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
@@ -17733,6 +17802,8 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "gtrfrks"
+      gameCassette: "x76f041"
+      subBoards: "analog_io"
       inputProfile: "gtrfrks"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
@@ -17774,6 +17845,8 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "gtrfrks"
+      gameCassette: "x76f041"
+      subBoards: "analog_io"
       inputProfile: "gtrfrks"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
@@ -17815,6 +17888,8 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "gtrfrks"
+      gameCassette: "x76f041"
+      subBoards: "analog_io"
       inputProfile: "gtrfrks"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
@@ -17856,6 +17931,8 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "gtrfrks"
+      gameCassette: "x76f041"
+      subBoards: "analog_io"
       inputProfile: "gtrfrks"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
@@ -17897,6 +17974,8 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "gtrfrks"
+      gameCassette: "x76f041"
+      subBoards: "analog_io"
       inputProfile: "gtrfrks"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
@@ -17938,6 +18017,8 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "gtrfrks"
+      gameCassette: "x76f041"
+      subBoards: "analog_io"
       inputProfile: "gtrfrks"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
@@ -17979,6 +18060,8 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "gtrfrks"
+      gameCassette: "x76f041"
+      subBoards: "analog_io"
       inputProfile: "gtrfrks"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
@@ -18020,6 +18103,8 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "gtrfrks"
+      gameCassette: "x76f041"
+      subBoards: "analog_io"
       inputProfile: "gtrfrks"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
@@ -18061,6 +18146,8 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "gtrfrks"
+      gameCassette: "x76f041"
+      subBoards: "analog_io"
       inputProfile: "gtrfrks"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
@@ -18102,6 +18189,8 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "gtrfrks"
+      gameCassette: "x76f041"
+      subBoards: "analog_io"
       inputProfile: "gtrfrks"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
@@ -18143,6 +18232,8 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "gtrfrks"
+      gameCassette: "x76f041"
+      subBoards: "analog_io"
       inputProfile: "gtrfrks"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
@@ -18184,6 +18275,8 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "gtrfrks"
+      gameCassette: "x76f041"
+      subBoards: "analog_io"
       inputProfile: "gtrfrks"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
@@ -18224,6 +18317,7 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "fbaitbc"
+      gameCassette: "x76f041"
       inputProfile: "fbaitmc"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
@@ -18265,6 +18359,7 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "fbaitbc"
+      gameCassette: "x76f041"
       inputProfile: "fbaitmc"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
@@ -18306,6 +18401,7 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "fbaitbc"
+      gameCassette: "x76f041"
       inputProfile: "fbaitmc"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
@@ -18347,6 +18443,7 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "fbaitbc"
+      gameCassette: "x76f041"
       inputProfile: "fbaitmc"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
@@ -18387,6 +18484,8 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "ddr"
+      gameCassette: "x76f041"
+      subBoards: "analog_io"
       inputProfile: "ddr"
       stateClass: "ddr_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
@@ -18428,6 +18527,9 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "ddr2ml"
+      gameCassette: "x76f041"
+      pcCard1: "flash16"
+      subBoards: "analog_io,k573_mcr"
       inputProfile: "ddr"
       stateClass: "ddr_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
@@ -18470,6 +18572,9 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "ddr2ml"
+      gameCassette: "x76f041"
+      pcCard1: "flash16"
+      subBoards: "analog_io,k573_mcr"
       inputProfile: "ddr"
       stateClass: "ddr_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
@@ -18511,6 +18616,9 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "ddr2ml"
+      gameCassette: "x76f041"
+      pcCard1: "flash16"
+      subBoards: "analog_io,k573_mcr"
       inputProfile: "ddr"
       stateClass: "ddr_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
@@ -18553,6 +18661,9 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "ddrbocd"
+      gameCassette: "x76f041"
+      pcCard1: "flash16"
+      subBoards: "analog_io"
       inputProfile: "ddr"
       stateClass: "ddr_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
@@ -18595,6 +18706,8 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "ddr"
+      gameCassette: "x76f041"
+      subBoards: "analog_io"
       inputProfile: "ddr"
       stateClass: "ddr_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
@@ -18637,6 +18750,8 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "ddr2mc2"
+      gameCassette: "x76f041"
+      subBoards: "analog_io,k573_mcr"
       inputProfile: "ddr"
       stateClass: "ddr_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
@@ -18683,6 +18798,8 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "drmn"
+      gameCassette: "x76f041"
+      subBoards: "analog_io"
       inputProfile: "drmn"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -18730,6 +18847,8 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "drmn"
+      gameCassette: "x76f041"
+      subBoards: "analog_io"
       inputProfile: "drmn"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -18777,6 +18896,8 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "drmn"
+      gameCassette: "x76f041"
+      subBoards: "analog_io"
       inputProfile: "drmn"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -18824,6 +18945,8 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "drmn"
+      gameCassette: "x76f041"
+      subBoards: "analog_io"
       inputProfile: "drmn"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -18871,6 +18994,8 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "drmn"
+      gameCassette: "x76f041"
+      subBoards: "analog_io"
       inputProfile: "drmn"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -18919,6 +19044,8 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "drmn"
+      gameCassette: "x76f041"
+      subBoards: "analog_io"
       inputProfile: "drmn"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -18961,6 +19088,9 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "gtrfrk2m"
+      gameCassette: "x76f100"
+      pcCard1: "flash32"
+      subBoards: "analog_io"
       inputProfile: "gtrfrks"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
@@ -19004,6 +19134,9 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "gtrfrk2m"
+      gameCassette: "x76f100"
+      pcCard1: "flash32"
+      subBoards: "analog_io"
       inputProfile: "gtrfrks"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
@@ -19047,6 +19180,9 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "gtrfrk2m"
+      gameCassette: "x76f100"
+      pcCard1: "flash32"
+      subBoards: "analog_io"
       inputProfile: "gtrfrks"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
@@ -19090,6 +19226,9 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "gtrfrk2m"
+      gameCassette: "x76f100"
+      pcCard1: "flash32"
+      subBoards: "analog_io"
       inputProfile: "gtrfrks"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
@@ -19133,6 +19272,9 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "gtrfrk2m"
+      gameCassette: "x76f100"
+      pcCard1: "flash32"
+      subBoards: "analog_io"
       inputProfile: "gtrfrks"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
@@ -19176,6 +19318,9 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "gtrfrk2m"
+      gameCassette: "x76f100"
+      pcCard1: "flash32"
+      subBoards: "analog_io"
       inputProfile: "gtrfrks"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
@@ -19219,6 +19364,9 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "gtrfrk2ml"
+      gameCassette: "x76f100"
+      pcCard1: "flash32"
+      subBoards: "analog_io,k573_mcr"
       inputProfile: "gtrfrks"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
@@ -19262,6 +19410,9 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "gtrfrk2ml"
+      gameCassette: "x76f100"
+      pcCard1: "flash32"
+      subBoards: "analog_io,k573_mcr"
       inputProfile: "gtrfrks"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
@@ -19304,6 +19455,8 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "dsftkd"
+      gameCassette: "x76f100"
+      subBoards: "analog_io"
       inputProfile: "ddr"
       stateClass: "ddr_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
@@ -19341,6 +19494,7 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "konami573"
+      gameCassette: "none"
       inputProfile: "konami573"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
@@ -19378,6 +19532,7 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "konami573"
+      gameCassette: "none"
       inputProfile: "konami573"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
@@ -19424,6 +19579,10 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "ddr3m"
+      gameCassette: "x76f100"
+      installCassette: "x76f100"
+      pcCard2: "flash32"
+      subBoards: "k573_dio,k573_mcr"
       inputProfile: "ddr"
       stateClass: "ddr_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -19471,6 +19630,10 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "ddr3m"
+      gameCassette: "x76f100"
+      installCassette: "x76f100"
+      pcCard2: "flash32"
+      subBoards: "k573_dio,k573_mcr"
       inputProfile: "ddr"
       stateClass: "ddr_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -19518,6 +19681,10 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "ddr3m"
+      gameCassette: "x76f100"
+      installCassette: "x76f100"
+      pcCard2: "flash32"
+      subBoards: "k573_dio,k573_mcr"
       inputProfile: "ddr"
       stateClass: "ddr_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -19565,6 +19732,10 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "ddr3m"
+      gameCassette: "x76f100"
+      installCassette: "x76f100"
+      pcCard2: "flash32"
+      subBoards: "k573_dio,k573_mcr"
       inputProfile: "ddr"
       stateClass: "ddr_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -19607,6 +19778,8 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "ddrsbm"
+      gameCassette: "x76f100"
+      subBoards: "k573_dio"
       inputProfile: "ddrsolo"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -19653,6 +19826,9 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "ddrs2k"
+      gameCassette: "x76f100"
+      installCassette: "x76f100"
+      subBoards: "k573_dio"
       inputProfile: "ddrsolo"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -19700,6 +19876,9 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "ddrs2k"
+      gameCassette: "x76f100"
+      installCassette: "x76f100"
+      subBoards: "k573_dio"
       inputProfile: "ddrsolo"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -19744,6 +19923,7 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "hypbbc2p"
+      gameCassette: "x76f100"
       inputProfile: "hypbbc2p"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
@@ -19789,6 +19969,7 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "hypbbc2p"
+      gameCassette: "x76f100"
       inputProfile: "hypbbc2p"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
@@ -19835,6 +20016,10 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "dsfdct"
+      gameCassette: "x76f100"
+      installCassette: "x76f100"
+      pcCard2: "flash32"
+      subBoards: "k573_dio"
       inputProfile: "ddr"
       stateClass: "ddr_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -19882,6 +20067,10 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "dsfdcta"
+      gameCassette: "x76f100"
+      installCassette: "x76f100"
+      pcCard2: "flash32"
+      subBoards: "analog_io"
       inputProfile: "ddr"
       stateClass: "ddr_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
@@ -19928,6 +20117,9 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "drmn2m"
+      gameCassette: "zs01"
+      installCassette: "x76f041"
+      subBoards: "k573_dio"
       inputProfile: "drmn"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -19975,6 +20167,9 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "drmn2m"
+      gameCassette: "zs01"
+      installCassette: "x76f041"
+      subBoards: "k573_dio"
       inputProfile: "drmn"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -20022,6 +20217,9 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "drmn2m"
+      gameCassette: "zs01"
+      installCassette: "x76f041"
+      subBoards: "k573_dio"
       inputProfile: "drmn"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -20070,6 +20268,9 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "drmn2m"
+      gameCassette: "zs01"
+      installCassette: "x76f041"
+      subBoards: "k573_dio"
       inputProfile: "drmn"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -20130,6 +20331,7 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "stepchmp"
+      gameCassette: "x76f100"
       inputProfile: "hyperbbc"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_NO_SOUND"
@@ -20172,6 +20374,8 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "dmx"
+      gameCassette: "zs01"
+      subBoards: "k573_dio"
       inputProfile: "dmx"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -20215,6 +20419,8 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "dmx"
+      gameCassette: "zs01"
+      subBoards: "k573_dio"
       inputProfile: "dmx"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -20258,6 +20464,8 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "dmx"
+      gameCassette: "zs01"
+      subBoards: "k573_dio"
       inputProfile: "dmx"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -20552,6 +20760,8 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "gunmania"
+      gameCassette: "none"
+      pcCard2: "flash32"
       inputProfile: "gunmania"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -20601,6 +20811,9 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "pnchmn"
+      gameCassette: "x76f041"
+      pcCard1: "flash32"
+      subBoards: "analog_io"
       inputProfile: "pnchmn"
       stateClass: "pnchmn_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -20651,6 +20864,9 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "pnchmn"
+      gameCassette: "x76f041"
+      pcCard1: "flash32"
+      subBoards: "analog_io"
       inputProfile: "pnchmn"
       stateClass: "pnchmn_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -20701,6 +20917,9 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "pnchmn"
+      gameCassette: "x76f041"
+      pcCard1: "flash32"
+      subBoards: "analog_io"
       inputProfile: "pnchmn"
       stateClass: "pnchmn_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -20751,6 +20970,9 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "pnchmn"
+      gameCassette: "x76f041"
+      pcCard1: "flash32"
+      subBoards: "analog_io"
       inputProfile: "pnchmn"
       stateClass: "pnchmn_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -20801,6 +21023,9 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "pnchmn"
+      gameCassette: "x76f041"
+      pcCard1: "flash32"
+      subBoards: "analog_io"
       inputProfile: "pnchmn"
       stateClass: "pnchmn_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -20851,6 +21076,9 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "pnchmn"
+      gameCassette: "x76f041"
+      pcCard1: "flash32"
+      subBoards: "analog_io"
       inputProfile: "pnchmn"
       stateClass: "pnchmn_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -20893,6 +21121,8 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "dsem"
+      gameCassette: "x76f041"
+      subBoards: "k573_dio"
       inputProfile: "ddr"
       stateClass: "ddr_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -20935,6 +21165,8 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "ddrk"
+      gameCassette: "x76f041"
+      subBoards: "k573_kara"
       inputProfile: "ddrkara"
       stateClass: "ddr_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -20982,6 +21214,10 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "gtrfrk3m"
+      gameCassette: "zs01"
+      installCassette: "x76f041"
+      pcCard1: "flash16"
+      subBoards: "k573_dio,k573_mcr"
       inputProfile: "gtrfrks"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -21029,6 +21265,10 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "gtrfrk3m"
+      gameCassette: "zs01"
+      installCassette: "x76f041"
+      pcCard1: "flash16"
+      subBoards: "k573_dio,k573_mcr"
       inputProfile: "gtrfrks"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -21071,6 +21311,9 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "gtrfrk5m"
+      gameCassette: "zs01"
+      pcCard1: "flash32"
+      subBoards: "k573_dio"
       inputProfile: "gtrfrks"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -21120,6 +21363,10 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "pnchmn2"
+      gameCassette: "x76f041"
+      pcCard1: "flash32"
+      pcCard2: "dual64"
+      subBoards: "analog_io"
       inputProfile: "pnchmn"
       stateClass: "pnchmn_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -21405,6 +21652,8 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "animechmp"
+      gameCassette: "x76f100"
+      pcCard1: "flash32"
       inputProfile: "hyperbbc"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
@@ -21451,6 +21700,7 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "salarymc"
+      gameCassette: "x76f100"
       inputProfile: "hypbbc2p"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
@@ -21497,6 +21747,10 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "ddr3mp"
+      gameCassette: "zs01"
+      installCassette: "x76f041"
+      pcCard2: "flash32"
+      subBoards: "k573_dio,k573_mcr"
       inputProfile: "ddr"
       stateClass: "ddr_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -21543,6 +21797,9 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "drmn2m"
+      gameCassette: "zs01"
+      installCassette: "x76f041"
+      subBoards: "k573_dio"
       inputProfile: "drmn"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -21590,6 +21847,9 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "drmn2m"
+      gameCassette: "zs01"
+      installCassette: "x76f041"
+      subBoards: "k573_dio"
       inputProfile: "drmn"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -21637,6 +21897,9 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "drmn2m"
+      gameCassette: "zs01"
+      installCassette: "x76f041"
+      subBoards: "k573_dio"
       inputProfile: "drmn"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -21683,6 +21946,10 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "gtrfrk3m"
+      gameCassette: "zs01"
+      installCassette: "x76f041"
+      pcCard1: "flash16"
+      subBoards: "k573_dio,k573_mcr"
       inputProfile: "gtrfrks"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -21729,6 +21996,10 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "ddr3mp"
+      gameCassette: "zs01"
+      installCassette: "x76f041"
+      pcCard2: "flash32"
+      subBoards: "k573_dio,k573_mcr"
       inputProfile: "ddr"
       stateClass: "ddr_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -21776,6 +22047,10 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "ddr3mp"
+      gameCassette: "zs01"
+      installCassette: "x76f041"
+      pcCard2: "flash32"
+      subBoards: "k573_dio,k573_mcr"
       inputProfile: "ddr"
       stateClass: "ddr_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -21822,6 +22097,10 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "ddr4ms"
+      gameCassette: "zs01"
+      installCassette: "x76f041"
+      pcCard2: "flash32"
+      subBoards: "k573_dio,k573_mcr"
       inputProfile: "ddrsolo"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -21869,6 +22148,10 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "ddr4ms"
+      gameCassette: "zs01"
+      installCassette: "x76f041"
+      pcCard2: "flash32"
+      subBoards: "k573_dio,k573_mcr"
       inputProfile: "ddrsolo"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -21915,6 +22198,9 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "dsfdr"
+      gameCassette: "zs01"
+      installCassette: "x76f041"
+      subBoards: "k573_dio"
       inputProfile: "ddr"
       stateClass: "ddr_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -21957,6 +22243,8 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "ddrusa"
+      gameCassette: "zs01"
+      subBoards: "k573_dio"
       inputProfile: "ddr"
       stateClass: "ddr_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -22005,6 +22293,10 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "ddr3mp"
+      gameCassette: "zs01"
+      installCassette: "x76f041"
+      pcCard2: "flash32"
+      subBoards: "k573_dio,k573_mcr"
       inputProfile: "ddr"
       stateClass: "ddr_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -22053,6 +22345,10 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "ddr4ms"
+      gameCassette: "zs01"
+      installCassette: "x76f041"
+      pcCard2: "flash32"
+      subBoards: "k573_dio,k573_mcr"
       inputProfile: "ddrsolo"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -22095,6 +22391,8 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "dmx"
+      gameCassette: "zs01"
+      subBoards: "k573_dio"
       inputProfile: "dmx"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -22142,6 +22440,8 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "drmn4m"
+      gameCassette: "zs01"
+      subBoards: "k573_dio,k573_msu"
       inputProfile: "drmn"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -22185,6 +22485,8 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "drmn4m"
+      gameCassette: "zs01"
+      subBoards: "k573_dio,k573_msu"
       inputProfile: "drmn"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
@@ -22233,6 +22535,8 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "drmn4m"
+      gameCassette: "zs01"
+      subBoards: "k573_dio,k573_msu"
       inputProfile: "drmn"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -22279,6 +22583,9 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "gtrfrk5m"
+      gameCassette: "zs01"
+      pcCard1: "flash32"
+      subBoards: "k573_dio"
       inputProfile: "gtrfrks"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -22326,6 +22633,9 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "gtrfrk5m"
+      gameCassette: "zs01"
+      pcCard1: "flash32"
+      subBoards: "k573_dio"
       inputProfile: "gtrfrks"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -22368,6 +22678,9 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "ddr5m"
+      gameCassette: "zs01"
+      pcCard2: "flash32"
+      subBoards: "k573_dio,k573_mcr"
       inputProfile: "ddr"
       stateClass: "ddr_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -22422,6 +22735,8 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "kicknkick"
+      gameCassette: "none"
+      subBoards: "analog_io"
       inputProfile: "kicknkick"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
@@ -22468,6 +22783,8 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "dmx"
+      gameCassette: "zs01"
+      subBoards: "k573_dio"
       inputProfile: "dmx"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -22511,6 +22828,8 @@ games:
       biosVariant: "dsem2"
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "mamboagg"
+      gameCassette: "zs01"
+      subBoards: "k573_dio"
       inputProfile: "mamboagg"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -22555,6 +22874,8 @@ games:
       biosVariant: "dsem2"
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "mamboagga"
+      gameCassette: "zs01"
+      subBoards: "k573_dio"
       inputProfile: "mamboagg"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -22597,6 +22918,8 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "drmn4m"
+      gameCassette: "zs01"
+      subBoards: "k573_dio,k573_msu"
       inputProfile: "drmn"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -22640,6 +22963,8 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "drmn4m"
+      gameCassette: "zs01"
+      subBoards: "k573_dio,k573_msu"
       inputProfile: "drmn"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -22684,6 +23009,8 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "drmn4m"
+      gameCassette: "zs01"
+      subBoards: "k573_dio,k573_msu"
       inputProfile: "drmn"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -22726,6 +23053,9 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "gtrfrk5m"
+      gameCassette: "zs01"
+      pcCard1: "flash32"
+      subBoards: "k573_dio"
       inputProfile: "gtrfrks"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -22772,6 +23102,8 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "drmn4m"
+      gameCassette: "zs01"
+      subBoards: "k573_dio,k573_msu"
       inputProfile: "drmn"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -22820,6 +23152,8 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "drmn4m"
+      gameCassette: "zs01"
+      subBoards: "k573_dio,k573_msu"
       inputProfile: "drmn"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -22866,6 +23200,9 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "gtrfrk7m"
+      gameCassette: "zs01"
+      pcCard1: "flash32"
+      subBoards: "k573_dio"
       inputProfile: "gtrfrks"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -22908,6 +23245,9 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "ddr5m"
+      gameCassette: "zs01"
+      pcCard2: "flash32"
+      subBoards: "k573_dio,k573_mcr"
       inputProfile: "ddr"
       stateClass: "ddr_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -22950,6 +23290,9 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "ddr5m"
+      gameCassette: "zs01"
+      pcCard2: "flash32"
+      subBoards: "k573_dio,k573_mcr"
       inputProfile: "ddr"
       stateClass: "ddr_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -22992,6 +23335,9 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "ddr5m"
+      gameCassette: "zs01"
+      pcCard2: "flash32"
+      subBoards: "k573_dio,k573_mcr"
       inputProfile: "ddr"
       stateClass: "ddr_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -23035,6 +23381,9 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "ddr5m"
+      gameCassette: "zs01"
+      pcCard2: "flash32"
+      subBoards: "k573_dio,k573_mcr"
       inputProfile: "ddr"
       stateClass: "ddr_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -23319,6 +23668,8 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "gbbchmp"
+      gameCassette: "x76f100"
+      pcCard1: "flash32"
       inputProfile: "hyperbbc"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
@@ -23365,6 +23716,8 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "drmn4m"
+      gameCassette: "zs01"
+      subBoards: "k573_dio,k573_msu"
       inputProfile: "drmn"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
@@ -23413,6 +23766,8 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "drmn4m"
+      gameCassette: "zs01"
+      subBoards: "k573_dio,k573_msu"
       inputProfile: "drmn"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -23461,6 +23816,8 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "drmn4m"
+      gameCassette: "zs01"
+      subBoards: "k573_dio,k573_msu"
       inputProfile: "drmn"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -23507,6 +23864,9 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "gtrfrk7m"
+      gameCassette: "zs01"
+      pcCard1: "flash32"
+      subBoards: "k573_dio,k573_npu"
       inputProfile: "gtrfrks"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -23554,6 +23914,9 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "gtrfrk7m"
+      gameCassette: "zs01"
+      pcCard1: "flash32"
+      subBoards: "k573_dio,k573_npu"
       inputProfile: "gtrfrks"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -23597,6 +23960,9 @@ games:
       biosVariant: "dsem2"
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "dsem2"
+      gameCassette: "zs01"
+      pcCard2: "flash32"
+      subBoards: "k573_dio"
       inputProfile: "ddr"
       stateClass: "ddr_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -23639,6 +24005,9 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "ddr5m"
+      gameCassette: "zs01"
+      pcCard2: "flash32"
+      subBoards: "k573_dio,k573_mcr"
       inputProfile: "ddr"
       stateClass: "ddr_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -23681,6 +24050,8 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "drmn4m"
+      gameCassette: "zs01"
+      subBoards: "k573_dio,k573_msu"
       inputProfile: "drmn"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
@@ -23725,6 +24096,8 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "drmn4m"
+      gameCassette: "zs01"
+      subBoards: "k573_dio,k573_msu,k573_npu"
       inputProfile: "drmn"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -23767,6 +24140,9 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "gtrfrk7m"
+      gameCassette: "zs01"
+      pcCard1: "flash32"
+      subBoards: "k573_dio,k573_npu"
       inputProfile: "gtrfrks"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -23810,6 +24186,8 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "drmn9m"
+      gameCassette: "zs01"
+      subBoards: "k573_dio,k573_msu"
       inputProfile: "drmn"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -23856,6 +24234,8 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "drmn9m"
+      gameCassette: "zs01"
+      subBoards: "k573_dio,k573_msu,k573_npu"
       inputProfile: "drmn"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -23901,6 +24281,8 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "drmn9m"
+      gameCassette: "zs01"
+      subBoards: "k573_dio,k573_msu,k573_npu"
       inputProfile: "drmn"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -23945,6 +24327,9 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "gtfrk10m"
+      gameCassette: "zs01"
+      pcCard1: "flash32"
+      subBoards: "k573_dio,k573_npu"
       inputProfile: "gtrfrks"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -23989,6 +24374,9 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "gtfrk10m"
+      gameCassette: "zs01"
+      pcCard1: "flash32"
+      subBoards: "k573_dio,k573_npu"
       inputProfile: "gtrfrks"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -24032,6 +24420,9 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "gtfrk11m"
+      gameCassette: "zs01"
+      pcCard1: "flash32"
+      subBoards: "k573_dio"
       inputProfile: "gtrfrks"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -24077,6 +24468,8 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "drmn10m"
+      gameCassette: "zs01"
+      subBoards: "k573_dio,k573_msu"
       inputProfile: "drmn"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -24122,6 +24515,8 @@ games:
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
       machineConfig: "drmn10m"
+      gameCassette: "zs01"
+      subBoards: "k573_dio,k573_msu,k573_npu"
       inputProfile: "drmn"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"

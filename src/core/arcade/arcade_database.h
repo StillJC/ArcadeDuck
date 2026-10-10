@@ -137,6 +137,7 @@ struct MediaDefinition
   bool required = true;
   bool read_only = true;
   bool companion = true;
+  bool bad_dump = false;
 };
 
 struct PersistentStorageDefinition
@@ -196,6 +197,7 @@ struct GameDefinition
   std::array<PortDefinition, NUM_ARCADE_CONTROLLER_PORTS> ports{};
   std::vector<ROMDefinition> roms;
   std::vector<MediaDefinition> media;
+  std::vector<MediaDefinition> undumped_media;
   std::vector<PersistentStorageDefinition> persistent_storage;
   std::vector<Property> properties;
 };
@@ -245,6 +247,7 @@ std::vector<std::string> GetROMArchiveSearchPaths(std::string_view archive_path,
 
 const ROMDefinition* GetROMByRole(const GameDefinition& game, std::string_view role);
 const MediaDefinition* GetMediaByRole(const GameDefinition& game, std::string_view role);
+const MediaDefinition* GetUndumpedMediaByRole(const GameDefinition& game, std::string_view role);
 std::string GetMediaFilename(const MediaDefinition& media);
 void ClearCompanionMediaIndex();
 void IndexCompanionMediaPath(std::string_view path);

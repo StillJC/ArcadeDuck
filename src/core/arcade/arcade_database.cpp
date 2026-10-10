@@ -528,26 +528,18 @@ bool ParseFirmwareROM(const ryml::ConstNodeRef& node, const SystemDefinition& sy
   return true;
 }
 
-bool ParseSystemFirmware(const ryml::ConstNodeRef& system_node, SystemDefinition* system)
+bool ParseFirmwareNode(const ryml::ConstNodeRef& firmware_node, SystemDefinition* system,
+                       std::string_view firmware_id, std::string_view field)
 {
-  const ryml::ConstNodeRef bios_node = system_node.find_child("bios");
-  if (!bios_node.valid())
-    return true;
-
   FirmwareDefinition firmware;
-  firmware.id = system->bios_profile;
-  if (firmware.id.empty())
+  firmware.id.assign(firmware_id);
+  if (!GetString(firmware_node, "archive", &firmware.archive_name, true))
   {
-    ERROR_LOG("Arcade system '{}' field 'bios' has no stable ID because field 'biosProfile' is empty.", system->id);
-    return false;
-  }
-  if (!GetString(bios_node, "archive", &firmware.archive_name, true))
-  {
-    ERROR_LOG("Arcade system '{}' firmware '{}' has invalid field 'bios.archive'.", system->id, firmware.id);
+    ERROR_LOG("Arcade system '{}' firmware '{}' has invalid field '{}.archive'.", system->id, firmware.id, field);
     return false;
   }
 
-  const ryml::ConstNodeRef regions = bios_node.find_child("romRegions");
+  const ryml::ConstNodeRef regions = firmware_node.find_child("romRegions");
   if (regions.valid() && regions.has_children())
   {
     firmware.rom_regions.reserve(regions.num_children());
@@ -559,8 +551,8 @@ bool ParseSystemFirmware(const ryml::ConstNodeRef& system_node, SystemDefinition
           !GetUnsigned(region_node, "size", &region.size, true) ||
           !GetUnsigned(region_node, "width", &region.width, true))
       {
-        ERROR_LOG("Arcade system '{}' firmware '{}' failed parsing a 'bios.romRegions' entry.", system->id,
-                  firmware.id);
+        ERROR_LOG("Arcade system '{}' firmware '{}' failed parsing a '{}.romRegions' entry.", system->id,
+                  firmware.id, field);
         return false;
       }
 
@@ -598,7 +590,7 @@ bool ParseSystemFirmware(const ryml::ConstNodeRef& system_node, SystemDefinition
     }
   }
 
-  const ryml::ConstNodeRef roms = bios_node.find_child("roms");
+  const ryml::ConstNodeRef roms = firmware_node.find_child("roms");
   if (roms.valid() && roms.has_children())
   {
     firmware.roms.reserve(roms.num_children());
@@ -611,7 +603,7 @@ bool ParseSystemFirmware(const ryml::ConstNodeRef& system_node, SystemDefinition
     }
   }
 
-  const ryml::ConstNodeRef undumped_roms = bios_node.find_child("undumpedRoms");
+  const ryml::ConstNodeRef undumped_roms = firmware_node.find_child("undumpedRoms");
   if (undumped_roms.valid() && undumped_roms.has_children())
   {
     firmware.undumped_roms.reserve(undumped_roms.num_children());
@@ -641,12 +633,41 @@ bool ParseSystemFirmware(const ryml::ConstNodeRef& system_node, SystemDefinition
   });
   if (!has_usable_member)
   {
-    ERROR_LOG("Arcade system '{}' required firmware '{}' field 'bios.roms' has no usable dumped members.", system->id,
-              firmware.id);
+    ERROR_LOG("Arcade system '{}' required firmware '{}' field '{}.roms' has no usable dumped members.", system->id,
+              firmware.id, field);
     return false;
   }
 
   system->firmware.push_back(std::move(firmware));
+  return true;
+}
+
+bool ParseSystemFirmware(const ryml::ConstNodeRef& system_node, SystemDefinition* system)
+{
+  const ryml::ConstNodeRef bios_node = system_node.find_child("bios");
+  if (bios_node.valid())
+  {
+    if (system->bios_profile.empty())
+    {
+      ERROR_LOG("Arcade system '{}' field 'bios' has no stable ID because field 'biosProfile' is empty.", system->id);
+      return false;
+    }
+    if (!ParseFirmwareNode(bios_node, system, system->bios_profile, "bios"))
+      return false;
+  }
+
+  // Sub-board and peripheral firmware archives, keyed by a stable firmware id.
+  const ryml::ConstNodeRef device_firmware = system_node.find_child("deviceFirmware");
+  if (device_firmware.valid() && device_firmware.has_children())
+  {
+    for (const ryml::ConstNodeRef& firmware_node : device_firmware.children())
+    {
+      const std::string_view firmware_id = ToStringView(firmware_node.key());
+      if (firmware_id.empty() || !ParseFirmwareNode(firmware_node, system, firmware_id, "deviceFirmware"))
+        return false;
+    }
+  }
+
   return true;
 }
 
@@ -844,7 +865,8 @@ bool ParseMedia(const ryml::ConstNodeRef& game_node, GameDefinition* game)
         !GetString(media_node, "sha1", &definition.sha1, true) ||
         !GetBool(media_node, "required", &definition.required) ||
         !GetBool(media_node, "readOnly", &definition.read_only) ||
-        !GetBool(media_node, "companion", &definition.companion))
+        !GetBool(media_node, "companion", &definition.companion) ||
+        !GetBool(media_node, "badDump", &definition.bad_dump))
     {
       ERROR_LOG("Failed parsing media manifest for arcade game '{}'.", game->id);
       return false;
@@ -862,6 +884,37 @@ bool ParseMedia(const ryml::ConstNodeRef& game_node, GameDefinition* game)
       return false;
     }
     game->media.push_back(std::move(definition));
+  }
+  return true;
+}
+
+// Media that exists on the real board but has no known dump. These carry no checksum.
+bool ParseUndumpedMedia(const ryml::ConstNodeRef& game_node, GameDefinition* game)
+{
+  const ryml::ConstNodeRef media = game_node.find_child("undumpedMedia");
+  if (!media.valid() || !media.has_children())
+    return true;
+
+  game->undumped_media.reserve(media.num_children());
+  for (const ryml::ConstNodeRef& media_node : media.children())
+  {
+    MediaDefinition definition;
+    std::string type;
+    if (!GetString(media_node, "role", &definition.role, true) || !GetString(media_node, "type", &type, true) ||
+        !GetString(media_node, "name", &definition.name, true) ||
+        !GetBool(media_node, "required", &definition.required))
+    {
+      ERROR_LOG("Failed parsing undumped media manifest for arcade game '{}'.", game->id);
+      return false;
+    }
+
+    definition.type = ParseMediaType(type);
+    if (definition.type == MediaType::Unknown)
+    {
+      ERROR_LOG("Unknown undumped media type '{}' in arcade game '{}'.", type, game->id);
+      return false;
+    }
+    game->undumped_media.push_back(std::move(definition));
   }
   return true;
 }
@@ -1021,7 +1074,7 @@ bool ParseGame(const ryml::ConstNodeRef& node)
       game.display.rotation = ParseDisplayRotation(rotation);
   }
 
-  if (!ParsePorts(node, &game) || !ParseROMs(node, &game) || !ParseMedia(node, &game) ||
+  if (!ParsePorts(node, &game) || !ParseROMs(node, &game) || !ParseMedia(node, &game) || !ParseUndumpedMedia(node, &game) ||
       !ParsePersistentStorage(node, &game))
   {
     return false;
@@ -1608,6 +1661,16 @@ std::vector<std::string> GetROMArchiveSearchPaths(std::string_view archive_path,
   }
 
   return paths;
+}
+
+const MediaDefinition* GetUndumpedMediaByRole(const GameDefinition& game, std::string_view role)
+{
+  for (const MediaDefinition& media : game.undumped_media)
+  {
+    if (StringUtil::EqualNoCase(media.role, role))
+      return &media;
+  }
+  return nullptr;
 }
 
 std::string GetMediaFilename(const MediaDefinition& media)
