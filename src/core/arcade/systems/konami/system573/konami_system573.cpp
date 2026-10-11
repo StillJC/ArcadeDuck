@@ -176,13 +176,9 @@ constexpr SenseData SENSE_UNRECOVERED_READ_ERROR = {SENSE_KEY_MEDIUM_ERROR, 0x11
 
 [[nodiscard]] constexpr u16 GetModeSense10AudioControlWord(u8 word_index)
 {
-  // MODE SENSE(10), page 0x0E (CD Audio Control), allocation length 24.
-  // This exact 24-byte response matches the frozen System573_MiSTer
-  // hardware-adjudication path used for the GX700 drive check.
-  //
-  // Bytes:
-  //   00 16 00 00 00 00 00 00 0E 0E 04 00 00 00 00 4B
-  //   01 FF 02 FF 00 00 00 00
+  // MODE SENSE(10), page 0x0E (CD audio control), allocation length 24: 8-byte header (medium type 0, no block
+  // descriptors), then the 16-byte page with Immed set, 75 blocks per second of audio playback, output port 0 on
+  // channel 0 and port 1 on channel 1 at full volume, and ports 2 and 3 off.
   switch (word_index)
   {
     case 0:
@@ -579,11 +575,8 @@ struct ATAPIState
     sector_count = ATAPI_IREASON_COMMAND | ATAPI_IREASON_IO;
     UpdateDMARequest();
 
-    // DMARead() runs inside the DMA engine's device-to-RAM transfer callback.
-    // The System573_MiSTer reference uses a 4096-clk1x pacing interval for
-    // the ATAPI data/completion interrupt after the sector is consumed.
-    // Do not assert IRQ10 synchronously before the DMA transaction returns
-    // to the DMA engine.
+    // DMARead() runs inside the DMA engine's device-to-RAM transfer callback, so the completion interrupt is raised
+    // from the data-ready event after the transfer returns.
     irq_pending = false;
     UpdateIRQ();
     completion_irq_pending = true;
