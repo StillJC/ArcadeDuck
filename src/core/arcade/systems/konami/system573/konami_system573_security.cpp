@@ -14,6 +14,17 @@ Log_SetChannel(KonamiSystem573Security);
 namespace KonamiSystem573 {
 namespace {
 
+[[nodiscard]] constexpr u8 RotateLeft8(u8 value, u32 count)
+{
+  count &= 7;
+  return static_cast<u8>((value << count) | (value >> ((8 - count) & 7)));
+}
+
+[[nodiscard]] constexpr u8 RotateRight8(u8 value, u32 count)
+{
+  return RotateLeft8(value, (8 - (count & 7)) & 7);
+}
+
 // Copies into the image and reports whether anything changed.
 bool StoreBytes(u8* destination, std::span<const u8> source)
 {
@@ -793,6 +804,269 @@ SecureSerialDevice::Direction X76F100::OnTransmitAcknowledge(bool acknowledged)
 
   m_index++;
   return Direction::Transmit;
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// ZS01
+// ---------------------------------------------------------------------------------------------------------
+
+namespace {
+
+constexpr u8 ZS01_COMMAND_READ = 0x01;
+constexpr u8 ZS01_COMMAND_DATA_SCRAMBLED = 0x04;
+constexpr u32 ZS01_BLOCK_COUNT = ZS01::ARRAY_SIZE / ZS01::BLOCK_SIZE;
+
+// One stage of the ZS01 scrambler is described by a key byte: the low five bits are added and the top three
+// bits give a bit rotation. The first key byte is added once before the stages.
+[[nodiscard]] u8 ScrambleByte(u8 value, std::span<const u8, 8> key)
+{
+  u8 x = static_cast<u8>(key[0] + value);
+  for (u32 stage = 1; stage < 8; stage++)
+    x = static_cast<u8>(RotateLeft8(x, key[stage] >> 5) + (key[stage] & 0x1f));
+  return x;
+}
+
+[[nodiscard]] u8 UnscrambleByte(u8 value, std::span<const u8, 8> key)
+{
+  u8 x = value;
+  for (u32 stage = 7; stage >= 1; stage--)
+    x = RotateRight8(static_cast<u8>(x - (key[stage] & 0x1f)), key[stage] >> 5);
+  return static_cast<u8>(x - key[0]);
+}
+
+} // namespace
+
+u16 ZS01::ComputeCRC(std::span<const u8> data)
+{
+  u16 crc = 0xffff;
+  for (const u8 byte : data)
+  {
+    crc ^= static_cast<u16>(byte) << 8;
+    for (u32 bit = 0; bit < 8; bit++)
+      crc = static_cast<u16>((crc & 0x8000) ? ((crc << 1) ^ 0x1021) : (crc << 1));
+  }
+  return static_cast<u16>(~crc);
+}
+
+void ZS01::EncryptFrame(std::span<u8> frame, std::span<const u8, 8> key)
+{
+  // Each byte is chained to the scrambled byte after it; the last byte is chained to 0xff.
+  u8 previous = 0xff;
+  for (size_t i = frame.size(); i-- > 0;)
+  {
+    frame[i] = ScrambleByte(static_cast<u8>(frame[i] ^ previous), key);
+    previous = frame[i];
+  }
+}
+
+void ZS01::DecryptFrame(std::span<u8> frame, std::span<const u8, 8> key)
+{
+  u8 previous = 0xff;
+  for (size_t i = frame.size(); i-- > 0;)
+  {
+    const u8 scrambled = frame[i];
+    frame[i] = static_cast<u8>(UnscrambleByte(scrambled, key) ^ previous);
+    previous = scrambled;
+  }
+}
+
+void ZS01::DecryptPayload(std::span<u8> payload, std::span<const u8, 8> key, u8 seed)
+{
+  // Payload data is chained in the opposite direction to the frame.
+  u8 previous = seed;
+  for (u8& byte : payload)
+  {
+    const u8 scrambled = byte;
+    byte = static_cast<u8>(UnscrambleByte(scrambled, key) ^ previous);
+    previous = scrambled;
+  }
+}
+
+ZS01::ZS01() : SecureSerialDevice(ResponseOrder::MSBFirstOnce)
+{
+}
+
+void ZS01::LoadImage(std::span<const u8> image, const std::optional<DS2401Serial>& serial)
+{
+  std::memcpy(m_image.data(), image.data(), m_image.size());
+  m_serial = serial;
+  m_response_key.fill(0);
+  m_payload_seed = 0;
+  ResetBus();
+  ClearDirty();
+}
+
+void ZS01::OnStop()
+{
+  m_phase = Phase::Idle;
+  m_index = 0;
+}
+
+SecureSerialDevice::Direction ZS01::OnStart()
+{
+  m_index = 0;
+  if (m_phase == Phase::Idle)
+    m_phase = Phase::Command;
+
+  // A START while a response is pending offers the response again from its first byte.
+  return GetDirection();
+}
+
+SecureSerialDevice::Direction ZS01::GetDirection() const
+{
+  switch (m_phase)
+  {
+    case Phase::Command:
+      return Direction::Receive;
+    case Phase::Response:
+      return Direction::Transmit;
+    default:
+      return Direction::Hold;
+  }
+}
+
+bool ZS01::OnReceivedByte(u8 value)
+{
+  if (m_phase != Phase::Command)
+    return false;
+
+  m_command[m_index++] = value;
+  if (m_index == FRAME_SIZE)
+  {
+    ProcessFrame();
+    m_phase = Phase::Response;
+    m_index = 0;
+  }
+  return true;
+}
+
+u8 ZS01::GetTransmitByte()
+{
+  return m_response[m_index];
+}
+
+SecureSerialDevice::Direction ZS01::OnTransmitAcknowledge(bool acknowledged)
+{
+  if (!acknowledged)
+    return Direction::Hold;
+
+  if (++m_index >= FRAME_SIZE)
+  {
+    m_phase = Phase::Command;
+    m_index = 0;
+    return Direction::Receive;
+  }
+  return Direction::Transmit;
+}
+
+void ZS01::ProcessFrame()
+{
+  const std::span<const u8, 8> command_key(&m_image[COMMAND_KEY_OFFSET], 8);
+  const std::span<const u8, 8> data_key(&m_image[DATA_KEY_OFFSET], 8);
+  u8& retry_limit = m_image[REGISTERS_OFFSET + REG_RR];
+  u8& retry_count = m_image[REGISTERS_OFFSET + REG_RC];
+
+  std::array<u8, FRAME_SIZE> frame = m_command;
+  DecryptFrame(frame, command_key);
+  if ((frame[0] & ZS01_COMMAND_DATA_SCRAMBLED) != 0)
+    DecryptPayload(std::span<u8>(&frame[2], BLOCK_SIZE), data_key, m_payload_seed);
+
+  const u16 expected_crc = ComputeCRC(std::span<const u8>(frame.data(), 10));
+  const u16 frame_crc = static_cast<u16>((frame[10] << 8) | frame[11]);
+
+  std::array<u8, FRAME_SIZE> response{};
+  if (expected_crc == frame_crc)
+  {
+    if (retry_count != 0)
+    {
+      retry_count = 0;
+      MarkDirty();
+    }
+
+    const u8 block = frame[1];
+    const std::span<const u8> payload(&frame[2], BLOCK_SIZE);
+    response[0] = STATUS_OK;
+
+    if ((frame[0] & ZS01_COMMAND_READ) != 0)
+    {
+      u8* const out = &response[2];
+      if (block == BLOCK_SERIAL_ALT || block == BLOCK_SERIAL_OR_ERASE)
+      {
+        if (m_serial.has_value())
+        {
+          for (u32 i = 0; i < BLOCK_SIZE; i++)
+            out[i] = (*m_serial)[7 - i];
+        }
+        else
+        {
+          response[0] = STATUS_ERROR;
+        }
+      }
+      else if (block == BLOCK_REGISTERS)
+      {
+        std::memcpy(out, &m_image[REGISTERS_OFFSET], BLOCK_SIZE);
+      }
+      else if (block < ZS01_BLOCK_COUNT)
+      {
+        std::memcpy(out, &m_image[ARRAY_OFFSET + block * BLOCK_SIZE], BLOCK_SIZE);
+      }
+
+      // The scrambling key of the response is chosen by the host in the payload of its read.
+      std::memcpy(m_response_key.data(), payload.data(), BLOCK_SIZE);
+    }
+    else
+    {
+      bool changed = false;
+      if (block == BLOCK_SERIAL_OR_ERASE)
+      {
+        changed |= FillBytes(&m_image[DATA_KEY_OFFSET], BLOCK_SIZE, 0x00);
+        changed |= FillBytes(&m_image[ARRAY_OFFSET], ARRAY_SIZE, 0x00);
+      }
+      else if (block == BLOCK_REGISTERS)
+      {
+        changed |= StoreBytes(&m_image[REGISTERS_OFFSET], payload);
+      }
+      else if (block == BLOCK_DATA_KEY)
+      {
+        changed |= StoreBytes(&m_image[DATA_KEY_OFFSET], payload);
+      }
+      else if (block < ZS01_BLOCK_COUNT)
+      {
+        changed |= StoreBytes(&m_image[ARRAY_OFFSET + block * BLOCK_SIZE], payload);
+      }
+
+      if (changed)
+        MarkDirty();
+    }
+
+    DEV_LOG("ZS01 {} block 0x{:02X} status 0x{:02X}", (frame[0] & ZS01_COMMAND_READ) ? "read" : "write", block,
+            response[0]);
+  }
+  else
+  {
+    response[0] = STATUS_ERROR;
+    if (retry_count != 0xff)
+      retry_count++;
+    MarkDirty();
+
+    DEV_LOG("ZS01 frame CRC mismatch (0x{:04X} vs 0x{:04X}), failure {}/{}", expected_crc, frame_crc, retry_count,
+            retry_limit);
+    if (retry_count >= retry_limit)
+    {
+      // Too many bad frames destroy the contents and the data key.
+      FillBytes(&m_image[DATA_KEY_OFFSET], BLOCK_SIZE, 0x00);
+      FillBytes(&m_image[ARRAY_OFFSET], ARRAY_SIZE, 0x00);
+    }
+  }
+
+  // The byte that seeds scrambled payloads in the next command is the second byte of this response.
+  m_payload_seed = response[1];
+
+  const u16 response_crc = ComputeCRC(std::span<const u8>(response.data(), 10));
+  response[10] = static_cast<u8>(response_crc >> 8);
+  response[11] = static_cast<u8>(response_crc);
+  EncryptFrame(response, m_response_key);
+  m_response = response;
 }
 
 } // namespace KonamiSystem573

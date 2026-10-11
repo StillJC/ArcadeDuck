@@ -6,6 +6,7 @@
 #include "core/types.h"
 
 #include <array>
+#include <optional>
 #include <span>
 
 class Error;
@@ -277,6 +278,83 @@ private:
   bool m_password_accepted = false;
   u8 m_failed_attempts = 0;
   std::array<u8, 8> m_buffer{};
+};
+
+// Konami ZS01 ("NS2K001"): a microcontroller that emulates a secure memory. Every transaction is one 12-byte
+// command frame from the host followed by one 12-byte response frame. Frames are scrambled with 8-byte keys
+// and protected by a CRC-16, so the exchange is only meaningful to a host that knows the keys.
+//
+// Image layout (0x8c bytes): response to reset (4), command key (8), data key (8), configuration registers (8:
+// four general purpose, RR, RC and two unused), array (112).
+//
+// Unlike the X76F parts the host's data line is a separate wire (control register bit 6) from the device's
+// data output (the security SDA input), so SetData() carries the host-to-device line only.
+class ZS01 final : public SecureSerialDevice
+{
+public:
+  ZS01();
+
+  // 'image' must be ZS01_IMAGE_SIZE bytes. 'serial' is the DS2401 on the same cassette, which the device can
+  // report to the host.
+  void LoadImage(std::span<const u8> image, const std::optional<DS2401Serial>& serial);
+
+  [[nodiscard]] std::span<const u8> GetImage() const override { return m_image; }
+
+  static constexpr u32 COMMAND_KEY_OFFSET = 4;
+  static constexpr u32 DATA_KEY_OFFSET = 12;
+  static constexpr u32 REGISTERS_OFFSET = 20;
+  static constexpr u32 ARRAY_OFFSET = 28;
+  static constexpr u32 ARRAY_SIZE = 112;
+  static constexpr u32 FRAME_SIZE = 12;
+  static constexpr u32 BLOCK_SIZE = 8;
+
+  static constexpr u8 REG_RR = 4;
+  static constexpr u8 REG_RC = 5;
+
+  static constexpr u8 STATUS_OK = 0x00;
+  static constexpr u8 STATUS_ERROR = 0x02;
+
+  // Special block numbers of the command frame.
+  static constexpr u8 BLOCK_SERIAL_ALT = 0xfc;
+  static constexpr u8 BLOCK_SERIAL_OR_ERASE = 0xfd;
+  static constexpr u8 BLOCK_REGISTERS = 0xfe;
+  static constexpr u8 BLOCK_DATA_KEY = 0xff;
+
+  // Frame transforms, exposed for the protocol tests.
+  static u16 ComputeCRC(std::span<const u8> data);
+  static void EncryptFrame(std::span<u8> frame, std::span<const u8, 8> key);
+  static void DecryptFrame(std::span<u8> frame, std::span<const u8, 8> key);
+  static void DecryptPayload(std::span<u8> payload, std::span<const u8, 8> key, u8 seed);
+
+protected:
+  std::span<const u8, 4> GetResponseToReset() const override { return std::span<const u8, 4>(m_image.data(), 4); }
+  Direction OnStart() override;
+  // The device has no STOP condition: the host ends a response by acknowledging its last byte.
+  bool StopEndsTransaction() const override { return false; }
+  void OnStop() override;
+  bool OnReceivedByte(u8 value) override;
+  Direction GetDirection() const override;
+  u8 GetTransmitByte() override;
+  Direction OnTransmitAcknowledge(bool acknowledged) override;
+
+private:
+  enum class Phase : u8
+  {
+    Idle,
+    Command,
+    Response,
+  };
+
+  void ProcessFrame();
+
+  std::array<u8, ZS01_IMAGE_SIZE> m_image{};
+  std::optional<DS2401Serial> m_serial;
+  Phase m_phase = Phase::Idle;
+  u32 m_index = 0;
+  std::array<u8, FRAME_SIZE> m_command{};
+  std::array<u8, FRAME_SIZE> m_response{};
+  std::array<u8, 8> m_response_key{};
+  u8 m_payload_seed = 0;
 };
 
 } // namespace KonamiSystem573
