@@ -30,6 +30,12 @@ inline constexpr u32 X76F041_IMAGE_SIZE = 0x224;
 inline constexpr u32 X76F100_IMAGE_SIZE = 0x84;
 inline constexpr u32 ZS01_IMAGE_SIZE = 0x8c;
 
+// Persistence stores each cassette's complete device image in the raw layout of the set's dump, so a saved file
+// is the dump with its writable parts changed: X76F041 0x224 bytes (response to reset 4, three passwords of 8,
+// configuration registers 8, array 512), X76F100 0x84 (response 4, two passwords of 8, array 112) and ZS01 0x8c
+// (response 4, command key 8, data key 8, configuration registers 8, array 112). The response to reset (and the
+// ZS01 command key) never change and identify the cassette. Transient protocol state is not stored, nor is the
+// X76F100 failed-attempt counter, which the dump has no field for.
 [[nodiscard]] constexpr u32 GetSecurityImageSize(SecurityDeviceType type)
 {
   switch (type)
@@ -469,5 +475,10 @@ private:
   std::unique_ptr<DS2401> m_serial;
   u16 m_latch = 0;
 };
+
+// Checks that a saved cassette image belongs to the same cassette as the image the set provides: the
+// response to reset (and, for a ZS01, the fixed command key) never change.
+[[nodiscard]] bool IsSameCassetteIdentity(SecurityDeviceType type, std::span<const u8> saved,
+                                          std::span<const u8> original);
 
 } // namespace KonamiSystem573

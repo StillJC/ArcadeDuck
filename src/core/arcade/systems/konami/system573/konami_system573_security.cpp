@@ -1343,4 +1343,15 @@ void Cassette::ClearDirty()
     m_memory->ClearDirty();
 }
 
+bool IsSameCassetteIdentity(SecurityDeviceType type, std::span<const u8> saved, std::span<const u8> original)
+{
+  const u32 size = GetSecurityImageSize(type);
+  if (size == 0 || saved.size() != size || original.size() != size)
+    return false;
+
+  // The response to reset opens every image and never changes; the ZS01 command key follows it and is fixed too.
+  const size_t fixed_bytes = (type == SecurityDeviceType::ZS01) ? ZS01::DATA_KEY_OFFSET : 4;
+  return std::memcmp(saved.data(), original.data(), fixed_bytes) == 0;
+}
+
 } // namespace KonamiSystem573

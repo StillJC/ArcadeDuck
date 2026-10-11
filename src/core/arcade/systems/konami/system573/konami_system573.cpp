@@ -1303,7 +1303,8 @@ struct RuntimeState
   [[nodiscard]] bool IsStorageDirty() const
   {
     return internal_flash.IsDirty() || timekeeper.IsDirty() || (pccard[0].has_value() && pccard[0]->IsDirty()) ||
-           (pccard[1].has_value() && pccard[1]->IsDirty());
+           (pccard[1].has_value() && pccard[1]->IsDirty()) || cassettes[CASSETTE_GAME].IsDirty() ||
+           cassettes[CASSETTE_INSTALL].IsDirty();
   }
 
   // Writable storage is written back shortly after the last change rather than on every access.
@@ -1343,6 +1344,18 @@ struct RuntimeState
       else
         ERROR_LOG("Failed to save System 573 storage '{}': {}", timekeeper_path, error.GetDescription());
     }
+
+    for (u32 slot = 0; slot < CASSETTE_SLOT_COUNT; slot++)
+    {
+      Cassette& cassette = cassettes[slot];
+      if (!cassette.IsDirty())
+        continue;
+
+      if (SavePersistentImage(cassette_paths[slot], cassette.GetImage(), &error))
+        cassette.ClearDirty();
+      else
+        ERROR_LOG("Failed to save System 573 storage '{}': {}", cassette_paths[slot], error.GetDescription());
+    }
   }
 
   // Only the inserted cassette is connected to the security lines.
@@ -1351,6 +1364,7 @@ struct RuntimeState
   BaseIOASIC base_io;
   ATAPIState atapi;
   std::array<Cassette, CASSETTE_SLOT_COUNT> cassettes;
+  std::array<std::string, CASSETTE_SLOT_COUNT> cassette_paths;
   u32 inserted_cassette = CASSETTE_GAME;
   u16 security_latch = 0;
   M48T58 timekeeper;
@@ -2167,6 +2181,8 @@ bool WriteSecurityLatch(u32 width, u32 byte_offset, u32 value)
   s_runtime->security_latch = latch;
   Cassette& cassette = s_runtime->GetInsertedCassette();
   cassette.WriteLatch(latch, static_cast<u64>(System::GetGlobalTickCounter()));
+  if (cassette.IsDirty())
+    s_runtime->NotifyStorageWrite();
   return true;
 }
 
@@ -2778,6 +2794,7 @@ static bool InitializeStorage(RuntimeState& runtime, std::string_view persistenc
 
   // A cassette is only present when the set provides its device image; there is no stand-in for a dump that
   // does not exist.
+  std::array<const char*, CASSETTE_SLOT_COUNT> cassette_state{"none", "none"};
   const std::array<const SecurityCassette*, CASSETTE_SLOT_COUNT> cassette_sources = {&storage.game_cassette,
                                                                                     &storage.install_cassette};
   for (u32 slot = 0; slot < CASSETTE_SLOT_COUNT; slot++)
@@ -2786,21 +2803,38 @@ static bool InitializeStorage(RuntimeState& runtime, std::string_view persistenc
     if (source.type == SecurityDeviceType::None || source.image.empty())
       continue;
 
-    if (!runtime.cassettes[slot].Initialize(source.type, source.image, source.serial,
+    runtime.cassette_paths[slot] =
+      Path::Combine(persistence_directory, slot == CASSETTE_GAME ? "cassette_game" : "cassette_install");
+    const bool existed = FileSystem::FileExists(runtime.cassette_paths[slot].c_str());
+    if (!LoadPersistentImage(runtime.cassette_paths[slot], GetSecurityImageSize(source.type), source.image,
+                             &contents, error))
+    {
+      return false;
+    }
+
+    if (!IsSameCassetteIdentity(source.type, contents, source.image))
+    {
+      Error::SetStringFmt(error, "System 573 security cassette image '{}' does not belong to this set's cassette.",
+                          runtime.cassette_paths[slot]);
+      return false;
+    }
+
+    if (!runtime.cassettes[slot].Initialize(source.type, contents, source.serial,
                                             static_cast<u64>(System::GetTicksPerSecond()), error))
     {
       return false;
     }
+    cassette_state[slot] = existed ? "loaded" : "seeded";
   }
 
   const M48T58& tk = runtime.timekeeper;
-  INFO_LOG("System 573 storage in '{}': flash={} pccard1={} pccard2={} m48t58={} clock=20{:02X}-{:02X}-{:02X} "
-           "{:02X}:{:02X}:{:02X}",
+  INFO_LOG("System 573 storage in '{}': flash={} pccard1={} pccard2={} m48t58={} game_cassette={} install_cassette={} "
+           "clock=20{:02X}-{:02X}-{:02X} {:02X}:{:02X}:{:02X}",
            persistence_directory, flash_existed ? "loaded" : "seeded",
            (types[0] == PCCardType::None) ? "none" : (card_existed[0] ? "loaded" : "seeded"),
            (types[1] == PCCardType::None) ? "none" : (card_existed[1] ? "loaded" : "seeded"),
            timekeeper_existed ? "loaded" : (storage.timekeeper_image.empty() ? "blank" : "seeded"),
-           tk.Read(0x1fff),
+           cassette_state[CASSETTE_GAME], cassette_state[CASSETTE_INSTALL], tk.Read(0x1fff),
            tk.Read(0x1ffe), tk.Read(0x1ffd), tk.Read(0x1ffb), tk.Read(0x1ffa), tk.Read(0x1ff9) & 0x7f);
 
   // The seed images are no longer needed once the persistent copies are loaded.
@@ -2808,6 +2842,8 @@ static bool InitializeStorage(RuntimeState& runtime, std::string_view persistenc
   storage.pccard1 = {};
   storage.pccard2 = {};
   storage.timekeeper_image = {};
+  storage.game_cassette.image = {};
+  storage.install_cassette.image = {};
   return true;
 }
 
