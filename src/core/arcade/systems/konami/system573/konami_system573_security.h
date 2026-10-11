@@ -228,4 +228,55 @@ private:
   std::array<u8, 16> m_buffer{};
 };
 
+// Xicor X76F100: 1 Kbit secure serial flash with separate read and write passwords.
+//
+// Image layout (0x84 bytes): response to reset (4), write password (8), read password (8), array (112).
+class X76F100 final : public SecureSerialDevice
+{
+public:
+  X76F100();
+
+  // 'image' must be X76F100_IMAGE_SIZE bytes.
+  void LoadImage(std::span<const u8> image);
+
+  [[nodiscard]] std::span<const u8> GetImage() const override { return m_image; }
+
+  static constexpr u32 WRITE_PASSWORD_OFFSET = 4;
+  static constexpr u32 READ_PASSWORD_OFFSET = 12;
+  static constexpr u32 ARRAY_OFFSET = 20;
+  static constexpr u32 ARRAY_SIZE = 112;
+  static constexpr u32 BLOCK_SIZE = 8;
+
+protected:
+  std::span<const u8, 4> GetResponseToReset() const override { return std::span<const u8, 4>(m_image.data(), 4); }
+  Direction OnStart() override;
+  void OnStop() override;
+  bool OnReceivedByte(u8 value) override;
+  Direction GetDirection() const override;
+  u8 GetTransmitByte() override;
+  Direction OnTransmitAcknowledge(bool acknowledged) override;
+
+private:
+  enum class Phase : u8
+  {
+    Idle,
+    Command,
+    Password,
+    VerifyPassword,
+    ReadArray,
+    WriteBlock,
+  };
+
+  [[nodiscard]] bool IsReadCommand() const;
+  [[nodiscard]] std::span<const u8> SelectedPassword() const;
+
+  std::array<u8, X76F100_IMAGE_SIZE> m_image{};
+  Phase m_phase = Phase::Idle;
+  u8 m_command = 0;
+  u32 m_index = 0;
+  bool m_password_accepted = false;
+  u8 m_failed_attempts = 0;
+  std::array<u8, 8> m_buffer{};
+};
+
 } // namespace KonamiSystem573

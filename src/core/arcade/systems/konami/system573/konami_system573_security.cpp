@@ -630,4 +630,169 @@ SecureSerialDevice::Direction X76F041::OnTransmitAcknowledge(bool acknowledged)
   return Direction::Transmit;
 }
 
+// ---------------------------------------------------------------------------------------------------------
+// X76F100
+// ---------------------------------------------------------------------------------------------------------
+
+namespace {
+
+constexpr u8 X100_COMMAND_WRITE = 0x80;
+constexpr u8 X100_COMMAND_READ = 0x81;
+constexpr u8 X100_COMMAND_CHANGE_WRITE_PASSWORD = 0xfc;
+constexpr u8 X100_COMMAND_CHANGE_READ_PASSWORD = 0xfe;
+constexpr u8 X100_ACK_POLL = 0x55;
+constexpr u8 X100_MAX_FAILED_ATTEMPTS = 8;
+
+} // namespace
+
+X76F100::X76F100() : SecureSerialDevice(ResponseOrder::LSBFirstRepeating)
+{
+}
+
+void X76F100::LoadImage(std::span<const u8> image)
+{
+  std::memcpy(m_image.data(), image.data(), m_image.size());
+  m_failed_attempts = 0;
+  ResetBus();
+  ClearDirty();
+}
+
+void X76F100::OnStop()
+{
+  m_phase = Phase::Idle;
+  m_index = 0;
+  m_password_accepted = false;
+}
+
+bool X76F100::IsReadCommand() const
+{
+  return (m_command & 0xe1) == X100_COMMAND_READ;
+}
+
+std::span<const u8> X76F100::SelectedPassword() const
+{
+  return std::span<const u8>(&m_image[IsReadCommand() ? READ_PASSWORD_OFFSET : WRITE_PASSWORD_OFFSET], 8);
+}
+
+SecureSerialDevice::Direction X76F100::OnStart()
+{
+  // A START only begins a command from the idle state. In the middle of a command it merely restarts the
+  // byte count, which lets the host repeat the acknowledge poll.
+  m_index = 0;
+  if (m_phase == Phase::Idle)
+    m_phase = Phase::Command;
+
+  return GetDirection();
+}
+
+SecureSerialDevice::Direction X76F100::GetDirection() const
+{
+  switch (m_phase)
+  {
+    case Phase::ReadArray:
+      return Direction::Transmit;
+
+    case Phase::Idle:
+      return Direction::Hold;
+
+    default:
+      return Direction::Receive;
+  }
+}
+
+bool X76F100::OnReceivedByte(u8 value)
+{
+  switch (m_phase)
+  {
+    case Phase::Command:
+      m_command = value;
+      m_phase = Phase::Password;
+      m_index = 0;
+      return true;
+
+    case Phase::Password:
+      m_buffer[m_index++] = value;
+      if (m_index == m_buffer.size())
+      {
+        m_password_accepted = std::memcmp(SelectedPassword().data(), m_buffer.data(), m_buffer.size()) == 0;
+        if (!m_password_accepted && ++m_failed_attempts >= X100_MAX_FAILED_ATTEMPTS)
+        {
+          // Too many wrong passwords destroy the contents.
+          DEV_LOG("X76F100 retry limit reached, erasing");
+          FillBytes(&m_image[WRITE_PASSWORD_OFFSET], m_image.size() - WRITE_PASSWORD_OFFSET, 0x00);
+          MarkDirty();
+          m_failed_attempts = 0;
+        }
+
+        DEV_LOG("X76F100 password for command 0x{:02X} {}", m_command, m_password_accepted ? "accepted" : "rejected");
+        m_phase = Phase::VerifyPassword;
+        m_index = 0;
+      }
+      return true;
+
+    case Phase::VerifyPassword:
+      if (value != X100_ACK_POLL || !m_password_accepted)
+        return false;
+
+      m_failed_attempts = 0;
+      m_index = 0;
+      if ((m_command & 0x81) == X100_COMMAND_READ)
+        m_phase = Phase::ReadArray;
+      else if ((m_command & 0x81) == X100_COMMAND_WRITE)
+        m_phase = Phase::WriteBlock;
+      else
+        m_phase = Phase::Idle;
+      return true;
+
+    case Phase::WriteBlock:
+      m_buffer[m_index++] = value;
+      if (m_index < m_buffer.size())
+        return true;
+
+      m_index = 0;
+      if (m_command == X100_COMMAND_CHANGE_WRITE_PASSWORD)
+      {
+        if (StoreBytes(&m_image[WRITE_PASSWORD_OFFSET], m_buffer))
+          MarkDirty();
+      }
+      else if (m_command == X100_COMMAND_CHANGE_READ_PASSWORD)
+      {
+        if (StoreBytes(&m_image[READ_PASSWORD_OFFSET], m_buffer))
+          MarkDirty();
+      }
+      else
+      {
+        const u32 first = static_cast<u32>((m_command >> 1) & 0x0f) * BLOCK_SIZE;
+        for (u32 i = 0; i < BLOCK_SIZE && (first + i) < ARRAY_SIZE; i++)
+        {
+          u8& cell = m_image[ARRAY_OFFSET + first + i];
+          if (cell != m_buffer[i])
+          {
+            cell = m_buffer[i];
+            MarkDirty();
+          }
+        }
+      }
+      return true;
+
+    default:
+      return false;
+  }
+}
+
+u8 X76F100::GetTransmitByte()
+{
+  const u32 offset = static_cast<u32>((m_command >> 1) & 0x0f) * BLOCK_SIZE + m_index;
+  return (offset < ARRAY_SIZE) ? m_image[ARRAY_OFFSET + offset] : 0x00;
+}
+
+SecureSerialDevice::Direction X76F100::OnTransmitAcknowledge(bool acknowledged)
+{
+  if (!acknowledged)
+    return Direction::Hold;
+
+  m_index++;
+  return Direction::Transmit;
+}
+
 } // namespace KonamiSystem573
