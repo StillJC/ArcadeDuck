@@ -1,0 +1,133 @@
+// SPDX-FileCopyrightText: 2026 StillJC
+// SPDX-License-Identifier: GPL-3.0-only
+
+#pragma once
+
+#include "core/arcade/systems/konami/system573/konami_system573_security.h"
+#include "core/types.h"
+
+#include <array>
+#include <optional>
+#include <vector>
+
+namespace KonamiSystem573 {
+
+// The control port of the MAS3507D MPEG decoder: an I2C slave on two open-drain lines. Only the bus protocol is
+// modelled (address acknowledge, byte acknowledge and read data); no audio is decoded.
+class MPEGDecoderControl
+{
+public:
+  static constexpr u8 ADDRESS_WRITE = 0x3a;
+  static constexpr u8 ADDRESS_READ = 0x3b;
+
+  void Reset();
+  void SetLines(bool scl, bool sda);
+  [[nodiscard]] bool GetSCL() const { return m_scl; }
+  [[nodiscard]] bool GetSDA() const { return m_sda_host && m_sda_device; }
+
+private:
+  enum class Phase : u8
+  {
+    Idle,
+    Receive,
+    AckPrepare,
+    Ack,
+    Transmit,
+    MasterAck,
+  };
+
+  void Start();
+  void Stop();
+  void ClockRising();
+  void ClockFalling();
+
+  bool m_scl = true;
+  bool m_sda_host = true;
+  bool m_sda_device = true;
+  Phase m_phase = Phase::Idle;
+  bool m_address_valid = false;
+  bool m_reading = false;
+  bool m_ack_pending = false;
+  u8 m_shift = 0;
+  u8 m_bit_count = 0;
+  u8 m_byte_count = 0;
+};
+
+// GX894 digital I/O board, behind the 0x1F640000 expansion window of the main board.
+//
+// The board carries a Spartan-XL FPGA with 24 MiB of DRAM, a MAS3507D MPEG decoder, a DS2401 and the digital
+// outputs. The game uploads the FPGA configuration bit by bit through the registers below and then talks to the
+// configured FPGA. The model consumes the upload instead of executing it and reproduces the host-visible
+// behaviour of the configured board.
+//
+// All registers are 16 bits wide and sit on even offsets of the 256-byte window.
+class DigitalIOBoard
+{
+public:
+  static constexpr u32 WINDOW_SIZE = 0x100;
+  static constexpr u32 RAM_SIZE = 24 * 1024 * 1024;
+  static constexpr u32 OUTPUT_COUNT = 8;
+
+  // 'identity' is the board's DS2401 as stored in its firmware archive; without it the 1-Wire line has no device.
+  void Initialize(const std::optional<DS2401Serial>& identity, u64 ticks_per_second);
+  void Reset();
+
+  [[nodiscard]] u16 ReadRegister(u32 offset, u64 now);
+  void WriteRegister(u32 offset, u16 value, u64 now);
+
+  [[nodiscard]] bool IsConfigured() const { return m_state == ConfigState::Configured; }
+  // CRC-32 of the configuration stream received so far, for diagnostics.
+  [[nodiscard]] u32 GetUploadCRC() const;
+  [[nodiscard]] u32 GetUploadSize() const { return static_cast<u32>(m_stream.size()); }
+
+private:
+  // Status read back from the configuration port.
+  static constexpr u16 STATUS_PRESENT = 0x8000;
+  static constexpr u16 STATUS_ERROR = 0x4000;
+  static constexpr u16 STATUS_DONE = 0x2000;
+  static constexpr u16 STATUS_INIT = 0x1000;
+
+  enum class ConfigState : u8
+  {
+    Unconfigured, // configuration memory cleared
+    Receiving,    // released and ready for the configuration stream
+    Configured,
+  };
+
+  void BeginReceiving();
+  void ReceiveConfigurationBit(bool bit);
+  void ParseStreamHeader();
+  void LogUnsupported(bool write, u32 offset, u16 value) const;
+
+  [[nodiscard]] u16 ReadRAM();
+  void WriteRAM(u16 value);
+
+  MPEGDecoderControl m_mpeg_control;
+  DS2401 m_identity;
+  bool m_has_identity = false;
+  bool m_identity_pulled_low = false;
+  ConfigState m_state = ConfigState::Unconfigured;
+
+  // Configuration stream, bytes assembled from the bits as they are clocked in (least significant bit first).
+  std::vector<u8> m_stream;
+  u8 m_stream_byte = 0;
+  u32 m_stream_bits = 0;
+  u64 m_declared_bits = 0; // total bits to expect, from the length count of the stream header
+  bool m_header_valid = false;
+
+  u16 m_config_port = 0;
+  u16 m_config_control = 0;
+  u16 m_reset_latch = 0;
+  std::array<u16, OUTPUT_COUNT> m_outputs{};
+  u16 m_network_id = 0;
+  u16 m_mpeg_keys[3]{};
+  u32 m_mpeg_start = 0;
+  u32 m_mpeg_end = 0;
+  u16 m_fpga_control = 0;
+
+  u32 m_ram_write_address = 0;
+  u32 m_ram_read_address = 0;
+  std::vector<u8> m_ram;
+};
+
+} // namespace KonamiSystem573

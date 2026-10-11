@@ -1,0 +1,571 @@
+// SPDX-FileCopyrightText: 2026 StillJC
+// SPDX-License-Identifier: GPL-3.0-only
+
+#include "core/arcade/systems/konami/system573/konami_system573_dio.h"
+
+#include "common/log.h"
+
+#include "fmt/format.h"
+
+#include <algorithm>
+
+Log_SetChannel(KonamiSystem573DIO);
+
+namespace KonamiSystem573 {
+namespace {
+
+// Registers of the configuration port and the board-level latches (always present).
+constexpr u32 REG_CONFIG_PORT = 0xf4;    // write 0 clears the FPGA configuration
+constexpr u32 REG_CONFIG_CONTROL = 0xf6; // write: control lines, read: status
+constexpr u32 REG_CONFIG_DATA = 0xf8;    // write: configuration bit in bit 15
+constexpr u32 REG_RESET_LATCH = 0xe8;    // written F000, 0, F000 around the configuration
+
+// Registers of the configured FPGA.
+constexpr u32 REG_ID0 = 0x00;
+constexpr u32 REG_ID1 = 0x02;
+constexpr u32 REG_ID2 = 0x04;
+constexpr u32 REG_ID3 = 0x06;
+constexpr u32 REG_ID4 = 0x0a;
+constexpr u32 REG_UNKNOWN_WRITE = 0x10;
+constexpr u32 REG_MAGIC = 0x80; // the game checks that this reads 0x1234
+constexpr u32 REG_NETWORK_ID = 0x90;
+constexpr u32 REG_MPEG_START_HIGH = 0xa0;
+constexpr u32 REG_MPEG_START_LOW = 0xa2;
+constexpr u32 REG_MPEG_END_HIGH = 0xa4;
+constexpr u32 REG_MPEG_END_LOW = 0xa6;
+constexpr u32 REG_MPEG_FRAMES_OR_KEY1 = 0xa8;
+constexpr u32 REG_MPEG_STATUS = 0xaa;
+constexpr u32 REG_MPEG_I2C = 0xac;
+constexpr u32 REG_STREAM_CONTROL = 0xae;
+constexpr u32 REG_RAM_WRITE_ADDRESS_HIGH = 0xb0;
+constexpr u32 REG_RAM_WRITE_ADDRESS_LOW = 0xb2;
+constexpr u32 REG_RAM_DATA = 0xb4;
+constexpr u32 REG_RAM_READ_ADDRESS_HIGH = 0xb6;
+constexpr u32 REG_RAM_READ_ADDRESS_LOW = 0xb8;
+constexpr u32 REG_NETWORK_DATA = 0xc0;
+constexpr u32 REG_NETWORK_OUT_SIZE = 0xc2;
+constexpr u32 REG_NETWORK_IN_SIZE = 0xc4;
+constexpr u32 REG_PLAY_COUNTER_HIGH = 0xca;
+constexpr u32 REG_PLAY_COUNTER_LOW = 0xcc;
+constexpr u32 REG_PLAY_COUNTER_DELTA = 0xce;
+constexpr u32 REG_MPEG_KEY2 = 0xea;
+constexpr u32 REG_MPEG_KEY3 = 0xec;
+constexpr u32 REG_DS2401 = 0xee;
+
+// The digital outputs are latched in bits 15-12 of these registers; the number is the output's index.
+constexpr u32 REG_OUTPUT_0 = 0xe2;
+constexpr u32 REG_OUTPUT_1 = 0xe0;
+constexpr u32 REG_OUTPUT_2 = 0xfe;
+constexpr u32 REG_OUTPUT_3 = 0xe4;
+constexpr u32 REG_OUTPUT_4 = 0xfa;
+constexpr u32 REG_OUTPUT_5 = 0xfc;
+constexpr u32 REG_OUTPUT_7 = 0xe6;
+
+constexpr u16 DS2401_BIT = 0x1000;
+constexpr u32 RAM_ADDRESS_MASK = 0x01ffffff;
+constexpr u32 UNSUPPORTED_LOG_LIMIT = 64;
+
+// The configuration stream starts with a fill byte, the preamble 1111 0010 and a 24-bit length count. The three
+// known streams all end 7 bits after the declared count has been consumed, which is where the FPGA reports DONE.
+constexpr u32 STREAM_HEADER_BYTES = 5;
+constexpr u32 STREAM_PREAMBLE_BITS = 12; // fill byte plus the preamble's first four bits
+constexpr u64 STREAM_TRAILING_BITS = 7;
+
+u8 ReverseBits(u8 value)
+{
+  value = static_cast<u8>(((value & 0xf0) >> 4) | ((value & 0x0f) << 4));
+  value = static_cast<u8>(((value & 0xcc) >> 2) | ((value & 0x33) << 2));
+  value = static_cast<u8>(((value & 0xaa) >> 1) | ((value & 0x55) << 1));
+  return value;
+}
+
+u32 s_unsupported_count = 0;
+
+} // namespace
+
+void MPEGDecoderControl::Reset()
+{
+  m_scl = true;
+  m_sda_host = true;
+  m_sda_device = true;
+  m_phase = Phase::Idle;
+  m_address_valid = false;
+  m_reading = false;
+  m_ack_pending = false;
+  m_shift = 0;
+  m_bit_count = 0;
+  m_byte_count = 0;
+}
+
+void MPEGDecoderControl::SetLines(bool scl, bool sda)
+{
+  const bool scl_changed = scl != m_scl;
+  const bool sda_changed = sda != m_sda_host;
+  m_sda_host = sda;
+  m_scl = scl;
+
+  // SDA changing while SCL stays high is a START or a STOP; otherwise SDA only changes while SCL is low.
+  if (sda_changed && !scl_changed && scl)
+  {
+    if (!sda)
+      Start();
+    else
+      Stop();
+    return;
+  }
+
+  if (scl_changed)
+  {
+    if (scl)
+      ClockRising();
+    else
+      ClockFalling();
+  }
+}
+
+void MPEGDecoderControl::Start()
+{
+  m_phase = Phase::Receive;
+  m_address_valid = false;
+  m_reading = false;
+  m_shift = 0;
+  m_bit_count = 0;
+  m_byte_count = 0;
+  m_sda_device = true;
+}
+
+void MPEGDecoderControl::Stop()
+{
+  m_phase = Phase::Idle;
+  m_sda_device = true;
+}
+
+void MPEGDecoderControl::ClockRising()
+{
+  switch (m_phase)
+  {
+    case Phase::Receive:
+      m_shift = static_cast<u8>((m_shift << 1) | (m_sda_host ? 1 : 0));
+      if (++m_bit_count == 8)
+      {
+        if (!m_address_valid)
+        {
+          m_address_valid = (m_shift & 0xfe) == ADDRESS_WRITE;
+          m_reading = m_address_valid && m_shift == ADDRESS_READ;
+          m_ack_pending = m_address_valid;
+        }
+        else
+        {
+          m_ack_pending = true; // every command and data byte after a valid address is accepted
+          m_byte_count++;
+        }
+        m_phase = Phase::AckPrepare;
+      }
+      break;
+
+    case Phase::MasterAck:
+      // The host acknowledges a byte it has read by pulling SDA low; anything else ends the read.
+      m_phase = m_sda_host ? Phase::Idle : Phase::Transmit;
+      break;
+
+    default:
+      break;
+  }
+}
+
+void MPEGDecoderControl::ClockFalling()
+{
+  switch (m_phase)
+  {
+    case Phase::AckPrepare:
+      m_sda_device = !m_ack_pending;
+      m_phase = Phase::Ack;
+      break;
+
+    case Phase::Ack:
+      m_shift = 0;
+      m_bit_count = 0;
+      if (m_reading)
+      {
+        // No audio is decoded, so every byte the decoder could report (its frame counter) reads as zero.
+        m_phase = Phase::Transmit;
+        m_sda_device = false;
+        m_bit_count = 1;
+      }
+      else
+      {
+        m_sda_device = true;
+        m_phase = m_address_valid ? Phase::Receive : Phase::Idle;
+      }
+      break;
+
+    case Phase::Transmit:
+      if (m_bit_count == 8)
+      {
+        m_sda_device = true; // released for the host's acknowledge
+        m_bit_count = 0;
+        m_phase = Phase::MasterAck;
+      }
+      else
+      {
+        m_sda_device = false;
+        m_bit_count++;
+      }
+      break;
+
+    default:
+      break;
+  }
+}
+
+void DigitalIOBoard::Initialize(const std::optional<DS2401Serial>& identity, u64 ticks_per_second)
+{
+  m_has_identity = identity.has_value();
+  if (identity.has_value())
+  {
+    if (!IsValidDS2401Serial(*identity))
+      WARNING_LOG("[S573DIO] the digital board identity is not a valid DS2401 serial number");
+    m_identity.Initialize(*identity, ticks_per_second, "digital board DS2401");
+  }
+  m_ram.assign(RAM_SIZE, 0);
+  Reset();
+}
+
+void DigitalIOBoard::Reset()
+{
+  if (m_has_identity)
+    m_identity.Reset();
+  m_identity_pulled_low = false;
+  m_state = ConfigState::Unconfigured;
+  m_stream.clear();
+  m_stream_byte = 0;
+  m_stream_bits = 0;
+  m_declared_bits = 0;
+  m_header_valid = false;
+  m_config_control = 0;
+  m_reset_latch = 0;
+  m_outputs.fill(0);
+  m_network_id = 0;
+  std::fill(std::begin(m_mpeg_keys), std::end(m_mpeg_keys), 0);
+  m_mpeg_start = 0;
+  m_mpeg_end = 0;
+  m_fpga_control = 0;
+  m_mpeg_control.Reset();
+  m_ram_write_address = 0;
+  m_ram_read_address = 0;
+  std::fill(m_ram.begin(), m_ram.end(), 0);
+  s_unsupported_count = 0;
+}
+
+u32 DigitalIOBoard::GetUploadCRC() const
+{
+  u32 crc = 0xffffffff;
+  for (const u8 byte : m_stream)
+  {
+    crc ^= byte;
+    for (u32 bit = 0; bit < 8; bit++)
+      crc = (crc >> 1) ^ (0xedb88320 & (0u - (crc & 1)));
+  }
+  return ~crc;
+}
+
+void DigitalIOBoard::LogUnsupported(bool write, u32 offset, u16 value) const
+{
+  if (s_unsupported_count++ < UNSUPPORTED_LOG_LIMIT)
+  {
+    WARNING_LOG("[S573DIO] unsupported {} of register 0x{:02X}{} (configured={})", write ? "write" : "read", offset,
+                write ? fmt::format(" value=0x{:04X}", value) : std::string(), IsConfigured());
+  }
+}
+
+void DigitalIOBoard::BeginReceiving()
+{
+  m_state = ConfigState::Receiving;
+  m_stream.clear();
+  m_stream_byte = 0;
+  m_stream_bits = 0;
+  m_declared_bits = 0;
+  m_header_valid = false;
+}
+
+void DigitalIOBoard::ParseStreamHeader()
+{
+  // The wire order of the stream is the reverse of the order in which the FPGA shifts its bits.
+  std::array<u8, STREAM_HEADER_BYTES> header;
+  for (u32 i = 0; i < header.size(); i++)
+    header[i] = ReverseBits(m_stream[i]);
+
+  const u32 first = (static_cast<u32>(header[0]) << 24) | (static_cast<u32>(header[1]) << 16) |
+                    (static_cast<u32>(header[2]) << 8) | header[3];
+  const u32 preamble = (first >> 20) & 0xff; // bits 4-11
+  if (header[0] != 0xff || preamble != 0xf2)
+  {
+    WARNING_LOG("[S573DIO] configuration stream has no recognised preamble");
+    return;
+  }
+
+  const u64 bits = (static_cast<u64>(first) << 8) | header[4];
+  const u32 length_count = static_cast<u32>((bits >> 4) & 0xffffff); // 24 bits following the preamble
+  m_declared_bits = static_cast<u64>(length_count) + STREAM_TRAILING_BITS;
+  m_header_valid = true;
+  DEV_LOG("[S573DIO] configuration stream declares {} bits (header {} bits)", length_count, STREAM_PREAMBLE_BITS);
+}
+
+void DigitalIOBoard::ReceiveConfigurationBit(bool bit)
+{
+  m_stream_byte = static_cast<u8>((m_stream_byte >> 1) | (bit ? 0x80 : 0x00));
+  if (++m_stream_bits < 8)
+    return;
+
+  m_stream.push_back(m_stream_byte);
+  m_stream_bits = 0;
+  if (m_stream.size() == STREAM_HEADER_BYTES)
+    ParseStreamHeader();
+
+  if (m_header_valid && m_stream.size() * 8 >= m_declared_bits)
+  {
+    m_state = ConfigState::Configured;
+    INFO_LOG("[S573DIO] FPGA configured: {} bytes, crc32 0x{:08X}", m_stream.size(), GetUploadCRC());
+  }
+}
+
+u16 DigitalIOBoard::ReadRAM()
+{
+  u16 value = 0;
+  if (m_ram_read_address + 1 < RAM_SIZE)
+    value = static_cast<u16>(m_ram[m_ram_read_address] | (m_ram[m_ram_read_address + 1] << 8));
+  else
+    LogUnsupported(false, REG_RAM_DATA, 0);
+
+  m_ram_read_address = (m_ram_read_address + 2) & RAM_ADDRESS_MASK;
+  return value;
+}
+
+void DigitalIOBoard::WriteRAM(u16 value)
+{
+  if (m_ram_write_address + 1 < RAM_SIZE)
+  {
+    m_ram[m_ram_write_address] = static_cast<u8>(value);
+    m_ram[m_ram_write_address + 1] = static_cast<u8>(value >> 8);
+  }
+  else
+  {
+    LogUnsupported(true, REG_RAM_DATA, value);
+  }
+
+  m_ram_write_address = (m_ram_write_address + 2) & RAM_ADDRESS_MASK;
+}
+
+u16 DigitalIOBoard::ReadRegister(u32 offset, u64 now)
+{
+  switch (offset)
+  {
+    case REG_CONFIG_CONTROL:
+    {
+      u16 status = STATUS_PRESENT;
+      if (m_state != ConfigState::Unconfigured)
+        status |= STATUS_INIT;
+      if (m_state == ConfigState::Configured)
+        status |= STATUS_DONE;
+      return status;
+    }
+
+    case REG_DS2401:
+      if (m_has_identity)
+        return m_identity.ReadLine(now) ? DS2401_BIT : 0;
+      return m_identity_pulled_low ? 0 : DS2401_BIT; // nothing on the line but its pull-up
+
+    default:
+      break;
+  }
+
+  // Everything else is implemented by the configured FPGA.
+  if (m_state != ConfigState::Configured)
+  {
+    LogUnsupported(false, offset, 0);
+    return 0xffff;
+  }
+
+  switch (offset)
+  {
+    case REG_ID0:
+      return 0x0000;
+    case REG_ID1:
+      return 0x0001;
+    case REG_ID2:
+    case REG_ID3:
+    case REG_ID4:
+      return 0x0000;
+    case REG_MAGIC:
+      return 0x1234;
+    case REG_MPEG_START_HIGH:
+      return static_cast<u16>(m_mpeg_start >> 16);
+    case REG_MPEG_START_LOW:
+      return static_cast<u16>(m_mpeg_start);
+    case REG_MPEG_END_HIGH:
+      return static_cast<u16>(m_mpeg_end >> 16);
+    case REG_MPEG_END_LOW:
+      return static_cast<u16>(m_mpeg_end);
+    case REG_MPEG_FRAMES_OR_KEY1:
+    case REG_MPEG_STATUS:
+    case REG_STREAM_CONTROL:
+    case REG_NETWORK_DATA:
+    case REG_NETWORK_OUT_SIZE:
+    case REG_NETWORK_IN_SIZE:
+    case REG_PLAY_COUNTER_HIGH:
+    case REG_PLAY_COUNTER_LOW:
+    case REG_PLAY_COUNTER_DELTA:
+      return 0x0000; // no MPEG stream is running
+    case REG_MPEG_I2C:
+      return static_cast<u16>((m_mpeg_control.GetSCL() ? 0x2000 : 0) | (m_mpeg_control.GetSDA() ? 0x1000 : 0));
+    case REG_RAM_DATA:
+      return ReadRAM();
+
+    default:
+      LogUnsupported(false, offset, 0);
+      return 0xffff;
+  }
+}
+
+void DigitalIOBoard::WriteRegister(u32 offset, u16 value, u64 now)
+{
+  switch (offset)
+  {
+    case REG_CONFIG_PORT:
+      // Written with 0 around the configuration; no effect on the configuration state has been observed.
+      DEV_LOG("[S573DIO] config port <- 0x{:04X}", value);
+      m_config_port = value;
+      return;
+
+    case REG_CONFIG_CONTROL:
+      // The game starts a configuration with 0x8000, 0xC000 and 0xF000. Taking bits 13 and 12 low clears the
+      // FPGA (the program line) and raising all four lines releases it to receive the configuration stream.
+      DEV_LOG("[S573DIO] config control <- 0x{:04X} (state {})", value, static_cast<u32>(m_state));
+      m_config_control = value;
+      if ((value & 0x3000) != 0x3000)
+      {
+        m_state = ConfigState::Unconfigured;
+        m_stream.clear();
+        m_stream_bits = 0;
+      }
+      else if ((value & 0xf000) == 0xf000 && m_state == ConfigState::Unconfigured)
+      {
+        BeginReceiving();
+      }
+      return;
+
+    case REG_CONFIG_DATA:
+      if (m_state == ConfigState::Receiving)
+        ReceiveConfigurationBit((value & 0x8000) != 0);
+      return;
+
+    case REG_RESET_LATCH:
+      DEV_LOG("[S573DIO] reset latch <- 0x{:04X}", value);
+      m_reset_latch = value;
+      return;
+
+    case REG_UNKNOWN_WRITE:
+      return; // written by the boot loader whether or not a board is present
+
+    case REG_OUTPUT_0:
+      m_outputs[0] = static_cast<u16>((value >> 12) & 0x0f);
+      return;
+    case REG_OUTPUT_1:
+      m_outputs[1] = static_cast<u16>((value >> 12) & 0x0f);
+      return;
+    case REG_OUTPUT_2:
+      m_outputs[2] = static_cast<u16>((value >> 12) & 0x0f);
+      return;
+    case REG_OUTPUT_3:
+      m_outputs[3] = static_cast<u16>((value >> 12) & 0x0f);
+      return;
+    case REG_OUTPUT_4:
+      m_outputs[4] = static_cast<u16>((value >> 12) & 0x0f);
+      return;
+    case REG_OUTPUT_5:
+      m_outputs[5] = static_cast<u16>((value >> 12) & 0x0f);
+      return;
+    case REG_OUTPUT_7:
+      m_outputs[7] = static_cast<u16>((value >> 12) & 0x0f);
+      return;
+
+    case REG_DS2401:
+      m_identity_pulled_low = (value & DS2401_BIT) != 0;
+      if (m_has_identity)
+        m_identity.SetHostDrive(m_identity_pulled_low, now);
+      return;
+
+    default:
+      break;
+  }
+
+  if (m_state != ConfigState::Configured)
+  {
+    LogUnsupported(true, offset, value);
+    return;
+  }
+
+  switch (offset)
+  {
+    case REG_NETWORK_ID:
+      m_network_id = value;
+      return;
+    case REG_MPEG_START_HIGH:
+      m_mpeg_start = (m_mpeg_start & 0x0000ffff) | (static_cast<u32>(value) << 16);
+      return;
+    case REG_MPEG_START_LOW:
+      m_mpeg_start = (m_mpeg_start & 0xffff0000) | value;
+      return;
+    case REG_MPEG_END_HIGH:
+      m_mpeg_end = (m_mpeg_end & 0x0000ffff) | (static_cast<u32>(value) << 16);
+      return;
+    case REG_MPEG_END_LOW:
+      m_mpeg_end = (m_mpeg_end & 0xffff0000) | value;
+      return;
+    case REG_MPEG_FRAMES_OR_KEY1:
+      m_mpeg_keys[0] = value;
+      return;
+    case REG_MPEG_KEY2:
+      m_mpeg_keys[1] = value;
+      return;
+    case REG_MPEG_KEY3:
+      m_mpeg_keys[2] = value;
+      return;
+    case REG_MPEG_I2C:
+      m_mpeg_control.SetLines((value & 0x2000) != 0, (value & 0x1000) != 0);
+      return;
+    case REG_MPEG_STATUS:
+      // Written 0x1000, 0, 0x1000 before the decoder's control port is used: its reset line.
+      if ((value & 0x1000) == 0)
+        m_mpeg_control.Reset();
+      return;
+    case REG_STREAM_CONTROL:
+      m_fpga_control = value;
+      return;
+    case REG_PLAY_COUNTER_LOW:
+      return; // restarts the play counter, which is not running
+    case REG_RAM_WRITE_ADDRESS_HIGH:
+      m_ram_write_address = (m_ram_write_address & 0x0000ffff) | ((static_cast<u32>(value) << 16) & RAM_ADDRESS_MASK);
+      return;
+    case REG_RAM_WRITE_ADDRESS_LOW:
+      m_ram_write_address = (m_ram_write_address & 0xffff0000) | value;
+      return;
+    case REG_RAM_READ_ADDRESS_HIGH:
+      m_ram_read_address = (m_ram_read_address & 0x0000ffff) | ((static_cast<u32>(value) << 16) & RAM_ADDRESS_MASK);
+      return;
+    case REG_RAM_READ_ADDRESS_LOW:
+      m_ram_read_address = (m_ram_read_address & 0xffff0000) | value;
+      return;
+    case REG_RAM_DATA:
+      WriteRAM(value);
+      return;
+    case REG_NETWORK_DATA:
+      return; // no network is attached
+
+    default:
+      LogUnsupported(true, offset, value);
+      return;
+  }
+}
+
+} // namespace KonamiSystem573

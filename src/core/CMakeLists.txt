@@ -299,6 +299,8 @@ add_library(core
   arcade/systems/konami/twinkle/konami_twinkle_video.h
   arcade/systems/konami/system573/konami_system573.cpp
   arcade/systems/konami/system573/konami_system573.h
+  arcade/systems/konami/system573/konami_system573_dio.cpp
+  arcade/systems/konami/system573/konami_system573_dio.h
   arcade/systems/konami/system573/konami_system573_security.cpp
   arcade/systems/konami/system573/konami_system573_security.h
   arcade/systems/konami/system573/konami_system573_storage.cpp

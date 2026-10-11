@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "core/arcade/systems/konami/system573/konami_system573.h"
+#include "core/arcade/systems/konami/system573/konami_system573_dio.h"
 #include "core/arcade/systems/konami/system573/konami_system573_security.h"
 #include "core/arcade/systems/konami/system573/konami_system573_storage.h"
 
@@ -53,6 +54,7 @@ constexpr u32 TIMEKEEPER_WINDOW_SIZE = 0x00004000;
 constexpr u32 M48T58_DATA_SIZE = M48T58::DATA_SIZE;
 constexpr TickCount STORAGE_FLUSH_DELAY = System::MASTER_CLOCK * 2;
 constexpr u32 SECURITY_LATCH_OFFSET = 0x006a0000;
+constexpr u32 EXPANSION_OFFSET = 0x00640000;
 constexpr u32 ATAPI_TRACE_LIMIT = 1024;
 constexpr u32 STORAGE_TRACE_LIMIT = 256;
 constexpr u32 TIMEKEEPER_TRACE_LIMIT = 512;
@@ -1406,6 +1408,7 @@ struct RuntimeState
   ATAPIState atapi;
   std::array<Cassette, CASSETTE_SLOT_COUNT> cassettes;
   std::array<std::string, CASSETTE_SLOT_COUNT> cassette_paths;
+  std::optional<DigitalIOBoard> dio;
   u32 inserted_cassette = CASSETTE_GAME;
   u16 security_latch = 0;
   M48T58 timekeeper;
@@ -2889,6 +2892,19 @@ static bool InitializeStorage(RuntimeState& runtime, std::string_view persistenc
   return true;
 }
 
+// The board in the expansion window is selected by the set. Only the digital I/O board is modelled so far; for the
+// others the window reads as open bus and ignores writes.
+static void InitializeExpansionBoards(RuntimeState& runtime)
+{
+  for (const SubBoardContent& board : runtime.peripherals.sub_boards)
+  {
+    if (board.board != SubBoard::DigitalIO)
+      continue;
+
+    runtime.dio.emplace().Initialize(std::nullopt, static_cast<u64>(System::GetTicksPerSecond()));
+    return;
+  }
+}
 
 bool Initialize(const BIOS::Image& bios, const H8Response& h8_response, LoadedStorage&& storage,
                 SetPeripherals&& peripherals, std::unique_ptr<CDImage> media, std::string_view persistence_directory,
@@ -2912,6 +2928,7 @@ bool Initialize(const BIOS::Image& bios, const H8Response& h8_response, LoadedSt
 
   s_runtime->base_io.SetH8Response(h8_response);
   s_runtime->peripherals = std::move(peripherals);
+  InitializeExpansionBoards(*s_runtime);
   s_runtime->atapi.SetMedia(std::move(media));
   s_atapi_trace_count = 0;
   s_storage_trace_count = 0;
@@ -2966,6 +2983,8 @@ void Reset()
   s_runtime->security_latch = 0;
   for (Cassette& cassette : s_runtime->cassettes)
     cassette.Reset();
+  if (s_runtime->dio.has_value())
+    s_runtime->dio->Reset();
   s_runtime->atapi.Reset();
 }
 
@@ -2983,6 +3002,47 @@ void Shutdown()
 bool IsActive()
 {
   return s_runtime.has_value();
+}
+
+[[nodiscard]] static u32 ReadExpansionWindow(u32 width, u32 byte_offset)
+{
+  if (!s_runtime->dio.has_value() || byte_offset >= DigitalIOBoard::WINDOW_SIZE ||
+      width > (DigitalIOBoard::WINDOW_SIZE - byte_offset))
+  {
+    return UINT32_C(0xFFFFFFFF);
+  }
+
+  DigitalIOBoard& board = *s_runtime->dio;
+  const u64 now = static_cast<u64>(System::GetGlobalTickCounter());
+  switch (width)
+  {
+    case 1:
+      return (board.ReadRegister(byte_offset & ~UINT32_C(1), now) >> ((byte_offset & 1) * 8)) & 0xff;
+
+    case 2:
+      return (byte_offset & 1) ? UINT32_C(0xFFFFFFFF) : board.ReadRegister(byte_offset, now);
+
+    default:
+      if ((byte_offset & 3) != 0)
+        return UINT32_C(0xFFFFFFFF);
+      return board.ReadRegister(byte_offset, now) | (static_cast<u32>(board.ReadRegister(byte_offset + 2, now)) << 16);
+  }
+}
+
+static bool WriteExpansionWindow(u32 width, u32 byte_offset, u32 value)
+{
+  if (!s_runtime->dio.has_value() || (byte_offset & 1) != 0 || byte_offset >= DigitalIOBoard::WINDOW_SIZE ||
+      width > (DigitalIOBoard::WINDOW_SIZE - byte_offset) || width == 1)
+  {
+    return false;
+  }
+
+  DigitalIOBoard& board = *s_runtime->dio;
+  const u64 now = static_cast<u64>(System::GetGlobalTickCounter());
+  board.WriteRegister(byte_offset, static_cast<u16>(value), now);
+  if (width == 4)
+    board.WriteRegister(byte_offset + 2, static_cast<u16>(value >> 16), now);
+  return true;
 }
 
 u32 ReadEXP1(u32 width, u32 offset)
@@ -3042,6 +3102,9 @@ u32 ReadEXP1(u32 width, u32 offset)
 
     case EXP1Target::SecurityLatch:
       return ReadSecurityLatch(width, offset - SECURITY_LATCH_OFFSET);
+
+    case EXP1Target::Expansion:
+      return ReadExpansionWindow(width, offset - EXPANSION_OFFSET);
 
     default:
       // Remaining System 573 windows belong to later individually tested
@@ -3125,6 +3188,9 @@ bool WriteEXP1(u32 width, u32 offset, u32 value)
 
     case EXP1Target::SecurityLatch:
       return WriteSecurityLatch(width, offset - SECURITY_LATCH_OFFSET, value);
+
+    case EXP1Target::Expansion:
+      return WriteExpansionWindow(width, offset - EXPANSION_OFFSET, value);
 
     default:
       return false;
