@@ -80,6 +80,7 @@ constexpr u8 ATAPI_IREASON_COMMAND = UINT8_C(0x01);
 constexpr u8 ATAPI_IREASON_IO = UINT8_C(0x02);
 constexpr u8 ATAPI_PACKET_SIZE = UINT8_C(12);
 constexpr u8 ATAPI_SENSE_SIZE = UINT8_C(18);
+constexpr u8 ATAPI_INQUIRY_SIZE = UINT8_C(36);
 constexpr u8 ATAPI_MODE_SENSE_10_AUDIO_SIZE = UINT8_C(24);
 constexpr u8 ATAPI_READ_CAPACITY_SIZE = UINT8_C(8);
 constexpr u32 ATAPI_SECTOR_SIZE = 2048;
@@ -200,6 +201,15 @@ constexpr SenseData SENSE_UNRECOVERED_READ_ERROR = {SENSE_KEY_MEDIUM_ERROR, 0x11
       return 0;
   }
 }
+
+// INQUIRY data of the Matsushita CR-589. The game matches the vendor and product, and the revision of the firmware its
+// CD-ROM update installs.
+constexpr std::array<u8, ATAPI_INQUIRY_SIZE> ATAPI_INQUIRY_DATA = {
+  0x05, 0x80, 0x00, 0x21, 0x1f, 0x00, 0x00, 0x00, // header
+  'M',  'A',  'T',  'S',  'H',  'I',  'T',  'A',  // vendor
+  'C',  'D',  '-',  'R',  'O',  'M',  ' ',  'C',  // product
+  'R',  '-',  '5',  '8',  '9',  ' ',  ' ',  ' ',  //
+  'g',  's',  'c',  'b'};                         // revision
 
 struct ATAPIState
 {
@@ -845,8 +855,8 @@ struct ATAPIState
           static_cast<u32>(packet[6]), static_cast<u32>(packet[7]), static_cast<u32>(packet[8]),
           static_cast<u32>(packet[9]), static_cast<u32>(packet[10]), static_cast<u32>(packet[11]));
 
-        // Sense data is kept until the next command that is not REQUEST SENSE.
-        if (packet[0] != 0x03)
+        // Sense data is kept until the next command that is not REQUEST SENSE or INQUIRY.
+        if (packet[0] != 0x03 && packet[0] != 0x12)
           sense = {};
 
         switch (packet[0])
@@ -870,6 +880,25 @@ struct ATAPIState
             BeginResponse(length);
             WARNING_LOG("[S573ATAPI] REQUEST SENSE alloc={} -> {} byte data-in phase", static_cast<u32>(packet[4]),
                         length);
+            break;
+          }
+
+          case 0x12: // INQUIRY
+          {
+            if ((packet[1] & 0x03) != 0 || packet[2] != 0)
+            {
+              CheckCondition(SENSE_INVALID_FIELD);
+              WARNING_LOG("[S573ATAPI] INQUIRY unsupported fields byte1=0x{:02X} page=0x{:02X} -> CHECK CONDITION",
+                          static_cast<u32>(packet[1]), static_cast<u32>(packet[2]));
+              break;
+            }
+
+            // The data is zero padded to the allocation length: the game's INQUIRY waits for every byte it asked for.
+            const u32 length = packet[4];
+            std::fill_n(response.begin(), length, UINT8_C(0));
+            std::copy_n(ATAPI_INQUIRY_DATA.begin(), std::min<u32>(length, ATAPI_INQUIRY_SIZE), response.begin());
+            BeginResponse(length);
+            WARNING_LOG("[S573ATAPI] INQUIRY alloc={} -> {} byte data-in phase", static_cast<u32>(packet[4]), length);
             break;
           }
 
