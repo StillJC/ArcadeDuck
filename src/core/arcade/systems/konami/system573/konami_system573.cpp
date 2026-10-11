@@ -925,6 +925,23 @@ struct ATAPIState
             break;
           }
 
+          case 0xbb: // SET CD SPEED
+          {
+            // The emulated drive has no spindle speed. The read speed (kB/s, 0xFFFF for the maximum) and the write
+            // speed are accepted; the reserved CDB bytes must be zero.
+            if (packet[1] != 0 || std::any_of(packet.begin() + 6, packet.begin() + 11, [](u8 b) { return b != 0; }))
+            {
+              CheckCondition(SENSE_INVALID_FIELD);
+              WARNING_LOG("[S573ATAPI] SET CD SPEED unsupported reserved fields -> CHECK CONDITION");
+              break;
+            }
+
+            CompleteGood();
+            WARNING_LOG("[S573ATAPI] SET CD SPEED read={} kB/s -> GOOD",
+                        (static_cast<u32>(packet[2]) << 8) | static_cast<u32>(packet[3]));
+            break;
+          }
+
           case 0x25: // READ CAPACITY(10)
           {
             bool unsupported_fields = false;
