@@ -79,13 +79,25 @@ constexpr u8 ATA_DIAGNOSTIC_PASSED = UINT8_C(0x01);
 constexpr u8 ATAPI_IREASON_COMMAND = UINT8_C(0x01);
 constexpr u8 ATAPI_IREASON_IO = UINT8_C(0x02);
 constexpr u8 ATAPI_PACKET_SIZE = UINT8_C(12);
-constexpr u8 ATAPI_REQUEST_SENSE_SIZE = UINT8_C(16);
-constexpr u8 ATAPI_READ_TOC_SIZE = UINT8_C(12);
+constexpr u8 ATAPI_SENSE_SIZE = UINT8_C(18);
 constexpr u8 ATAPI_MODE_SENSE_10_AUDIO_SIZE = UINT8_C(24);
 constexpr u8 ATAPI_READ_CAPACITY_SIZE = UINT8_C(8);
 constexpr u32 ATAPI_SECTOR_SIZE = 2048;
 constexpr TickCount ATAPI_NEXT_SECTOR_DELAY = 4096;
 constexpr TickCount ATAPI_IDLE_EVENT_DELAY = 0x7fffffff;
+
+// READ TOC response: 4-byte header and one 8-byte descriptor per track, plus the lead-out.
+constexpr u32 ATAPI_TOC_HEADER_SIZE = 4;
+constexpr u32 ATAPI_TOC_DESCRIPTOR_SIZE = 8;
+constexpr u32 ATAPI_MAX_TRACKS = 99;
+constexpr u32 ATAPI_RESPONSE_MAX_SIZE = ATAPI_TOC_HEADER_SIZE + (ATAPI_MAX_TRACKS + 1) * ATAPI_TOC_DESCRIPTOR_SIZE;
+constexpr u32 ATAPI_MAX_BYTE_COUNT = 0xfffe;
+// Absolute CD addresses carry the 2 second lead-in pregap that logical block addresses leave out.
+constexpr u32 CD_MSF_LBA_OFFSET = 2 * CDImage::FRAMES_PER_SECOND;
+
+constexpr u8 SENSE_KEY_NOT_READY = UINT8_C(0x02);
+constexpr u8 SENSE_KEY_MEDIUM_ERROR = UINT8_C(0x03);
+constexpr u8 SENSE_KEY_ILLEGAL_REQUEST = UINT8_C(0x05);
 
 constexpr u16 PackATAChars(char first, char second)
 {
@@ -148,49 +160,18 @@ constexpr u16 PackATAChars(char first, char second)
   }
 }
 
-[[nodiscard]] constexpr u16 GetRequestSenseWord(u8 word_index)
+struct SenseData
 {
-  // Fixed-format, no-sense response clipped to the 16 bytes requested by the
-  // GX700 BIOS after a CHECK CONDITION. Bytes are transferred little-endian
-  // through the 16-bit ATAPI data register.
-  switch (word_index)
-  {
-    case 0:
-      return UINT16_C(0x0070);
-    case 3:
-      return UINT16_C(0x0a00);
-    default:
-      return 0;
-  }
-}
+  u8 key = 0;
+  u8 asc = 0;
+  u8 ascq = 0;
+};
 
-[[nodiscard]] constexpr u16 GetUnmountedReadTOCWord(u8 word_index, u8 start_track)
-{
-  // READ TOC format 0, allocation length 12, with the drive present but no
-  // mounted image metadata yet. The independent System573_MiSTer model uses
-  // this power-up metadata state: one data track beginning at LBA 0 and an
-  // unknown/zero lead-out. The GX700 drive check first asks for start track 0
-  // (reported as track 1) and then explicitly asks for 0xAA (lead-out).
-  //
-  // Bytes for track 1:
-  //   00 12 01 01 00 14 01 00 00 00 00 00
-  // Bytes for lead-out:
-  //   00 12 01 01 00 14 AA 00 00 00 00 00
-  switch (word_index)
-  {
-    case 0:
-      return UINT16_C(0x1200);
-    case 1:
-      return UINT16_C(0x0101);
-    case 2:
-      return UINT16_C(0x1400);
-    case 3:
-      return (start_track == UINT8_C(0xaa)) ? UINT16_C(0x00aa) : UINT16_C(0x0001);
-    default:
-      return 0;
-  }
-}
-
+constexpr SenseData SENSE_INVALID_COMMAND = {SENSE_KEY_ILLEGAL_REQUEST, 0x20, 0x00};
+constexpr SenseData SENSE_INVALID_FIELD = {SENSE_KEY_ILLEGAL_REQUEST, 0x24, 0x00};
+constexpr SenseData SENSE_LBA_OUT_OF_RANGE = {SENSE_KEY_ILLEGAL_REQUEST, 0x21, 0x00};
+constexpr SenseData SENSE_MEDIUM_NOT_PRESENT = {SENSE_KEY_NOT_READY, 0x3a, 0x00};
+constexpr SenseData SENSE_UNRECOVERED_READ_ERROR = {SENSE_KEY_MEDIUM_ERROR, 0x11, 0x00};
 
 [[nodiscard]] constexpr u16 GetModeSense10AudioControlWord(u8 word_index)
 {
@@ -215,29 +196,6 @@ constexpr u16 PackATAChars(char first, char second)
       return UINT16_C(0xff01);
     case 9:
       return UINT16_C(0xff02);
-    default:
-      return 0;
-  }
-}
-
-[[nodiscard]] constexpr u16 GetUnmountedReadCapacityWord(u8 word_index)
-{
-  // READ CAPACITY(10), one 8-byte data-in phase. With no mounted CD metadata,
-  // the frozen System573_MiSTer drive model starts with lead-out LBA 0 and
-  // reports last-LBA = lead-out - 1, which wraps to 0xFFFFFFFF. The logical
-  // block size is 2048 bytes.
-  //
-  // Bytes:
-  //   FF FF FF FF 00 00 08 00
-  switch (word_index)
-  {
-    case 0:
-    case 1:
-      return UINT16_C(0xffff);
-    case 2:
-      return UINT16_C(0x0000);
-    case 3:
-      return UINT16_C(0x0008);
     default:
       return 0;
   }
@@ -380,71 +338,154 @@ struct ATAPIState
     return (disc_lba_count > offset) ? (disc_lba_count - offset) : 0;
   }
 
-  [[nodiscard]] u32 GetUserTrackStartLBA(u8 track) const
+  // Builds a READ TOC format 0 response from the mounted track list and returns its size. Returns 0 when start_track
+  // is not a track of the disc. Track addresses are absolute positions on the disc: MSF form reports them as is and
+  // LBA form drops the 150 frame lead-in pregap.
+  [[nodiscard]] u32 BuildReadTOC(u8 start_track, bool msf)
   {
-    if (!media || track == 0 || track > media->GetTrackCount())
-      return 0;
-
-    const u32 disc_lba = media->GetTrackStartPosition(track);
-    const u32 offset = GetUserLBAOffset();
-    return (disc_lba >= offset) ? (disc_lba - offset) : 0;
-  }
-
-  [[nodiscard]] bool IsAudioTrack(u8 track) const
-  {
-    return media && track > 0 && track <= media->GetTrackCount() &&
-           media->GetTrackMode(track) == CDImage::TrackMode::Audio;
-  }
-
-  [[nodiscard]] u16 GetReadTOCWord(u8 word_index, u8 start_track) const
-  {
-    if (!media || media->GetTrackCount() == 0)
-      return GetUnmountedReadTOCWord(word_index, start_track);
-
-    const u8 track_count =
-      static_cast<u8>(std::min<u32>(media->GetTrackCount(), UINT32_C(99)));
-    const bool lead_out = (start_track == CDImage::LEAD_OUT_TRACK_NUMBER);
-    const u8 served_track =
-      lead_out ? UINT8_C(0) :
-      ((start_track <= UINT8_C(1)) ? UINT8_C(1) : start_track);
-
-    if (!lead_out && served_track > track_count)
-      return UINT16_C(0xffff);
-
-    // The BIOS requests a 12-byte READ TOC response for the checks currently
-    // exercised by System 573. Keep the response length in bytes, then return
-    // the individual bytes through the existing little-endian 16-bit register.
-    const u16 toc_length = UINT16_C(10);
-    const u8 descriptor_track =
-      lead_out ? CDImage::LEAD_OUT_TRACK_NUMBER : served_track;
-    const bool descriptor_audio =
-      (!lead_out && IsAudioTrack(served_track));
-    const u32 descriptor_lba =
-      lead_out ? GetUserLBACount() : GetUserTrackStartLBA(served_track);
-
-    switch (word_index)
+    const u32 track_count = std::min<u32>(media->GetTrackCount(), ATAPI_MAX_TRACKS);
+    u32 index = 0;
+    if (start_track == CDImage::LEAD_OUT_TRACK_NUMBER)
     {
-      case 0:
-        return static_cast<u16>(((toc_length >> 8) & 0xff) |
-                                ((toc_length & 0xff) << 8));
-      case 1:
-        return static_cast<u16>(UINT16_C(0x0001) |
-                                (static_cast<u16>(track_count) << 8));
-      case 2:
-        return static_cast<u16>(
-          (descriptor_audio ? UINT8_C(0x10) : UINT8_C(0x14)) << 8);
-      case 3:
-        return static_cast<u16>(descriptor_track);
-      case 4:
-        return static_cast<u16>(((descriptor_lba >> 24) & 0xff) |
-                                (((descriptor_lba >> 16) & 0xff) << 8));
-      case 5:
-        return static_cast<u16>(((descriptor_lba >> 8) & 0xff) |
-                                ((descriptor_lba & 0xff) << 8));
-      default:
+      index = track_count;
+    }
+    else if (start_track != 0)
+    {
+      while (index < track_count && media->GetTrack(index + 1).track_number != start_track)
+        index++;
+      if (index == track_count)
         return 0;
     }
+
+    const CDImage::Track& last_track = media->GetTrack(track_count);
+    const u32 entry_count = track_count - index + 1;
+    const u32 size = ATAPI_TOC_HEADER_SIZE + entry_count * ATAPI_TOC_DESCRIPTOR_SIZE;
+    const u32 data_length = size - sizeof(u16);
+    response[0] = static_cast<u8>(data_length >> 8);
+    response[1] = static_cast<u8>(data_length);
+    response[2] = static_cast<u8>(media->GetTrack(1).track_number);
+    response[3] = static_cast<u8>(last_track.track_number);
+
+    for (u32 i = 0; i < entry_count; i++)
+    {
+      const bool lead_out = (index + i) == track_count;
+      const CDImage::Track& track = lead_out ? last_track : media->GetTrack(index + i + 1);
+      const u32 address = lead_out ? media->GetLBACount() : track.start_lba;
+
+      u8* descriptor = &response[ATAPI_TOC_HEADER_SIZE + i * ATAPI_TOC_DESCRIPTOR_SIZE];
+      descriptor[0] = 0;
+      descriptor[1] = static_cast<u8>((1u << 4) | (track.control.bits >> 4)); // ADR 1, control from the Q channel
+      descriptor[2] = lead_out ? static_cast<u8>(CDImage::LEAD_OUT_TRACK_NUMBER) : static_cast<u8>(track.track_number);
+      descriptor[3] = 0;
+      if (msf)
+      {
+        const CDImage::Position position = CDImage::Position::FromLBA(address);
+        descriptor[4] = 0;
+        descriptor[5] = position.minute;
+        descriptor[6] = position.second;
+        descriptor[7] = position.frame;
+      }
+      else
+      {
+        const u32 lba = address - CD_MSF_LBA_OFFSET;
+        descriptor[4] = static_cast<u8>(lba >> 24);
+        descriptor[5] = static_cast<u8>(lba >> 16);
+        descriptor[6] = static_cast<u8>(lba >> 8);
+        descriptor[7] = static_cast<u8>(lba);
+      }
+    }
+
+    return size;
   }
+
+  void BuildSenseResponse()
+  {
+    std::fill_n(response.begin(), ATAPI_SENSE_SIZE, UINT8_C(0));
+    response[0] = 0x70; // current error, fixed format
+    response[2] = sense.key;
+    response[7] = static_cast<u8>(ATAPI_SENSE_SIZE - 8);
+    response[12] = sense.asc;
+    response[13] = sense.ascq;
+    sense = {};
+  }
+
+  void CompleteGood()
+  {
+    error = 0;
+    sector_count = ATAPI_IREASON_COMMAND | ATAPI_IREASON_IO;
+    status = ATA_STATUS_DRDY | ATA_STATUS_DSC;
+    irq_pending = true;
+    UpdateIRQ();
+  }
+
+  void CheckCondition(const SenseData& new_sense)
+  {
+    sense = new_sense;
+    response_active = false;
+    disc_read_active = false;
+    disc_data_position = 0;
+    disc_sectors_remaining = 0;
+    UpdateDMARequest();
+
+    error = static_cast<u8>(sense.key << 4);
+    sector_count = ATAPI_IREASON_COMMAND | ATAPI_IREASON_IO;
+    status = ATA_STATUS_DRDY | ATA_STATUS_ERR;
+    irq_pending = true;
+    UpdateIRQ();
+  }
+
+  // Starts a data-in phase of the first length bytes of the response buffer, one DRQ block per byte count limit.
+  void BeginResponse(u32 length)
+  {
+    if (length == 0)
+    {
+      CompleteGood();
+      return;
+    }
+
+    response_size = std::min<u32>(length, static_cast<u32>(response.size()));
+    response_position = 0;
+    response_active = true;
+    BeginResponseBlock();
+  }
+
+  void BeginResponseBlock()
+  {
+    const u32 block_size = std::min(response_size - response_position, byte_count_limit);
+    response_block_end = response_position + block_size;
+
+    error = 0;
+    sector_count = ATAPI_IREASON_IO;
+    cylinder_low = static_cast<u8>(block_size);
+    cylinder_high = static_cast<u8>(block_size >> 8);
+    status = ATA_STATUS_DRDY | ATA_STATUS_DRQ;
+    irq_pending = true;
+    UpdateIRQ();
+  }
+
+  // An odd final byte is returned in the low half of the last word.
+  [[nodiscard]] u16 ReadResponseWord()
+  {
+    const u16 low = response[response_position];
+    const u16 high = ((response_position + 1) < response_size) ? response[response_position + 1] : 0;
+    response_position = std::min(response_position + static_cast<u32>(sizeof(u16)), response_size);
+
+    if (response_position >= response_block_end)
+    {
+      if (response_position >= response_size)
+      {
+        response_active = false;
+        CompleteGood();
+      }
+      else
+      {
+        BeginResponseBlock();
+      }
+    }
+
+    return static_cast<u16>(low | (high << 8));
+  }
+
   [[nodiscard]] u16 GetReadCapacityWord(u8 word_index) const
   {
     const u32 last_lba =
@@ -474,14 +515,7 @@ struct ATAPIState
     {
       ERROR_LOG("[S573ATAPI] READ user LBA {} outside mounted CD (user_lba_count={} disc_lba_count={})",
                 lba, user_lba_count, media ? media->GetLBACount() : 0);
-      status = ATA_STATUS_DRDY | ATA_STATUS_ERR;
-      error = UINT8_C(0x10); // IDNF
-      disc_read_active = false;
-      disc_data_position = 0;
-      disc_sectors_remaining = 0;
-      UpdateDMARequest();
-      irq_pending = true;
-      UpdateIRQ();
+      CheckCondition(media ? SENSE_LBA_OUT_OF_RANGE : SENSE_MEDIUM_NOT_PRESENT);
       return false;
     }
 
@@ -490,14 +524,7 @@ struct ATAPIState
     {
       ERROR_LOG("[S573ATAPI] Failed reading CD user LBA {} (physical LBA {}) from '{}'",
                 lba, physical_lba, media->GetFileName());
-      status = ATA_STATUS_DRDY | ATA_STATUS_ERR;
-      error = UINT8_C(0x04); // ABRT
-      disc_read_active = false;
-      disc_data_position = 0;
-      disc_sectors_remaining = 0;
-      UpdateDMARequest();
-      irq_pending = true;
-      UpdateIRQ();
+      CheckCondition(SENSE_UNRECOVERED_READ_ERROR);
       return false;
     }
 
@@ -610,6 +637,7 @@ struct ATAPIState
   void Reset()
   {
     reset_asserted = false;
+    sense = {};
     feature = 0;
     error = ATA_DIAGNOSTIC_PASSED;
     sector_count = 1;
@@ -625,11 +653,7 @@ struct ATAPIState
     packet_active = false;
     packet_byte_index = 0;
     packet.fill(0);
-    request_sense_active = false;
-    request_sense_word_index = 0;
-    read_toc_active = false;
-    read_toc_word_index = 0;
-    read_toc_start_track = 0;
+    response_active = false;
     mode_sense_10_audio_active = false;
     mode_sense_10_audio_word_index = 0;
     read_capacity_active = false;
@@ -650,16 +674,13 @@ struct ATAPIState
   void SetDedicatedReset(bool asserted)
   {
     reset_asserted = asserted;
+    sense = {};
     identify_active = false;
     identify_word_index = 0;
     packet_active = false;
     packet_byte_index = 0;
     packet.fill(0);
-    request_sense_active = false;
-    request_sense_word_index = 0;
-    read_toc_active = false;
-    read_toc_word_index = 0;
-    read_toc_start_track = 0;
+    response_active = false;
     mode_sense_10_audio_active = false;
     mode_sense_10_audio_word_index = 0;
     read_capacity_active = false;
@@ -730,10 +751,12 @@ struct ATAPIState
       if (disc_read_active)
         return ReadDiscDataWord();
 
+      if (response_active)
+        return ReadResponseWord();
+
       if (read_capacity_active)
       {
-        const u16 value = media ? GetReadCapacityWord(read_capacity_word_index)
-                                : GetUnmountedReadCapacityWord(read_capacity_word_index);
+        const u16 value = GetReadCapacityWord(read_capacity_word_index);
         read_capacity_word_index++;
         if (read_capacity_word_index >= (ATAPI_READ_CAPACITY_SIZE / 2))
         {
@@ -753,36 +776,6 @@ struct ATAPIState
         if (mode_sense_10_audio_word_index >= (ATAPI_MODE_SENSE_10_AUDIO_SIZE / 2))
         {
           mode_sense_10_audio_active = false;
-          status = ATA_STATUS_DRDY | ATA_STATUS_DSC;
-          sector_count = ATAPI_IREASON_COMMAND | ATAPI_IREASON_IO;
-          irq_pending = true;
-          UpdateIRQ();
-        }
-        return value;
-      }
-
-      if (read_toc_active)
-      {
-        const u16 value = GetReadTOCWord(read_toc_word_index, read_toc_start_track);
-        read_toc_word_index++;
-        if (read_toc_word_index >= (ATAPI_READ_TOC_SIZE / 2))
-        {
-          read_toc_active = false;
-          status = ATA_STATUS_DRDY | ATA_STATUS_DSC;
-          sector_count = ATAPI_IREASON_COMMAND | ATAPI_IREASON_IO;
-          irq_pending = true;
-          UpdateIRQ();
-        }
-        return value;
-      }
-
-      if (request_sense_active)
-      {
-        const u16 value = GetRequestSenseWord(request_sense_word_index);
-        request_sense_word_index++;
-        if (request_sense_word_index >= (ATAPI_REQUEST_SENSE_SIZE / 2))
-        {
-          request_sense_active = false;
           status = ATA_STATUS_DRDY | ATA_STATUS_DSC;
           sector_count = ATAPI_IREASON_COMMAND | ATAPI_IREASON_IO;
           irq_pending = true;
@@ -852,55 +845,33 @@ struct ATAPIState
           static_cast<u32>(packet[6]), static_cast<u32>(packet[7]), static_cast<u32>(packet[8]),
           static_cast<u32>(packet[9]), static_cast<u32>(packet[10]), static_cast<u32>(packet[11]));
 
+        // Sense data is kept until the next command that is not REQUEST SENSE.
+        if (packet[0] != 0x03)
+          sense = {};
+
         switch (packet[0])
         {
           case 0x00: // TEST UNIT READY
-            request_sense_active = false;
-            request_sense_word_index = 0;
-            read_toc_active = false;
-            read_toc_word_index = 0;
-            mode_sense_10_audio_active = false;
-            mode_sense_10_audio_word_index = 0;
-            read_capacity_active = false;
-            read_capacity_word_index = 0;
-            error = 0;
-            sector_count = ATAPI_IREASON_COMMAND | ATAPI_IREASON_IO;
-            status = ATA_STATUS_DRDY | ATA_STATUS_DSC;
-            irq_pending = true;
-            UpdateIRQ();
+            if (!media)
+            {
+              CheckCondition(SENSE_MEDIUM_NOT_PRESENT);
+              WARNING_LOG("[S573ATAPI] TEST UNIT READY without media -> CHECK CONDITION");
+              break;
+            }
+
+            CompleteGood();
             WARNING_LOG("[S573ATAPI] TEST UNIT READY -> GOOD");
             break;
 
           case 0x03: // REQUEST SENSE
-            if (packet[4] != ATAPI_REQUEST_SENSE_SIZE)
-            {
-              status = ATA_STATUS_DRDY | ATA_STATUS_ERR;
-              error = UINT8_C(0x50);
-              sector_count = ATAPI_IREASON_COMMAND | ATAPI_IREASON_IO;
-              irq_pending = true;
-              UpdateIRQ();
-              WARNING_LOG("[S573ATAPI] REQUEST SENSE unsupported allocation length 0x{:02X} -> CHECK CONDITION",
-                          static_cast<u32>(packet[4]));
-              break;
-            }
-
-            read_toc_active = false;
-            read_toc_word_index = 0;
-            mode_sense_10_audio_active = false;
-            mode_sense_10_audio_word_index = 0;
-            read_capacity_active = false;
-            read_capacity_word_index = 0;
-            error = 0;
-            sector_count = ATAPI_IREASON_IO;
-            cylinder_low = ATAPI_REQUEST_SENSE_SIZE;
-            cylinder_high = 0;
-            status = ATA_STATUS_DRDY | ATA_STATUS_DRQ;
-            request_sense_active = true;
-            request_sense_word_index = 0;
-            irq_pending = true;
-            UpdateIRQ();
-            WARNING_LOG("[S573ATAPI] REQUEST SENSE -> 16-byte NO SENSE data-in phase");
+          {
+            const u32 length = std::min<u32>(packet[4], ATAPI_SENSE_SIZE);
+            BuildSenseResponse();
+            BeginResponse(length);
+            WARNING_LOG("[S573ATAPI] REQUEST SENSE alloc={} -> {} byte data-in phase", static_cast<u32>(packet[4]),
+                        length);
             break;
+          }
 
           case 0x25: // READ CAPACITY(10)
           {
@@ -910,19 +881,18 @@ struct ATAPIState
 
             if (unsupported_fields)
             {
-              status = ATA_STATUS_DRDY | ATA_STATUS_ERR;
-              error = UINT8_C(0x50);
-              sector_count = ATAPI_IREASON_COMMAND | ATAPI_IREASON_IO;
-              irq_pending = true;
-              UpdateIRQ();
+              CheckCondition(SENSE_INVALID_FIELD);
               WARNING_LOG("[S573ATAPI] READ CAPACITY unsupported nonzero CDB fields -> CHECK CONDITION");
               break;
             }
 
-            request_sense_active = false;
-            request_sense_word_index = 0;
-            read_toc_active = false;
-            read_toc_word_index = 0;
+            if (!media)
+            {
+              CheckCondition(SENSE_MEDIUM_NOT_PRESENT);
+              WARNING_LOG("[S573ATAPI] READ CAPACITY without media -> CHECK CONDITION");
+              break;
+            }
+
             mode_sense_10_audio_active = false;
             mode_sense_10_audio_word_index = 0;
             read_capacity_active = true;
@@ -934,49 +904,45 @@ struct ATAPIState
             status = ATA_STATUS_DRDY | ATA_STATUS_DRQ;
             irq_pending = true;
             UpdateIRQ();
-            WARNING_LOG("[S573ATAPI] READ CAPACITY -> 8-byte unmounted-media capacity data-in phase");
+            WARNING_LOG("[S573ATAPI] READ CAPACITY -> 8-byte capacity data-in phase");
             break;
           }
 
           case 0x43: // READ TOC/PMA/ATIP
           {
-            const u16 allocation_length =
-              static_cast<u16>((static_cast<u16>(packet[7]) << 8) | static_cast<u16>(packet[8]));
-            if (packet[1] != 0 || packet[2] != 0 ||
-                (packet[6] != 0 && packet[6] != UINT8_C(0xaa)) ||
-                allocation_length != ATAPI_READ_TOC_SIZE)
+            const bool msf = (packet[1] & 0x02) != 0;
+            u8 format = packet[2] & 0x0f;
+            if (format == 0)
+              format = packet[9] >> 6; // format field of the original ATAPI CDB layout
+            const u32 allocation_length = (static_cast<u32>(packet[7]) << 8) | static_cast<u32>(packet[8]);
+
+            if (format != 0)
             {
-              status = ATA_STATUS_DRDY | ATA_STATUS_ERR;
-              error = UINT8_C(0x50);
-              sector_count = ATAPI_IREASON_COMMAND | ATAPI_IREASON_IO;
-              irq_pending = true;
-              UpdateIRQ();
-              WARNING_LOG(
-                "[S573ATAPI] READ TOC unsupported fields msf=0x{:02X} format=0x{:02X} start=0x{:02X} alloc={} -> "
-                "CHECK CONDITION",
-                static_cast<u32>(packet[1]), static_cast<u32>(packet[2]), static_cast<u32>(packet[6]),
-                static_cast<u32>(allocation_length));
+              CheckCondition(SENSE_INVALID_FIELD);
+              WARNING_LOG("[S573ATAPI] READ TOC unsupported format={} -> CHECK CONDITION", static_cast<u32>(format));
               break;
             }
 
-            request_sense_active = false;
-            request_sense_word_index = 0;
-            mode_sense_10_audio_active = false;
-            mode_sense_10_audio_word_index = 0;
-            read_capacity_active = false;
-            read_capacity_word_index = 0;
-            error = 0;
-            sector_count = ATAPI_IREASON_IO;
-            cylinder_low = ATAPI_READ_TOC_SIZE;
-            cylinder_high = 0;
-            status = ATA_STATUS_DRDY | ATA_STATUS_DRQ;
-            read_toc_active = true;
-            read_toc_word_index = 0;
-            read_toc_start_track = (packet[6] == UINT8_C(0xaa)) ? UINT8_C(0xaa) : UINT8_C(0x01);
-            irq_pending = true;
-            UpdateIRQ();
-            WARNING_LOG("[S573ATAPI] READ TOC start=0x{:02X} -> 12-byte unmounted-media TOC data-in phase",
-                        static_cast<u32>(packet[6]));
+            if (!media || media->GetTrackCount() == 0)
+            {
+              CheckCondition(SENSE_MEDIUM_NOT_PRESENT);
+              WARNING_LOG("[S573ATAPI] READ TOC without media -> CHECK CONDITION");
+              break;
+            }
+
+            const u32 size = BuildReadTOC(packet[6], msf);
+            if (size == 0)
+            {
+              CheckCondition(SENSE_INVALID_FIELD);
+              WARNING_LOG("[S573ATAPI] READ TOC start=0x{:02X} is not a track -> CHECK CONDITION",
+                          static_cast<u32>(packet[6]));
+              break;
+            }
+
+            const u32 length = std::min(size, allocation_length);
+            BeginResponse(length);
+            WARNING_LOG("[S573ATAPI] READ TOC {} start=0x{:02X} alloc={} -> {} of {} bytes", msf ? "MSF" : "LBA",
+                        static_cast<u32>(packet[6]), allocation_length, length, size);
             break;
           }
 
@@ -988,11 +954,7 @@ struct ATAPIState
                 packet[5] != 0 || packet[6] != 0 || allocation_length != ATAPI_MODE_SENSE_10_AUDIO_SIZE ||
                 packet[9] != 0 || packet[10] != 0 || packet[11] != 0)
             {
-              status = ATA_STATUS_DRDY | ATA_STATUS_ERR;
-              error = UINT8_C(0x50);
-              sector_count = ATAPI_IREASON_COMMAND | ATAPI_IREASON_IO;
-              irq_pending = true;
-              UpdateIRQ();
+              CheckCondition(SENSE_INVALID_FIELD);
               WARNING_LOG(
                 "[S573ATAPI] MODE SENSE(10) unsupported fields byte1=0x{:02X} page=0x{:02X} alloc={} -> "
                 "CHECK CONDITION",
@@ -1000,10 +962,6 @@ struct ATAPIState
               break;
             }
 
-            request_sense_active = false;
-            request_sense_word_index = 0;
-            read_toc_active = false;
-            read_toc_word_index = 0;
             mode_sense_10_audio_active = true;
             mode_sense_10_audio_word_index = 0;
             error = 0;
@@ -1037,26 +995,16 @@ struct ATAPIState
 
             if (transfer_length == 0)
             {
-              status = ATA_STATUS_DRDY | ATA_STATUS_DSC;
-              error = 0;
-              sector_count = ATAPI_IREASON_COMMAND | ATAPI_IREASON_IO;
               disc_read_active = false;
               UpdateDMARequest();
-              irq_pending = true;
-              UpdateIRQ();
+              CompleteGood();
               WARNING_LOG("[S573ATAPI] READ(10/12) zero transfer length -> GOOD");
               break;
             }
 
             if (!media)
             {
-              status = ATA_STATUS_DRDY | ATA_STATUS_ERR;
-              error = UINT8_C(0x50);
-              sector_count = ATAPI_IREASON_COMMAND | ATAPI_IREASON_IO;
-              disc_read_active = false;
-              UpdateDMARequest();
-              irq_pending = true;
-              UpdateIRQ();
+              CheckCondition(SENSE_MEDIUM_NOT_PRESENT);
               WARNING_LOG("[S573ATAPI] READ(10/12) requested without mounted CD -> CHECK CONDITION");
               break;
             }
@@ -1064,13 +1012,7 @@ struct ATAPIState
             if (static_cast<u64>(requested_lba) + static_cast<u64>(transfer_length) >
                 static_cast<u64>(GetUserLBACount()))
             {
-              status = ATA_STATUS_DRDY | ATA_STATUS_ERR;
-              error = UINT8_C(0x10);
-              sector_count = ATAPI_IREASON_COMMAND | ATAPI_IREASON_IO;
-              disc_read_active = false;
-              UpdateDMARequest();
-              irq_pending = true;
-              UpdateIRQ();
+              CheckCondition(SENSE_LBA_OUT_OF_RANGE);
               WARNING_LOG("[S573ATAPI] READ(10/12) out of range lba={} count={} capacity={} -> CHECK CONDITION",
                           requested_lba, transfer_length, GetUserLBACount());
               break;
@@ -1078,10 +1020,6 @@ struct ATAPIState
 
             identify_active = false;
             identify_word_index = 0;
-            request_sense_active = false;
-            request_sense_word_index = 0;
-            read_toc_active = false;
-            read_toc_word_index = 0;
             mode_sense_10_audio_active = false;
             mode_sense_10_audio_word_index = 0;
             read_capacity_active = false;
@@ -1113,23 +1051,11 @@ struct ATAPIState
           }
 
           default:
-            request_sense_active = false;
-            request_sense_word_index = 0;
-            read_toc_active = false;
-            read_toc_word_index = 0;
             mode_sense_10_audio_active = false;
             mode_sense_10_audio_word_index = 0;
             read_capacity_active = false;
             read_capacity_word_index = 0;
-            disc_read_active = false;
-            disc_data_position = 0;
-            disc_sectors_remaining = 0;
-            UpdateDMARequest();
-            status = ATA_STATUS_DRDY | ATA_STATUS_ERR;
-            error = UINT8_C(0x50);
-            sector_count = ATAPI_IREASON_COMMAND | ATAPI_IREASON_IO;
-            irq_pending = true;
-            UpdateIRQ();
+            CheckCondition(SENSE_INVALID_COMMAND);
             WARNING_LOG("[S573ATAPI] PACKET opcode 0x{:02X} not implemented -> CHECK CONDITION",
                         static_cast<u32>(packet[0]));
             break;
@@ -1176,10 +1102,7 @@ struct ATAPIState
           // subset proven by the current GX700 drive-check trace.
           identify_active = false;
           identify_word_index = 0;
-          request_sense_active = false;
-          request_sense_word_index = 0;
-          read_toc_active = false;
-          read_toc_word_index = 0;
+          response_active = false;
           mode_sense_10_audio_active = false;
           mode_sense_10_audio_word_index = 0;
           read_capacity_active = false;
@@ -1187,6 +1110,10 @@ struct ATAPIState
           packet.fill(0);
           packet_byte_index = 0;
           packet_active = true;
+
+          // The host byte count limit bounds each data-in DRQ block; zero selects the largest even count.
+          const u32 limit = static_cast<u32>(cylinder_low) | (static_cast<u32>(cylinder_high) << 8);
+          byte_count_limit = (limit == 0) ? ATAPI_MAX_BYTE_COUNT : (std::min(limit, ATAPI_MAX_BYTE_COUNT) & ~1u);
           error = 0;
           sector_count = ATAPI_IREASON_COMMAND;
           status = ATA_STATUS_DRQ;
@@ -1205,10 +1132,7 @@ struct ATAPIState
           identify_word_index = 0;
           packet_active = false;
           packet_byte_index = 0;
-          request_sense_active = false;
-          request_sense_word_index = 0;
-          read_toc_active = false;
-          read_toc_word_index = 0;
+          response_active = false;
           mode_sense_10_audio_active = false;
           mode_sense_10_audio_word_index = 0;
           read_capacity_active = false;
@@ -1227,10 +1151,7 @@ struct ATAPIState
           identify_word_index = 0;
           packet_active = false;
           packet_byte_index = 0;
-          request_sense_active = false;
-          request_sense_word_index = 0;
-          read_toc_active = false;
-          read_toc_word_index = 0;
+          response_active = false;
           mode_sense_10_audio_active = false;
           mode_sense_10_audio_word_index = 0;
           read_capacity_active = false;
@@ -1297,11 +1218,13 @@ struct ATAPIState
   std::array<u8, ATAPI_PACKET_SIZE> packet{};
   u8 packet_byte_index = 0;
   bool packet_active = false;
-  u8 request_sense_word_index = 0;
-  bool request_sense_active = false;
-  u8 read_toc_word_index = 0;
-  u8 read_toc_start_track = 0;
-  bool read_toc_active = false;
+  SenseData sense;
+  std::array<u8, ATAPI_RESPONSE_MAX_SIZE> response{};
+  u32 response_size = 0;
+  u32 response_position = 0;
+  u32 response_block_end = 0;
+  u32 byte_count_limit = ATAPI_MAX_BYTE_COUNT;
+  bool response_active = false;
   u8 mode_sense_10_audio_word_index = 0;
   bool mode_sense_10_audio_active = false;
   u8 read_capacity_word_index = 0;
