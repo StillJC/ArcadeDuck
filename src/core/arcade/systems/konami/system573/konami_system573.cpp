@@ -2901,7 +2901,19 @@ static void InitializeExpansionBoards(RuntimeState& runtime)
     if (board.board != SubBoard::DigitalIO)
       continue;
 
-    runtime.dio.emplace().Initialize(std::nullopt, static_cast<u64>(System::GetTicksPerSecond()));
+    // The board's DS2401 is the only content of its firmware archive.
+    std::optional<DS2401Serial> identity;
+    if (board.firmware_available && !board.firmware.empty())
+    {
+      DS2401Serial serial;
+      if (board.firmware.front().data.size() == serial.size())
+      {
+        std::copy_n(board.firmware.front().data.begin(), serial.size(), serial.begin());
+        identity = serial;
+      }
+    }
+
+    runtime.dio.emplace().Initialize(identity, static_cast<u64>(System::GetTicksPerSecond()));
     return;
   }
 }
