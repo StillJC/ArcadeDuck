@@ -8,6 +8,7 @@
 #include "core/arcade/systems/konami/system573/konami_system573_storage.h"
 
 #include "core/arcade/arcade_database.h"
+#include "core/arcade/arcade_input.h"
 #include "core/bus.h"
 #include "core/dma.h"
 #include "core/interrupt_controller.h"
@@ -67,6 +68,9 @@ constexpr u16 BASE_IO_MISC_SECURITY_SDA = UINT16_C(0x0004);
 constexpr u16 BASE_IO_MISC_JVS_SENSE = UINT16_C(0x0008);
 constexpr u16 BASE_IO_MISC_JVS_READY = UINT16_C(0x0010);
 constexpr u32 BASE_IO_JVS_RECEIVE = 0x0a;
+constexpr u16 BASE_IO_MISC_SERVICE = UINT16_C(0x1000);
+constexpr u16 BASE_IO_EXTRA_TEST = UINT16_C(0x0400);
+constexpr u64 OPERATOR_SAMPLE_INTERVAL = System::MASTER_CLOCK / 1000;
 constexpr u16 BASE_IO_STATUS_SERIAL_LINE = UINT16_C(0x4000);
 constexpr u16 BANK_CONTROL_ZS01_SDA = UINT16_C(0x0040);
 constexpr u32 CASSETTE_SLOT_COUNT = 2;
@@ -1402,6 +1406,9 @@ struct RuntimeState
   std::array<std::string, CASSETTE_SLOT_COUNT> cassette_paths;
   std::optional<DigitalIOBoard> dio;
   JVSBus jvs;
+  u64 operator_sample_tick = 0;
+  bool test_pressed = false;
+  bool service_pressed = false;
   u32 inserted_cassette = CASSETTE_GAME;
   u16 security_latch = 0;
   M48T58 timekeeper;
@@ -2223,6 +2230,19 @@ bool WriteSecurityLatch(u32 width, u32 byte_offset, u32 value)
   return true;
 }
 
+// The test and service switches of the operator panel are active low inputs. They are sampled at most once per
+// millisecond because the registers are read in tight polling loops.
+static void SampleOperatorSwitches(RuntimeState& runtime)
+{
+  const u64 now = static_cast<u64>(System::GetGlobalTickCounter());
+  if ((now - runtime.operator_sample_tick) < OPERATOR_SAMPLE_INTERVAL)
+    return;
+
+  runtime.operator_sample_tick = now;
+  runtime.test_pressed = ArcadeInput::IsOperatorPressed("Test");
+  runtime.service_pressed = ArcadeInput::IsOperatorPressed("Service");
+}
+
 [[nodiscard]] u32 ReadBaseIO(u32 width, u32 byte_offset)
 {
   if (!s_runtime.has_value() || !IsValidBusWidth(width) || byte_offset >= BASE_IO_SIZE ||
@@ -2250,6 +2270,15 @@ bool WriteSecurityLatch(u32 width, u32 byte_offset, u32 value)
         value = static_cast<u16>(value | BASE_IO_MISC_JVS_SENSE);
       if (s_runtime->jvs.IsReplyReady())
         value = static_cast<u16>(value | BASE_IO_MISC_JVS_READY);
+      SampleOperatorSwitches(*s_runtime);
+      if (s_runtime->service_pressed)
+        value = static_cast<u16>(value & ~BASE_IO_MISC_SERVICE);
+    }
+    else if (register_offset == 0x0c)
+    {
+      SampleOperatorSwitches(*s_runtime);
+      if (s_runtime->test_pressed)
+        value = static_cast<u16>(value & ~BASE_IO_EXTRA_TEST);
     }
     else if (register_offset == BASE_IO_JVS_RECEIVE)
     {
@@ -3011,6 +3040,9 @@ void Reset()
   if (s_runtime->dio.has_value())
     s_runtime->dio->Reset();
   s_runtime->jvs.Reset();
+  s_runtime->operator_sample_tick = 0;
+  s_runtime->test_pressed = false;
+  s_runtime->service_pressed = false;
   s_runtime->atapi.Reset();
 }
 
