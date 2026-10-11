@@ -56,12 +56,16 @@ constexpr u32 SECURITY_LATCH_OFFSET = 0x006a0000;
 constexpr u32 ATAPI_TRACE_LIMIT = 1024;
 constexpr u32 STORAGE_TRACE_LIMIT = 256;
 constexpr u32 TIMEKEEPER_TRACE_LIMIT = 512;
-constexpr u32 SECURITY_TRACE_LIMIT = 512;
 constexpr u32 SECURITY_LATCH_TRACE_LIMIT = 96;
 constexpr u32 DS2401_SERIAL_SIZE = 8;
 constexpr u32 PCCARD_SLOT_COUNT = 2;
 constexpr u32 PCCARD_MAX_BANKS = 8;
 constexpr u16 BASE_IO_MISC_SECURITY_SDA = UINT16_C(0x0004);
+constexpr u16 BASE_IO_STATUS_SERIAL_LINE = UINT16_C(0x4000);
+constexpr u16 BANK_CONTROL_ZS01_SDA = UINT16_C(0x0040);
+constexpr u32 CASSETTE_SLOT_COUNT = 2;
+constexpr u32 CASSETTE_GAME = 0;
+constexpr u32 CASSETTE_INSTALL = 1;
 
 constexpr u8 ATA_STATUS_BSY = UINT8_C(0x80);
 constexpr u8 ATA_STATUS_DRDY = UINT8_C(0x40);
@@ -1272,489 +1276,7 @@ struct ATAPIState
   bool irq_pending = false;
 };
 
-u32 s_security_trace_count = 0;
 u32 s_security_latch_trace_count = 0;
-
-class X76F041Security
-{
-public:
-  void LoadImage(std::span<const u8> image)
-  {
-    m_present = (image.size() == X76F041_IMAGE_SIZE);
-    if (!m_present)
-      return;
-
-    std::copy_n(image.data(), m_response_to_reset.size(), m_response_to_reset.begin());
-    std::copy_n(image.data() + 4, m_write_password.size(), m_write_password.begin());
-    std::copy_n(image.data() + 12, m_read_password.size(), m_read_password.begin());
-    std::copy_n(image.data() + 20, m_configuration_password.size(), m_configuration_password.begin());
-    std::copy_n(image.data() + 28, m_configuration_registers.size(), m_configuration_registers.begin());
-    std::copy_n(image.data() + 36, m_data.size(), m_data.begin());
-  }
-
-  void Reset()
-  {
-    m_latch = 0;
-    m_cs = false;
-    m_rst = false;
-    m_scl = false;
-    m_host_sda = false;
-    m_device_sda = false;
-    m_state = State::Stop;
-    m_shift = 0;
-    m_bit_index = 0;
-    m_byte_index = 0;
-    m_command = 0;
-    m_address = 0;
-    m_password_ok = false;
-    m_password_temp.fill(0);
-  }
-
-  [[nodiscard]] bool IsPresent() const { return m_present; }
-  [[nodiscard]] u16 GetLatch() const { return m_latch; }
-
-  [[nodiscard]] bool ReadSDA() const
-  {
-    if (!m_present || m_cs)
-      return true;
-    return m_device_sda;
-  }
-
-  void WriteLatch(u16 value)
-  {
-    const bool next_sda = (value & UINT16_C(0x0001)) != 0;
-    const bool next_scl = (value & UINT16_C(0x0002)) != 0;
-    const bool next_cs = (value & UINT16_C(0x0004)) != 0;
-    const bool next_rst = (value & UINT16_C(0x0008)) != 0;
-
-    // Treat the ASIC latch as a simultaneous pin update, while giving selection
-    // and reset edges priority over the serial data/clock edges they gate.
-    if (next_cs != m_cs)
-      SetCS(next_cs);
-    if (next_rst != m_rst)
-      SetRST(next_rst);
-    if (next_sda != m_host_sda)
-      SetHostSDA(next_sda);
-    if (next_scl != m_scl)
-      SetSCL(next_scl);
-
-    m_latch = value;
-  }
-
-private:
-  enum class State : u8
-  {
-    Stop = 0,
-    ResponseToReset,
-    Command,
-    Address,
-    Password,
-    VerifyPassword,
-    ReadData,
-    ReadConfiguration,
-    WriteConfiguration,
-  };
-
-  static constexpr u8 COMMAND_WRITE = UINT8_C(0x00);
-  static constexpr u8 COMMAND_READ = UINT8_C(0x20);
-  static constexpr u8 COMMAND_READ_CONFIGURATION_PASSWORD = UINT8_C(0x60);
-  static constexpr u8 COMMAND_CONFIGURATION = UINT8_C(0x80);
-  static constexpr u8 COMMAND_VERIFY_PASSWORD = UINT8_C(0xc0);
-
-  static constexpr u8 CONFIG_BCR1 = 0;
-  static constexpr u8 CONFIG_BCR2 = 1;
-  static constexpr u8 CONFIG_CR = 2;
-  static constexpr u8 CONFIG_RR = 3;
-  static constexpr u8 CONFIG_RC = 4;
-
-  static constexpr u8 BCR_Y = UINT8_C(0x04);
-  static constexpr u8 BCR_Z = UINT8_C(0x02);
-  static constexpr u8 BCR_T = UINT8_C(0x01);
-
-  static constexpr u8 CR_RETRY_COUNTER_ENABLE = UINT8_C(0x04);
-  static constexpr u8 CR_RETRY_COUNTER_RESET = UINT8_C(0x08);
-  static constexpr u8 CR_UNAUTHORIZED_ACCESS_MASK = UINT8_C(0xc0);
-
-  static constexpr u8 CONFIG_READ_REGISTERS = UINT8_C(0x60);
-
-  [[nodiscard]] u8 CommandGroup() const { return static_cast<u8>(m_command & UINT8_C(0xe0)); }
-
-  [[nodiscard]] const std::array<u8, 8>& SelectedPassword() const
-  {
-    switch (CommandGroup())
-    {
-      case COMMAND_WRITE:
-        return m_write_password;
-      case COMMAND_READ:
-        return m_read_password;
-      case COMMAND_CONFIGURATION:
-        if (m_address == UINT8_C(0x00))
-          return m_write_password;
-        if (m_address == UINT8_C(0x10))
-          return m_read_password;
-        return m_configuration_password;
-      default:
-        return m_configuration_password;
-    }
-  }
-
-  [[nodiscard]] u16 DataOffset(u8 running_byte) const
-  {
-    const u16 block = static_cast<u16>((static_cast<u16>(m_command & UINT8_C(1)) << 8) | m_address);
-    return static_cast<u16>((block & UINT16_C(0x0180)) |
-                            ((block + static_cast<u16>(running_byte)) & UINT16_C(0x007f)));
-  }
-
-  void Trace(std::string_view message) const
-  {
-    if (s_security_trace_count < SECURITY_TRACE_LIMIT)
-      WARNING_LOG("[S573SEC] #{} {}", s_security_trace_count, message);
-    s_security_trace_count++;
-  }
-
-  void SetCS(bool state)
-  {
-    if (!m_present)
-    {
-      m_cs = state;
-      return;
-    }
-
-    if (m_cs && !state)
-    {
-      m_state = State::Stop;
-      m_device_sda = false;
-      Trace("CS asserted");
-    }
-    else if (!m_cs && state)
-    {
-      m_state = State::Stop;
-      m_device_sda = false;
-      Trace("CS released");
-    }
-
-    m_cs = state;
-  }
-
-  void SetRST(bool state)
-  {
-    if (m_present && !m_rst && state && !m_cs)
-    {
-      m_state = State::ResponseToReset;
-      m_bit_index = 0;
-      m_byte_index = 0;
-      m_device_sda = false;
-      Trace("RST rising -> response-to-reset");
-    }
-    m_rst = state;
-  }
-
-  void SetHostSDA(bool state)
-  {
-    if (m_present && !m_cs && m_scl)
-    {
-      if (!m_host_sda && state)
-      {
-        m_state = State::Stop;
-        m_device_sda = false;
-        Trace("STOP");
-      }
-      else if (m_host_sda && !state)
-      {
-        if (m_state == State::Stop)
-          m_state = State::Command;
-        else if (m_state == State::ReadData)
-          m_state = State::Address;
-
-        m_bit_index = 0;
-        m_byte_index = 0;
-        m_shift = 0;
-        m_device_sda = false;
-        Trace("START");
-      }
-    }
-
-    m_host_sda = state;
-  }
-
-  void SetSCL(bool state)
-  {
-    if (m_present && !m_cs)
-    {
-      const bool rising = !m_scl && state;
-      const bool falling = m_scl && !state;
-
-      if (m_state == State::ResponseToReset && falling)
-      {
-        const u8 byte = m_response_to_reset[m_byte_index & UINT8_C(3)];
-        m_device_sda = ((byte >> m_bit_index) & UINT8_C(1)) != 0;
-        m_bit_index++;
-        if (m_bit_index == 8)
-        {
-          Trace(fmt::format("RTR byte[{}] = 0x{:02X}", m_byte_index & UINT8_C(3), byte));
-          m_bit_index = 0;
-          m_byte_index = static_cast<u8>((m_byte_index + 1) & UINT8_C(3));
-        }
-      }
-      else if (rising)
-      {
-        if (m_state == State::Command || m_state == State::Address || m_state == State::Password ||
-            m_state == State::VerifyPassword || m_state == State::WriteConfiguration)
-        {
-          ClockInputBit();
-        }
-        else if (m_state == State::ReadData || m_state == State::ReadConfiguration)
-        {
-          ClockOutputBit();
-        }
-      }
-    }
-
-    m_scl = state;
-  }
-
-  void ClockInputBit()
-  {
-    if (m_bit_index < 8)
-    {
-      m_shift = static_cast<u8>((m_shift << 1) | (m_host_sda ? UINT8_C(1) : UINT8_C(0)));
-      m_bit_index++;
-      return;
-    }
-
-    // Ninth clock is the device ACK phase for the byte just shifted in.
-    m_device_sda = false;
-    const u8 value = m_shift;
-    m_bit_index = 0;
-    m_shift = 0;
-    ProcessInputByte(value);
-  }
-
-  void ClockOutputBit()
-  {
-    if (m_bit_index < 8)
-    {
-      if (m_bit_index == 0)
-      {
-        if (m_state == State::ReadData)
-        {
-          const u16 offset = DataOffset(m_byte_index);
-          m_shift = m_data[offset];
-          Trace(fmt::format("READ data[0x{:03X}] -> 0x{:02X}", offset, m_shift));
-        }
-        else
-        {
-          const u8 offset = static_cast<u8>(m_byte_index & UINT8_C(7));
-          m_shift = m_configuration_registers[offset];
-          Trace(fmt::format("READ config[{}] -> 0x{:02X}", offset, m_shift));
-        }
-      }
-
-      m_device_sda = (m_shift & UINT8_C(0x80)) != 0;
-      m_shift = static_cast<u8>(m_shift << 1);
-      m_bit_index++;
-      return;
-    }
-
-    // Ninth clock carries the host ACK/NAK after a device-to-host byte.
-    m_bit_index = 0;
-    m_device_sda = false;
-    if (!m_host_sda)
-      m_byte_index++;
-  }
-
-  void ProcessInputByte(u8 value)
-  {
-    switch (m_state)
-    {
-      case State::Command:
-        m_command = value;
-        m_state = State::Address;
-        Trace(fmt::format("COMMAND 0x{:02X}", value));
-        break;
-
-      case State::Address:
-        m_address = value;
-        Trace(fmt::format("ADDRESS 0x{:02X}", value));
-        BeginAccess();
-        break;
-
-      case State::Password:
-      {
-        if (m_byte_index < m_password_temp.size())
-          m_password_temp[m_byte_index] = value;
-        m_byte_index++;
-
-        if (m_byte_index == m_password_temp.size())
-        {
-          const auto& expected = SelectedPassword();
-          m_password_ok = std::equal(m_password_temp.begin(), m_password_temp.end(), expected.begin());
-          if (!m_password_ok && (m_configuration_registers[CONFIG_CR] & CR_RETRY_COUNTER_ENABLE) != 0)
-            m_configuration_registers[CONFIG_RC]++;
-          m_state = State::VerifyPassword;
-          m_byte_index = 0;
-          Trace(fmt::format("PASSWORD received -> {}", m_password_ok ? "MATCH" : "MISMATCH"));
-        }
-        break;
-      }
-
-      case State::VerifyPassword:
-        if (value == COMMAND_VERIFY_PASSWORD && m_password_ok)
-        {
-          Trace("VERIFY 0xC0 -> ACCEPT");
-          PasswordAccepted();
-        }
-        else
-        {
-          m_device_sda = true;
-          Trace(fmt::format("VERIFY 0x{:02X} -> REJECT", value));
-        }
-        break;
-
-      case State::WriteConfiguration:
-      {
-        const u8 offset = static_cast<u8>(m_byte_index & UINT8_C(7));
-        m_configuration_registers[offset] = value;
-        Trace(fmt::format("WRITE config[{}] <- 0x{:02X}", offset, value));
-        m_byte_index = static_cast<u8>((m_byte_index + 1) & UINT8_C(7));
-        break;
-      }
-
-      default:
-        break;
-    }
-  }
-
-  void Reject(std::string_view reason)
-  {
-    m_state = State::Stop;
-    m_device_sda = true;
-    Trace(fmt::format("REJECT {}", reason));
-  }
-
-  void BeginAccess()
-  {
-    const bool retry_enabled = (m_configuration_registers[CONFIG_CR] & CR_RETRY_COUNTER_ENABLE) != 0;
-    const bool retry_exhausted =
-      retry_enabled && (m_configuration_registers[CONFIG_RR] == m_configuration_registers[CONFIG_RC]);
-
-    if (retry_exhausted)
-    {
-      const u8 unauthorized =
-        static_cast<u8>(m_configuration_registers[CONFIG_CR] & CR_UNAUTHORIZED_ACCESS_MASK);
-      if (unauthorized == UINT8_C(0x80))
-      {
-        Reject("retry lockout");
-        return;
-      }
-      if (CommandGroup() != COMMAND_CONFIGURATION)
-      {
-        Reject("configuration-only retry lockout");
-        return;
-      }
-    }
-
-    if (CommandGroup() == COMMAND_CONFIGURATION)
-    {
-      m_state = State::Password;
-      m_byte_index = 0;
-      m_password_temp.fill(0);
-      Trace(fmt::format("CONFIG access subcommand=0x{:02X} -> password", m_address));
-      return;
-    }
-
-    if (CommandGroup() == COMMAND_READ_CONFIGURATION_PASSWORD)
-    {
-      m_state = State::Password;
-      m_byte_index = 0;
-      m_password_temp.fill(0);
-      Trace("READ access -> configuration password");
-      return;
-    }
-
-    if (CommandGroup() != COMMAND_READ)
-    {
-      Reject("unsupported write-side command");
-      return;
-    }
-
-    u8 block_control = m_configuration_registers[(m_command & UINT8_C(1)) ? CONFIG_BCR2 : CONFIG_BCR1];
-    if ((m_address & UINT8_C(0x80)) != 0)
-      block_control = static_cast<u8>(block_control >> 4);
-
-    if ((block_control & (BCR_Z | BCR_T)) == (BCR_Z | BCR_T))
-    {
-      Reject("read disabled by block control");
-      return;
-    }
-
-    if ((block_control & BCR_Y) == 0)
-    {
-      m_state = State::ReadData;
-      m_byte_index = 0;
-      Trace("READ access -> no password required");
-      return;
-    }
-
-    m_state = State::Password;
-    m_byte_index = 0;
-    m_password_temp.fill(0);
-    Trace("READ access -> password");
-  }
-
-  void PasswordAccepted()
-  {
-    if ((m_configuration_registers[CONFIG_CR] & CR_RETRY_COUNTER_RESET) != 0)
-      m_configuration_registers[CONFIG_RC] = 0;
-
-    if (CommandGroup() == COMMAND_READ || CommandGroup() == COMMAND_READ_CONFIGURATION_PASSWORD)
-    {
-      m_state = State::ReadData;
-      m_byte_index = 0;
-      return;
-    }
-
-    if (CommandGroup() == COMMAND_CONFIGURATION && m_address == CONFIG_READ_REGISTERS)
-    {
-      m_state = State::ReadConfiguration;
-      m_byte_index = 0;
-      return;
-    }
-
-    if (CommandGroup() == COMMAND_CONFIGURATION && m_address == UINT8_C(0x50))
-    {
-      m_state = State::WriteConfiguration;
-      m_byte_index = 0;
-      Trace("CONFIG program registers -> write phase");
-      return;
-    }
-
-    Reject("unsupported configuration write operation");
-  }
-
-  bool m_present = false;
-  u16 m_latch = 0;
-  bool m_cs = false;
-  bool m_rst = false;
-  bool m_scl = false;
-  bool m_host_sda = false;
-  bool m_device_sda = false;
-  State m_state = State::Stop;
-  u8 m_shift = 0;
-  u8 m_bit_index = 0;
-  u8 m_byte_index = 0;
-  u8 m_command = 0;
-  u8 m_address = 0;
-  bool m_password_ok = false;
-
-  std::array<u8, 8> m_write_password{};
-  std::array<u8, 8> m_read_password{};
-  std::array<u8, 8> m_configuration_password{};
-  std::array<u8, 8> m_configuration_registers{};
-  std::array<u8, 8> m_password_temp{};
-  std::array<u8, 4> m_response_to_reset{};
-  std::array<u8, 512> m_data{};
-};
 
 struct RuntimeState
 {
@@ -1823,9 +1345,14 @@ struct RuntimeState
     }
   }
 
+  // Only the inserted cassette is connected to the security lines.
+  [[nodiscard]] Cassette& GetInsertedCassette() { return cassettes[inserted_cassette]; }
+
   BaseIOASIC base_io;
   ATAPIState atapi;
-  X76F041Security security;
+  std::array<Cassette, CASSETTE_SLOT_COUNT> cassettes;
+  u32 inserted_cassette = CASSETTE_GAME;
+  u16 security_latch = 0;
   M48T58 timekeeper;
   FlashMemory internal_flash;
   std::array<std::optional<FlashMemory>, PCCARD_SLOT_COUNT> pccard;
@@ -2515,6 +2042,7 @@ bool WriteBankControl(u32 width, u32 byte_offset, u32 value)
   }
 
   s_runtime->bank_control = control;
+  s_runtime->GetInsertedCassette().WriteZS01Data((control & BANK_CONTROL_ZS01_SDA) == 0);
   if (s_storage_trace_count < STORAGE_TRACE_LIMIT)
   {
     const u8 bank = static_cast<u8>(control & UINT16_C(0x003f));
@@ -2599,7 +2127,7 @@ bool WriteTimekeeper(u32 width, u32 byte_offset, u32 value)
   if (!s_runtime.has_value() || byte_offset >= 2 || width > (2 - byte_offset))
     return UINT32_C(0xffffffff);
 
-  const u16 latch = s_runtime->security.GetLatch();
+  const u16 latch = s_runtime->security_latch;
   if (width == 1)
     return static_cast<u32>((latch >> (byte_offset * 8)) & UINT16_C(0x00ff));
   if (width == 2 && byte_offset == 0)
@@ -2612,7 +2140,7 @@ bool WriteSecurityLatch(u32 width, u32 byte_offset, u32 value)
   if (!s_runtime.has_value() || byte_offset >= 2 || width > (2 - byte_offset))
     return false;
 
-  u16 latch = s_runtime->security.GetLatch();
+  u16 latch = s_runtime->security_latch;
   if (width == 1)
   {
     const u32 shift = byte_offset * 8;
@@ -2636,7 +2164,9 @@ bool WriteSecurityLatch(u32 width, u32 byte_offset, u32 value)
   }
   s_security_latch_trace_count++;
 
-  s_runtime->security.WriteLatch(latch);
+  s_runtime->security_latch = latch;
+  Cassette& cassette = s_runtime->GetInsertedCassette();
+  cassette.WriteLatch(latch, static_cast<u64>(System::GetGlobalTickCounter()));
   return true;
 }
 
@@ -2651,10 +2181,17 @@ bool WriteSecurityLatch(u32 width, u32 byte_offset, u32 value)
   const BaseIOASIC& io = s_runtime->base_io;
   const auto read_register = [&](u32 register_offset) -> u16 {
     u16 value = io.ReadRegister16(register_offset);
-    if (register_offset == 0x06)
+    Cassette& cassette = s_runtime->GetInsertedCassette();
+    if (register_offset == 0x04)
+    {
+      value = static_cast<u16>(value & ~BASE_IO_STATUS_SERIAL_LINE);
+      if (cassette.ReadSerialLine(static_cast<u64>(System::GetGlobalTickCounter())))
+        value = static_cast<u16>(value | BASE_IO_STATUS_SERIAL_LINE);
+    }
+    else if (register_offset == 0x06)
     {
       value = static_cast<u16>(value & ~BASE_IO_MISC_SECURITY_SDA);
-      if (s_runtime->security.ReadSDA())
+      if (cassette.ReadData())
         value = static_cast<u16>(value | BASE_IO_MISC_SECURITY_SDA);
     }
     return value;
@@ -3239,13 +2776,31 @@ static bool InitializeStorage(RuntimeState& runtime, std::string_view persistenc
     return false;
   }
 
+  // A cassette is only present when the set provides its device image; there is no stand-in for a dump that
+  // does not exist.
+  const std::array<const SecurityCassette*, CASSETTE_SLOT_COUNT> cassette_sources = {&storage.game_cassette,
+                                                                                    &storage.install_cassette};
+  for (u32 slot = 0; slot < CASSETTE_SLOT_COUNT; slot++)
+  {
+    const SecurityCassette& source = *cassette_sources[slot];
+    if (source.type == SecurityDeviceType::None || source.image.empty())
+      continue;
+
+    if (!runtime.cassettes[slot].Initialize(source.type, source.image, source.serial,
+                                            static_cast<u64>(System::GetTicksPerSecond()), error))
+    {
+      return false;
+    }
+  }
+
   const M48T58& tk = runtime.timekeeper;
   INFO_LOG("System 573 storage in '{}': flash={} pccard1={} pccard2={} m48t58={} clock=20{:02X}-{:02X}-{:02X} "
            "{:02X}:{:02X}:{:02X}",
            persistence_directory, flash_existed ? "loaded" : "seeded",
            (types[0] == PCCardType::None) ? "none" : (card_existed[0] ? "loaded" : "seeded"),
            (types[1] == PCCardType::None) ? "none" : (card_existed[1] ? "loaded" : "seeded"),
-           timekeeper_existed ? "loaded" : (storage.timekeeper_image.empty() ? "blank" : "seeded"), tk.Read(0x1fff),
+           timekeeper_existed ? "loaded" : (storage.timekeeper_image.empty() ? "blank" : "seeded"),
+           tk.Read(0x1fff),
            tk.Read(0x1ffe), tk.Read(0x1ffd), tk.Read(0x1ffb), tk.Read(0x1ffa), tk.Read(0x1ff9) & 0x7f);
 
   // The seed images are no longer needed once the persistent copies are loaded.
@@ -3259,7 +2814,7 @@ static bool InitializeStorage(RuntimeState& runtime, std::string_view persistenc
 
 bool Initialize(const BIOS::Image& bios, const H8Response& h8_response, LoadedStorage&& storage,
                 SetPeripherals&& peripherals, std::unique_ptr<CDImage> media, std::string_view persistence_directory,
-                Error* error)
+                InsertedCassette inserted_cassette, Error* error)
 {
   Shutdown();
 
@@ -3268,6 +2823,7 @@ bool Initialize(const BIOS::Image& bios, const H8Response& h8_response, LoadedSt
 
   s_runtime.emplace();
   s_runtime->storage = std::move(storage);
+  s_runtime->inserted_cassette = (inserted_cassette == InsertedCassette::Install) ? CASSETTE_INSTALL : CASSETTE_GAME;
   if (!InitializeStorage(*s_runtime, persistence_directory, error))
   {
     s_runtime.reset();
@@ -3279,26 +2835,21 @@ bool Initialize(const BIOS::Image& bios, const H8Response& h8_response, LoadedSt
   s_runtime->base_io.SetH8Response(h8_response);
   s_runtime->peripherals = std::move(peripherals);
   s_runtime->atapi.SetMedia(std::move(media));
-  if (s_runtime->storage.game_cassette.type == SecurityDeviceType::X76F041 &&
-      !s_runtime->storage.game_cassette.image.empty())
-  {
-    s_runtime->security.LoadImage(std::span<const u8>(s_runtime->storage.game_cassette.image));
-  }
   s_atapi_trace_count = 0;
   s_storage_trace_count = 0;
   s_timekeeper_trace_count = 0;
-  s_security_trace_count = 0;
   s_security_latch_trace_count = 0;
   Reset();
 
   INFO_LOG(
-    "System 573 base runtime activated with BIOS/H8 response, raw storage and security cassette: "
-    "internal_flash={} pccard1={} pccard2={} game_cassette={} ({} bytes) security_x76f041={}.",
+    "System 573 base runtime activated with BIOS/H8 response, storage and security cassette: "
+    "internal_flash={} pccard1={} pccard2={} inserted_cassette={} ({}).",
     s_runtime->internal_flash.GetData().size(),
     s_runtime->pccard[0].has_value() ? s_runtime->pccard[0]->GetData().size() : 0,
     s_runtime->pccard[1].has_value() ? s_runtime->pccard[1]->GetData().size() : 0,
-    GetSecurityDeviceTypeName(s_runtime->storage.game_cassette.type), s_runtime->storage.game_cassette.image.size(),
-    s_runtime->security.IsPresent());
+    s_runtime->inserted_cassette == CASSETTE_INSTALL ? "install" : "game",
+    s_runtime->GetInsertedCassette().HasMemory() ? GetSecurityDeviceTypeName(s_runtime->GetInsertedCassette().GetType()) :
+                                                   "empty");
   return true;
 }
 
@@ -3334,7 +2885,9 @@ void Reset()
   }
   s_runtime->timekeeper.Reset();
   s_runtime->bank_control = 0;
-  s_runtime->security.Reset();
+  s_runtime->security_latch = 0;
+  for (Cassette& cassette : s_runtime->cassettes)
+    cassette.Reset();
   s_runtime->atapi.Reset();
 }
 

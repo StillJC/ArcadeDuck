@@ -52,6 +52,13 @@ enum class SubBoard : u8
   NetworkUnit,
 };
 
+// The security connector holds one cassette at a time: the game's own or, to install from CD, the install one.
+enum class InsertedCassette : u8
+{
+  Game = 0,
+  Install,
+};
+
 struct SecurityCassette
 {
   SecurityDeviceType type = SecurityDeviceType::None;
@@ -247,7 +254,7 @@ void LogSetContent(const LoadedStorage& storage, const SetPeripherals& periphera
 // then activates the EXP1 dispatcher.
 bool Initialize(const BIOS::Image& bios, const H8Response& h8_response, LoadedStorage&& storage,
                 SetPeripherals&& peripherals, std::unique_ptr<CDImage> media, std::string_view persistence_directory,
-                Error* error);
+                InsertedCassette inserted_cassette, Error* error);
 void Reset();
 void Shutdown();
 [[nodiscard]] bool IsActive();

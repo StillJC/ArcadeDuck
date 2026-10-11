@@ -15,6 +15,7 @@
 #include "core/bios.h"
 #include "core/bus.h"
 #include "core/gpu.h"
+#include "core/host.h"
 #include "core/settings.h"
 #include "core/spu.h"
 #include "core/system.h"
@@ -380,6 +381,26 @@ public:
 
     KonamiSystem573::LogSetContent(*m_storage, *m_peripherals);
 
+    // The connector takes one cassette. Playing uses the game's own; installing from CD needs the install one.
+    m_inserted_cassette = KonamiSystem573::InsertedCassette::Game;
+    const std::string cassette_setting = Host::GetBaseStringSettingValue("ArcadeSystem573", "Cassette", "game");
+    if (StringUtil::EqualNoCase(cassette_setting, "install"))
+    {
+      if (m_storage->install_cassette.type == KonamiSystem573::SecurityDeviceType::None ||
+          m_storage->install_cassette.image.empty())
+      {
+        Error::SetStringFmt(error, "System 573 set '{}' has no install cassette.", context.canonical_game_id);
+        return false;
+      }
+      m_inserted_cassette = KonamiSystem573::InsertedCassette::Install;
+    }
+    else if (!StringUtil::EqualNoCase(cassette_setting, "game"))
+    {
+      Error::SetStringFmt(error, "Unknown System 573 cassette selection '{}' (expected 'game' or 'install').",
+                          cassette_setting);
+      return false;
+    }
+
     m_media.reset();
     const Database::MediaDefinition* const runtime_media =
       Database::GetMediaByRole(*context.game_definition, "runtime");
@@ -449,7 +470,8 @@ public:
     }
 
     if (!KonamiSystem573::Initialize(*m_bios, *m_h8_response, std::move(*m_storage), std::move(*m_peripherals),
-                                     std::move(m_media), GetContextPersistenceDirectory(context), error))
+                                     std::move(m_media), GetContextPersistenceDirectory(context), m_inserted_cassette,
+                                     error))
     {
       if (error && error->GetDescription().empty())
         Error::SetStringView(error, "Failed to initialize the Konami System 573 base runtime.");
@@ -472,6 +494,7 @@ private:
   std::optional<KonamiSystem573::H8Response> m_h8_response;
   std::optional<KonamiSystem573::LoadedStorage> m_storage;
   std::optional<KonamiSystem573::SetPeripherals> m_peripherals;
+  KonamiSystem573::InsertedCassette m_inserted_cassette = KonamiSystem573::InsertedCassette::Game;
   std::unique_ptr<CDImage> m_media;
 };
 
