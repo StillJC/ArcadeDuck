@@ -873,6 +873,32 @@ struct ATAPIState
             break;
           }
 
+          case 0x1b: // START STOP UNIT
+          {
+            // The drive has no tray model: eject, and any power condition other than start/stop, are rejected.
+            const u32 power_condition = packet[4] >> 4;
+            const bool load_eject = (packet[4] & 0x02) != 0;
+            const bool start = (packet[4] & 0x01) != 0;
+            if (power_condition != 0 || (load_eject && !start))
+            {
+              CheckCondition(SENSE_INVALID_FIELD);
+              WARNING_LOG("[S573ATAPI] START STOP UNIT unsupported byte4=0x{:02X} -> CHECK CONDITION",
+                          static_cast<u32>(packet[4]));
+              break;
+            }
+
+            if (start && !media)
+            {
+              CheckCondition(SENSE_MEDIUM_NOT_PRESENT);
+              WARNING_LOG("[S573ATAPI] START STOP UNIT start without media -> CHECK CONDITION");
+              break;
+            }
+
+            CompleteGood();
+            WARNING_LOG("[S573ATAPI] START STOP UNIT byte4=0x{:02X} -> GOOD", static_cast<u32>(packet[4]));
+            break;
+          }
+
           case 0x25: // READ CAPACITY(10)
           {
             bool unsupported_fields = false;
