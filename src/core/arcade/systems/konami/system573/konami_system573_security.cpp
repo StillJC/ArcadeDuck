@@ -48,6 +48,139 @@ bool FillBytes(u8* destination, size_t count, u8 value)
 
 } // namespace
 
+u8 ComputeOneWireCRC(std::span<const u8> data)
+{
+  u8 crc = 0;
+  for (u8 byte : data)
+  {
+    for (u32 bit = 0; bit < 8; bit++)
+    {
+      const bool mix = ((crc ^ byte) & 1) != 0;
+      crc >>= 1;
+      if (mix)
+        crc ^= 0x8c;
+      byte >>= 1;
+    }
+  }
+  return crc;
+}
+
+bool IsValidDS2401Serial(const DS2401Serial& serial)
+{
+  std::array<u8, 7> transmitted;
+  for (u32 i = 0; i < transmitted.size(); i++)
+    transmitted[i] = serial[7 - i];
+
+  return serial[7] == 0x01 && ComputeOneWireCRC(transmitted) == serial[0];
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// DS2401
+// ---------------------------------------------------------------------------------------------------------
+
+void DS2401::Initialize(const DS2401Serial& serial, u64 ticks_per_second)
+{
+  for (u32 i = 0; i < m_rom.size(); i++)
+    m_rom[i] = serial[7 - i];
+
+  m_ticks_per_second = ticks_per_second;
+  Reset();
+}
+
+void DS2401::Reset()
+{
+  m_phase = Phase::Idle;
+  m_host_low = false;
+  m_fall_time = 0;
+  m_presence_start = 0;
+  m_presence_end = 0;
+  m_command = 0;
+  m_bit_count = 0;
+  m_rom_bit = 0;
+  m_slot_low = false;
+  m_slot_end = 0;
+}
+
+void DS2401::Settle(u64 now)
+{
+  if (m_phase == Phase::Presence && now >= m_presence_end)
+  {
+    m_phase = Phase::Command;
+    m_command = 0;
+    m_bit_count = 0;
+  }
+}
+
+void DS2401::SetHostDrive(bool pull_low, u64 now)
+{
+  Settle(now);
+  if (pull_low == m_host_low)
+    return;
+
+  m_host_low = pull_low;
+  if (pull_low)
+  {
+    m_fall_time = now;
+
+    // Every falling edge in the data phase opens a read slot; a 0 bit holds the line low for a while.
+    if (m_phase == Phase::ReadROM)
+    {
+      const bool bit = ((m_rom[m_rom_bit >> 3] >> (m_rom_bit & 7)) & 1) != 0;
+      m_slot_low = !bit;
+      m_slot_end = now + MicrosecondsToTicks(READ_LOW_US);
+      if (++m_rom_bit == 64)
+        m_phase = Phase::Idle;
+    }
+    return;
+  }
+
+  const u64 low_time = now - m_fall_time;
+  if (low_time >= MicrosecondsToTicks(RESET_LOW_US))
+  {
+    m_phase = Phase::Presence;
+    m_presence_start = now + MicrosecondsToTicks(PRESENCE_DELAY_US);
+    m_presence_end = m_presence_start + MicrosecondsToTicks(PRESENCE_LOW_US);
+    m_slot_low = false;
+    m_command = 0;
+    m_bit_count = 0;
+    DEV_LOG("DS2401 reset pulse of {} ticks", low_time);
+    return;
+  }
+
+  if (m_phase != Phase::Command)
+    return;
+
+  const bool bit = low_time < MicrosecondsToTicks(WRITE_ONE_MAX_US);
+  m_command = static_cast<u8>((m_command >> 1) | (bit ? 0x80 : 0x00));
+  if (++m_bit_count < 8)
+    return;
+
+  if (m_command == COMMAND_READ_ROM || m_command == COMMAND_READ_ROM_LEGACY)
+  {
+    m_phase = Phase::ReadROM;
+    m_rom_bit = 0;
+    DEV_LOG("DS2401 Read ROM (command 0x{:02X})", m_command);
+  }
+  else
+  {
+    // Other ROM commands (search, match, skip) are not used by the console; ignore until the next reset.
+    DEV_LOG("DS2401 ignoring ROM command 0x{:02X}", m_command);
+    m_phase = Phase::Idle;
+  }
+}
+
+bool DS2401::ReadLine(u64 now)
+{
+  Settle(now);
+
+  bool low = m_host_low;
+  if (m_phase == Phase::Presence && now >= m_presence_start && now < m_presence_end)
+    low = true;
+  if (m_slot_low && now < m_slot_end)
+    low = true;
+  return !low;
+}
+
 // ---------------------------------------------------------------------------------------------------------
 // Serial front end
 // ---------------------------------------------------------------------------------------------------------
@@ -1067,6 +1200,147 @@ void ZS01::ProcessFrame()
   response[11] = static_cast<u8>(response_crc);
   EncryptFrame(response, m_response_key);
   m_response = response;
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Cassette
+// ---------------------------------------------------------------------------------------------------------
+
+Cassette::Cassette() = default;
+Cassette::~Cassette() = default;
+Cassette::Cassette(Cassette&&) noexcept = default;
+Cassette& Cassette::operator=(Cassette&&) noexcept = default;
+
+bool Cassette::IsCompatibleImage(SecurityDeviceType type, std::span<const u8> image)
+{
+  return type != SecurityDeviceType::None && image.size() == GetSecurityImageSize(type);
+}
+
+bool Cassette::Initialize(SecurityDeviceType type, std::span<const u8> image, const std::optional<DS2401Serial>& serial,
+                          u64 ticks_per_second, Error* error)
+{
+  m_type = SecurityDeviceType::None;
+  m_memory.reset();
+  m_serial.reset();
+  m_latch = 0;
+
+  if (type == SecurityDeviceType::None)
+    return true;
+
+  if (!IsCompatibleImage(type, image))
+  {
+    Error::SetStringFmt(error, "Security cassette image is {} bytes, expected {}.", image.size(),
+                        GetSecurityImageSize(type));
+    return false;
+  }
+
+  switch (type)
+  {
+    case SecurityDeviceType::X76F041:
+    {
+      auto device = std::make_unique<X76F041>();
+      device->LoadImage(image);
+      m_memory = std::move(device);
+      break;
+    }
+    case SecurityDeviceType::X76F100:
+    {
+      auto device = std::make_unique<X76F100>();
+      device->LoadImage(image);
+      m_memory = std::move(device);
+      break;
+    }
+    case SecurityDeviceType::ZS01:
+    {
+      auto device = std::make_unique<ZS01>();
+      device->LoadImage(image, serial);
+      m_memory = std::move(device);
+      break;
+    }
+    default:
+      return false;
+  }
+
+  if (serial.has_value())
+  {
+    m_serial = std::make_unique<DS2401>();
+    m_serial->Initialize(*serial, ticks_per_second);
+  }
+
+  m_type = type;
+  Reset();
+  return true;
+}
+
+void Cassette::Reset()
+{
+  m_latch = 0;
+  if (m_memory)
+  {
+    m_memory->ResetBus();
+    if (m_type == SecurityDeviceType::ZS01)
+      m_memory->SetData(true); // the control register powers up as zero, which leaves the inverted line high
+  }
+  if (m_serial)
+    m_serial->Reset();
+}
+
+void Cassette::WriteLatch(u16 value, u64 now)
+{
+  const u16 changed = static_cast<u16>(value ^ m_latch);
+  m_latch = value;
+
+  if (m_memory)
+  {
+    // The pins change in bit order: SDA, SCL, CS, RST.
+    if ((changed & LATCH_SDA) != 0 && m_type != SecurityDeviceType::ZS01)
+      m_memory->SetData((value & LATCH_SDA) != 0);
+    if ((changed & LATCH_SCL) != 0)
+      m_memory->SetClock((value & LATCH_SCL) != 0);
+    if ((changed & LATCH_CS) != 0)
+      m_memory->SetChipSelect((value & LATCH_CS) != 0);
+    if ((changed & LATCH_RST) != 0)
+      m_memory->SetReset((value & LATCH_RST) != 0);
+  }
+
+  if (m_serial && (changed & LATCH_ONE_WIRE) != 0)
+    m_serial->SetHostDrive((value & LATCH_ONE_WIRE) != 0, now);
+}
+
+void Cassette::WriteZS01Data(bool level)
+{
+  if (m_memory && m_type == SecurityDeviceType::ZS01)
+    m_memory->SetData(level);
+}
+
+bool Cassette::ReadData() const
+{
+  return m_memory ? m_memory->GetData() : true;
+}
+
+bool Cassette::ReadSerialLine(u64 now)
+{
+  if (m_serial)
+    return m_serial->ReadLine(now);
+
+  // With no DS2401 on the line the pull-up leaves it high unless the host pulls it low.
+  return (m_latch & LATCH_ONE_WIRE) == 0;
+}
+
+std::span<const u8> Cassette::GetImage() const
+{
+  return m_memory ? m_memory->GetImage() : std::span<const u8>();
+}
+
+bool Cassette::IsDirty() const
+{
+  return m_memory && m_memory->IsDirty();
+}
+
+void Cassette::ClearDirty()
+{
+  if (m_memory)
+    m_memory->ClearDirty();
 }
 
 } // namespace KonamiSystem573

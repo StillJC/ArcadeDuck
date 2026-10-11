@@ -6,6 +6,7 @@
 #include "core/types.h"
 
 #include <array>
+#include <memory>
 #include <optional>
 #include <span>
 
@@ -43,6 +44,65 @@ inline constexpr u32 ZS01_IMAGE_SIZE = 0x8c;
       return 0;
   }
 }
+
+// Dallas/Maxim 1-Wire CRC (x^8 + x^5 + x^4 + 1, LSB first) as used by the DS2401 ROM.
+[[nodiscard]] u8 ComputeOneWireCRC(std::span<const u8> data);
+
+// Whether the serial has the DS2401 family code and a matching ROM CRC.
+[[nodiscard]] bool IsValidDS2401Serial(const DS2401Serial& serial);
+
+// DS2401 silicon serial number on a single open-drain 1-Wire line.
+//
+// The device is timed by the emulated clock. The host presents its drive of the line together with the time of
+// the change, and the line is evaluated lazily: a low period of at least RESET_LOW_US is a reset pulse, shorter
+// lows are write slots (a low that ends before WRITE_ONE_MAX_US is a 1), and in the data phase every falling
+// edge starts a read slot in which a 0 bit holds the line low for READ_LOW_US.
+class DS2401
+{
+public:
+  static constexpr u32 RESET_LOW_US = 300;
+  static constexpr u32 WRITE_ONE_MAX_US = 30;
+  static constexpr u32 PRESENCE_DELAY_US = 30;
+  static constexpr u32 PRESENCE_LOW_US = 120;
+  static constexpr u32 READ_LOW_US = 30;
+  static constexpr u8 COMMAND_READ_ROM = 0x33;
+  static constexpr u8 COMMAND_READ_ROM_LEGACY = 0x0f;
+
+  void Initialize(const DS2401Serial& serial, u64 ticks_per_second);
+  void Reset();
+
+  // 'pull_low' is the host's drive of the line.
+  void SetHostDrive(bool pull_low, u64 now);
+
+  // Level of the line, true when high.
+  [[nodiscard]] bool ReadLine(u64 now);
+
+private:
+  enum class Phase : u8
+  {
+    Idle,
+    Presence,
+    Command,
+    ReadROM,
+  };
+
+  void Settle(u64 now);
+
+  [[nodiscard]] u64 MicrosecondsToTicks(u32 us) const { return (static_cast<u64>(us) * m_ticks_per_second) / 1000000; }
+
+  std::array<u8, 8> m_rom{}; // transmission order: family code first
+  u64 m_ticks_per_second = 1;
+  Phase m_phase = Phase::Idle;
+  bool m_host_low = false;
+  u64 m_fall_time = 0;
+  u64 m_presence_start = 0;
+  u64 m_presence_end = 0;
+  u8 m_command = 0;
+  u8 m_bit_count = 0;
+  u8 m_rom_bit = 0;
+  bool m_slot_low = false;
+  u64 m_slot_end = 0;
+};
 
 // Pin-level front end shared by the serial secure memories (X76F041, X76F100 and ZS01).
 //
@@ -355,6 +415,59 @@ private:
   std::array<u8, FRAME_SIZE> m_response{};
   std::array<u8, 8> m_response_key{};
   u8 m_payload_seed = 0;
+};
+
+// The cassette plugged into the security connector: one secure serial memory and, on cassettes that have
+// one, a DS2401. Only the lines the cassette type uses are routed to the devices.
+//
+// Security latch (EXP1 + 0x6a0000): D0 SDA, D1 SCL, D2 CS, D3 RST, D4 DS2401 pull-down. Cassettes with a ZS01
+// take the host's SDA from bit 6 of the control register (active low) instead of D0.
+class Cassette
+{
+public:
+  static constexpr u16 LATCH_SDA = 0x0001;
+  static constexpr u16 LATCH_SCL = 0x0002;
+  static constexpr u16 LATCH_CS = 0x0004;
+  static constexpr u16 LATCH_RST = 0x0008;
+  static constexpr u16 LATCH_ONE_WIRE = 0x0010;
+
+  Cassette();
+  ~Cassette();
+  Cassette(Cassette&&) noexcept;
+  Cassette& operator=(Cassette&&) noexcept;
+
+  // 'image' is the device image (it must be GetSecurityImageSize(type) bytes) and 'serial' the DS2401 of the
+  // cassette if it has one. An empty cassette (type None) has no devices.
+  [[nodiscard]] bool Initialize(SecurityDeviceType type, std::span<const u8> image,
+                                const std::optional<DS2401Serial>& serial, u64 ticks_per_second, Error* error);
+
+  [[nodiscard]] SecurityDeviceType GetType() const { return m_type; }
+  [[nodiscard]] bool HasMemory() const { return m_memory != nullptr; }
+  [[nodiscard]] bool HasSerialNumber() const { return m_serial != nullptr; }
+
+  void Reset();
+
+  // Security latch write; 'value' is the whole 16-bit latch.
+  void WriteLatch(u16 value, u64 now);
+  // Level of the host's SDA wire for a ZS01 (control register bit 6, inverted).
+  void WriteZS01Data(bool level);
+
+  // The SDA level the cassette presents (security SDA input).
+  [[nodiscard]] bool ReadData() const;
+  // The 1-Wire line level seen by the host (true = high).
+  [[nodiscard]] bool ReadSerialLine(u64 now);
+
+  [[nodiscard]] std::span<const u8> GetImage() const;
+  [[nodiscard]] bool IsDirty() const;
+  void ClearDirty();
+
+private:
+  [[nodiscard]] static bool IsCompatibleImage(SecurityDeviceType type, std::span<const u8> image);
+
+  SecurityDeviceType m_type = SecurityDeviceType::None;
+  std::unique_ptr<SecureSerialDevice> m_memory;
+  std::unique_ptr<DS2401> m_serial;
+  u16 m_latch = 0;
 };
 
 } // namespace KonamiSystem573
