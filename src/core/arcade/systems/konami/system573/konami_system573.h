@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "core/arcade/systems/konami/system573/konami_system573_security.h"
 #include "core/bios.h"
 #include "core/types.h"
 
@@ -31,14 +32,6 @@ inline constexpr u32 EXP1_WINDOW_SIZE = 0x00800000;
 inline constexpr u32 H8_RESPONSE_SIZE = 0x40;
 using H8Response = std::array<u8, H8_RESPONSE_SIZE>;
 
-enum class SecurityDeviceType : u8
-{
-  None = 0,
-  X76F041,
-  X76F100,
-  ZS01,
-};
-
 enum class PCCardType : u8
 {
   None = 0,
@@ -58,8 +51,6 @@ enum class SubBoard : u8
   MultiSessionUnit,
   NetworkUnit,
 };
-
-using DS2401Serial = std::array<u8, 8>;
 
 struct SecurityCassette
 {

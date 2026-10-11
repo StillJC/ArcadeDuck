@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "core/arcade/systems/konami/system573/konami_system573.h"
+#include "core/arcade/systems/konami/system573/konami_system573_security.h"
 #include "core/arcade/systems/konami/system573/konami_system573_storage.h"
 
 #include "core/arcade/arcade_database.h"
@@ -57,9 +58,6 @@ constexpr u32 STORAGE_TRACE_LIMIT = 256;
 constexpr u32 TIMEKEEPER_TRACE_LIMIT = 512;
 constexpr u32 SECURITY_TRACE_LIMIT = 512;
 constexpr u32 SECURITY_LATCH_TRACE_LIMIT = 96;
-constexpr u32 X76F041_IMAGE_SIZE = 0x224;
-constexpr u32 X76F100_IMAGE_SIZE = 0x84;
-constexpr u32 ZS01_IMAGE_SIZE = 0x8c;
 constexpr u32 DS2401_SERIAL_SIZE = 8;
 constexpr u32 PCCARD_SLOT_COUNT = 2;
 constexpr u32 PCCARD_MAX_BANKS = 8;
@@ -2074,21 +2072,6 @@ struct StorageROMTarget
       return "ZS01";
     default:
       return "none";
-  }
-}
-
-[[nodiscard]] u32 GetSecurityImageSize(SecurityDeviceType type)
-{
-  switch (type)
-  {
-    case SecurityDeviceType::X76F041:
-      return X76F041_IMAGE_SIZE;
-    case SecurityDeviceType::X76F100:
-      return X76F100_IMAGE_SIZE;
-    case SecurityDeviceType::ZS01:
-      return ZS01_IMAGE_SIZE;
-    default:
-      return 0;
   }
 }
 
