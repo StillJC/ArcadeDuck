@@ -318,6 +318,48 @@ struct ATAPIState
     }
   }
 
+  // The shared reader's data-only mode assumes Mode 2 Form 1 sectors: it skips a 24-byte header. System 573 discs
+  // also use Mode 1 sectors (16-byte header) and cooked tracks that store only the user data, so the offset follows
+  // the track's mode and, for raw tracks, the mode byte of the sector.
+  [[nodiscard]] bool ReadUserSector(u32 physical_lba)
+  {
+    std::array<u8, CDImage::RAW_SECTOR_SIZE> raw;
+    if (!media->Seek(physical_lba))
+      return false;
+
+    const CDImage::TrackMode track_mode = media->GetTrackMode(static_cast<u8>(media->GetTrackNumber()));
+    if (media->Read(CDImage::ReadMode::RawSector, 1, raw.data()) != 1)
+      return false;
+
+    constexpr u32 SECTOR_MODE_OFFSET = 15;
+    constexpr u32 MODE1_DATA_OFFSET = 16;
+    constexpr u32 MODE2_FORM1_DATA_OFFSET = 24;
+    constexpr u32 MODE2_COOKED_DATA_OFFSET = 8; // after the subheader
+    u32 data_offset = MODE2_FORM1_DATA_OFFSET;
+    switch (track_mode)
+    {
+      case CDImage::TrackMode::Mode1:
+      case CDImage::TrackMode::Mode2Form1:
+        data_offset = 0;
+        break;
+
+      case CDImage::TrackMode::Mode2:
+        data_offset = MODE2_COOKED_DATA_OFFSET;
+        break;
+
+      case CDImage::TrackMode::Mode1Raw:
+      case CDImage::TrackMode::Mode2Raw:
+        data_offset = (raw[SECTOR_MODE_OFFSET] == 1) ? MODE1_DATA_OFFSET : MODE2_FORM1_DATA_OFFSET;
+        break;
+
+      default:
+        break;
+    }
+
+    std::copy_n(raw.begin() + data_offset, data_buffer.size(), data_buffer.begin());
+    return true;
+  }
+
   [[nodiscard]] u32 GetUserLBAOffset() const
   {
     if (!media || media->GetTrackCount() == 0)
@@ -442,8 +484,7 @@ struct ATAPIState
     }
 
     const u32 physical_lba = lba + GetUserLBAOffset();
-    if (!media->Seek(physical_lba) ||
-        media->Read(CDImage::ReadMode::DataOnly, 1, data_buffer.data()) != 1)
+    if (!ReadUserSector(physical_lba))
     {
       ERROR_LOG("[S573ATAPI] Failed reading CD user LBA {} (physical LBA {}) from '{}'",
                 lba, physical_lba, media->GetFileName());
