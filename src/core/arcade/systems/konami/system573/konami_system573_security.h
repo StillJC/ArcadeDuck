@@ -9,6 +9,8 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <string>
+#include <string_view>
 
 class Error;
 
@@ -74,7 +76,8 @@ public:
   static constexpr u8 COMMAND_READ_ROM = 0x33;
   static constexpr u8 COMMAND_READ_ROM_LEGACY = 0x0f;
 
-  void Initialize(const DS2401Serial& serial, u64 ticks_per_second);
+  // 'name' identifies the device in log messages (the console has several).
+  void Initialize(const DS2401Serial& serial, u64 ticks_per_second, std::string_view name = "DS2401");
   void Reset();
 
   // 'pull_low' is the host's drive of the line.
@@ -97,6 +100,7 @@ private:
   [[nodiscard]] u64 MicrosecondsToTicks(u32 us) const { return (static_cast<u64>(us) * m_ticks_per_second) / 1000000; }
 
   std::array<u8, 8> m_rom{}; // transmission order: family code first
+  std::string m_name;
   u64 m_ticks_per_second = 1;
   Phase m_phase = Phase::Idle;
   bool m_host_low = false;
@@ -444,8 +448,10 @@ public:
 
   // 'image' is the device image (it must be GetSecurityImageSize(type) bytes) and 'serial' the DS2401 of the
   // cassette if it has one. An empty cassette (type None) has no devices.
+  // 'name' identifies the cassette in log messages.
   [[nodiscard]] bool Initialize(SecurityDeviceType type, std::span<const u8> image,
-                                const std::optional<DS2401Serial>& serial, u64 ticks_per_second, Error* error);
+                                const std::optional<DS2401Serial>& serial, u64 ticks_per_second, Error* error,
+                                std::string_view name = "cassette");
 
   [[nodiscard]] SecurityDeviceType GetType() const { return m_type; }
   [[nodiscard]] bool HasMemory() const { return m_memory != nullptr; }

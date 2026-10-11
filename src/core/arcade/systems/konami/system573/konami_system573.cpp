@@ -2861,7 +2861,8 @@ static bool InitializeStorage(RuntimeState& runtime, std::string_view persistenc
     }
 
     if (!runtime.cassettes[slot].Initialize(source.type, contents, source.serial,
-                                            static_cast<u64>(System::GetTicksPerSecond()), error))
+                                            static_cast<u64>(System::GetTicksPerSecond()), error,
+                                            slot == CASSETTE_GAME ? "game cassette" : "install cassette"))
     {
       return false;
     }

@@ -6,6 +6,8 @@
 #include "common/error.h"
 #include "common/log.h"
 
+#include "fmt/format.h"
+
 #include <algorithm>
 #include <cstring>
 
@@ -78,8 +80,9 @@ bool IsValidDS2401Serial(const DS2401Serial& serial)
 // DS2401
 // ---------------------------------------------------------------------------------------------------------
 
-void DS2401::Initialize(const DS2401Serial& serial, u64 ticks_per_second)
+void DS2401::Initialize(const DS2401Serial& serial, u64 ticks_per_second, std::string_view name)
 {
+  m_name = name;
   for (u32 i = 0; i < m_rom.size(); i++)
     m_rom[i] = serial[7 - i];
 
@@ -143,7 +146,7 @@ void DS2401::SetHostDrive(bool pull_low, u64 now)
     m_slot_low = false;
     m_command = 0;
     m_bit_count = 0;
-    DEV_LOG("DS2401 reset pulse of {} ticks", low_time);
+    DEV_LOG("{} reset pulse of {} ticks", m_name, low_time);
     return;
   }
 
@@ -159,12 +162,12 @@ void DS2401::SetHostDrive(bool pull_low, u64 now)
   {
     m_phase = Phase::ReadROM;
     m_rom_bit = 0;
-    DEV_LOG("DS2401 Read ROM (command 0x{:02X})", m_command);
+    DEV_LOG("{} Read ROM (command 0x{:02X})", m_name, m_command);
   }
   else
   {
     // Other ROM commands (search, match, skip) are not used by the console; ignore until the next reset.
-    DEV_LOG("DS2401 ignoring ROM command 0x{:02X}", m_command);
+    DEV_LOG("{} ignoring ROM command 0x{:02X}", m_name, m_command);
     m_phase = Phase::Idle;
   }
 }
@@ -1172,8 +1175,8 @@ void ZS01::ProcessFrame()
         MarkDirty();
     }
 
-    DEV_LOG("ZS01 {} block 0x{:02X} status 0x{:02X}", (frame[0] & ZS01_COMMAND_READ) ? "read" : "write", block,
-            response[0]);
+    DEV_LOG("ZS01 {} block 0x{:02X} command 0x{:02X} status 0x{:02X}",
+            (frame[0] & ZS01_COMMAND_READ) ? "read" : "write", block, frame[0], response[0]);
   }
   else
   {
@@ -1217,7 +1220,7 @@ bool Cassette::IsCompatibleImage(SecurityDeviceType type, std::span<const u8> im
 }
 
 bool Cassette::Initialize(SecurityDeviceType type, std::span<const u8> image, const std::optional<DS2401Serial>& serial,
-                          u64 ticks_per_second, Error* error)
+                          u64 ticks_per_second, Error* error, std::string_view name)
 {
   m_type = SecurityDeviceType::None;
   m_memory.reset();
@@ -1264,7 +1267,7 @@ bool Cassette::Initialize(SecurityDeviceType type, std::span<const u8> image, co
   if (serial.has_value())
   {
     m_serial = std::make_unique<DS2401>();
-    m_serial->Initialize(*serial, ticks_per_second);
+    m_serial->Initialize(*serial, ticks_per_second, fmt::format("{} DS2401", name));
   }
 
   m_type = type;
