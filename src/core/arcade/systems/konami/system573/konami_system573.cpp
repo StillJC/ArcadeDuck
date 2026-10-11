@@ -3,6 +3,7 @@
 
 #include "core/arcade/systems/konami/system573/konami_system573.h"
 #include "core/arcade/systems/konami/system573/konami_system573_dio.h"
+#include "core/arcade/systems/konami/system573/konami_system573_jvs.h"
 #include "core/arcade/systems/konami/system573/konami_system573_security.h"
 #include "core/arcade/systems/konami/system573/konami_system573_storage.h"
 
@@ -63,6 +64,9 @@ constexpr u32 DS2401_SERIAL_SIZE = 8;
 constexpr u32 PCCARD_SLOT_COUNT = 2;
 constexpr u32 PCCARD_MAX_BANKS = 8;
 constexpr u16 BASE_IO_MISC_SECURITY_SDA = UINT16_C(0x0004);
+constexpr u16 BASE_IO_MISC_JVS_SENSE = UINT16_C(0x0008);
+constexpr u16 BASE_IO_MISC_JVS_READY = UINT16_C(0x0010);
+constexpr u32 BASE_IO_JVS_RECEIVE = 0x0a;
 constexpr u16 BASE_IO_STATUS_SERIAL_LINE = UINT16_C(0x4000);
 constexpr u16 BANK_CONTROL_ZS01_SDA = UINT16_C(0x0040);
 constexpr u32 CASSETTE_SLOT_COUNT = 2;
@@ -1380,6 +1384,7 @@ struct RuntimeState
   std::array<Cassette, CASSETTE_SLOT_COUNT> cassettes;
   std::array<std::string, CASSETTE_SLOT_COUNT> cassette_paths;
   std::optional<DigitalIOBoard> dio;
+  JVSBus jvs;
   u32 inserted_cassette = CASSETTE_GAME;
   u16 security_latch = 0;
   M48T58 timekeeper;
@@ -2221,9 +2226,18 @@ bool WriteSecurityLatch(u32 width, u32 byte_offset, u32 value)
     }
     else if (register_offset == 0x06)
     {
-      value = static_cast<u16>(value & ~BASE_IO_MISC_SECURITY_SDA);
+      value = static_cast<u16>(value & ~(BASE_IO_MISC_SECURITY_SDA | BASE_IO_MISC_JVS_SENSE | BASE_IO_MISC_JVS_READY));
       if (cassette.ReadData())
         value = static_cast<u16>(value | BASE_IO_MISC_SECURITY_SDA);
+      if (s_runtime->jvs.GetSense())
+        value = static_cast<u16>(value | BASE_IO_MISC_JVS_SENSE);
+      if (s_runtime->jvs.IsReplyReady())
+        value = static_cast<u16>(value | BASE_IO_MISC_JVS_READY);
+    }
+    else if (register_offset == BASE_IO_JVS_RECEIVE)
+    {
+      // Each 16-bit read takes the next word of the reply.
+      value = (width == 1) ? UINT16_C(0) : s_runtime->jvs.ReadWord();
     }
     return value;
   };
@@ -2863,6 +2877,16 @@ static bool InitializeStorage(RuntimeState& runtime, std::string_view persistenc
   return true;
 }
 
+// The memory card reader board is the node on the JVS bus.
+static void InitializeJVS(RuntimeState& runtime)
+{
+  for (const SubBoardContent& board : runtime.peripherals.sub_boards)
+  {
+    if (board.board == SubBoard::MemoryCardReader)
+      runtime.jvs.AddDevice(JVSDeviceType::MemoryCardReader);
+  }
+}
+
 // The board in the expansion window is selected by the set. Only the digital I/O board is modelled so far; for the
 // others the window reads as open bus and ignores writes.
 static void InitializeExpansionBoards(RuntimeState& runtime)
@@ -2912,6 +2936,7 @@ bool Initialize(const BIOS::Image& bios, const H8Response& h8_response, LoadedSt
   s_runtime->base_io.SetH8Response(h8_response);
   s_runtime->peripherals = std::move(peripherals);
   InitializeExpansionBoards(*s_runtime);
+  InitializeJVS(*s_runtime);
   s_runtime->atapi.SetMedia(std::move(media));
   s_atapi_trace_count = 0;
   s_storage_trace_count = 0;
@@ -2968,6 +2993,7 @@ void Reset()
     cassette.Reset();
   if (s_runtime->dio.has_value())
     s_runtime->dio->Reset();
+  s_runtime->jvs.Reset();
   s_runtime->atapi.Reset();
 }
 
@@ -3171,6 +3197,17 @@ bool WriteEXP1(u32 width, u32 offset, u32 value)
 
     case EXP1Target::SecurityLatch:
       return WriteSecurityLatch(width, offset - SECURITY_LATCH_OFFSET, value);
+
+    case EXP1Target::JVSReadyClear:
+      // The game writes here after reading each word of a reply; the read has already taken the word.
+      return true;
+
+    case EXP1Target::JVSData:
+      if (width != 2)
+        return false;
+
+      s_runtime->jvs.WriteWord(static_cast<u16>(value));
+      return true;
 
     case EXP1Target::Expansion:
       return WriteExpansionWindow(width, offset - EXPANSION_OFFSET, value);
