@@ -128,7 +128,7 @@ bool CDAudio::QueueSector(u32 disc_lba)
 
 void CDAudio::QueueReadAhead()
 {
-  for (u32 i = 0; i < READ_AHEAD_SECTORS && m_read_lba < m_end_lba; i++)
+  while (m_read_lba < m_end_lba && m_read_lba < (m_lba + READ_AHEAD_SECTORS))
   {
     if (!QueueSector(m_read_lba))
     {
