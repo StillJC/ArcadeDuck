@@ -13,6 +13,7 @@
 #include "core/arcade/systems/konami/gv/konami_gv_cdrom.h"
 #include "core/arcade/systems/konami/gq/konami_gq_sound_cpu.h"
 #include "core/arcade/systems/konami/twinkle/konami_twinkle_sound.h"
+#include "core/arcade/systems/konami/system573/konami_system573.h"
 #include "core/arcade/systems/namco/system11/namco_system11.h"
 #include "core/arcade/systems/namco/system10/namco_system10.h"
 #include "core/arcade/systems/namco/system12/namco_system12.h"
@@ -2538,6 +2539,7 @@ void SPU::Execute(void* param, TickCount ticks, TickCount ticks_late)
     s_state.audio_output_muted ? s_state.null_audio_stream.get() : s_state.audio_stream.get();
 
   const bool gv_audio_active = (KonamiGVCDROM::GetLBACount() != 0);
+  const bool system573_active = KonamiSystem573::IsActive();
   const GVMixProfile gv_mix_profile =
     gv_audio_active ? GetGVMixProfile(System::GetGameSerial()) : GVMixProfile{1, 1, 1, 1};
 
@@ -2610,8 +2612,16 @@ void SPU::Execute(void* param, TickCount ticks, TickCount ticks_late)
       s32 external_cdda_mix_right = 0;
       if (!g_settings.cdrom_mute_cd_audio)
       {
-        KonamiGVCDROM::MixAudioFrame(external_cdda_left, external_cdda_right, &external_cdda_mix_left,
-                                     &external_cdda_mix_right);
+        if (system573_active)
+        {
+          KonamiSystem573::MixCDAudioFrame(external_cdda_left, external_cdda_right, &external_cdda_mix_left,
+                                           &external_cdda_mix_right);
+        }
+        else
+        {
+          KonamiGVCDROM::MixAudioFrame(external_cdda_left, external_cdda_right, &external_cdda_mix_left,
+                                       &external_cdda_mix_right);
+        }
       }
 
 

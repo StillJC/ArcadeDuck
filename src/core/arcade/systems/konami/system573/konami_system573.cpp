@@ -3279,6 +3279,18 @@ bool IsActive()
   return s_runtime.has_value();
 }
 
+void MixCDAudioFrame(s16 left, s16 right, s32* output_left, s32* output_right)
+{
+  if (!s_runtime.has_value())
+  {
+    *output_left = 0;
+    *output_right = 0;
+    return;
+  }
+
+  s_runtime->atapi.cdda.MixFrame(left, right, output_left, output_right);
+}
+
 [[nodiscard]] static u32 ReadExpansionWindow(u32 width, u32 byte_offset)
 {
   if (!s_runtime->dio.has_value() || byte_offset >= DigitalIOBoard::WINDOW_SIZE ||

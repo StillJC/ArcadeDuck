@@ -37,6 +37,22 @@ constexpr u16 BLOCKS_PER_SECOND = CDImage::FRAMES_PER_SECOND;
 
 constexpr std::array<CDAudio::Port, 4> DEFAULT_PORTS = {{{1, VOLUME_MAX}, {2, VOLUME_MAX}, {0, 0}, {0, 0}}};
 
+// A port selects audio channel 0 (left), channel 1 (right) or the average of both.
+s32 SelectChannel(u8 select, s16 left, s16 right)
+{
+  switch (select & 0x03)
+  {
+    case 1:
+      return left;
+    case 2:
+      return right;
+    case 3:
+      return (static_cast<s32>(left) + static_cast<s32>(right)) / 2;
+    default:
+      return 0;
+  }
+}
+
 } // namespace
 
 CDAudio::CDAudio()
@@ -317,6 +333,12 @@ void CDAudio::SetModePage(const std::array<u8, MODE_PAGE_SIZE>& page)
     m_ports[i].select = page[PAGE_PORTS + (i * 2)] & SELECT_MASK;
     m_ports[i].volume = page[PAGE_PORTS + (i * 2) + 1];
   }
+}
+
+void CDAudio::MixFrame(s16 left, s16 right, s32* output_left, s32* output_right) const
+{
+  *output_left = (SelectChannel(m_ports[0].select, left, right) * static_cast<s32>(m_ports[0].volume)) / VOLUME_MAX;
+  *output_right = (SelectChannel(m_ports[1].select, left, right) * static_cast<s32>(m_ports[1].volume)) / VOLUME_MAX;
 }
 
 } // namespace KonamiSystem573

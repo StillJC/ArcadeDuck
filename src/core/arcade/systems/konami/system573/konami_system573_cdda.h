@@ -61,6 +61,8 @@ public:
   void GetModePage(std::array<u8, MODE_PAGE_SIZE>& page) const;
   void SetModePage(const std::array<u8, MODE_PAGE_SIZE>& page);
 
+  void MixFrame(s16 left, s16 right, s32* output_left, s32* output_right) const;
+
 private:
   enum class State : u8
   {

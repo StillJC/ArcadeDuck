@@ -266,6 +266,9 @@ void Reset();
 void Shutdown();
 [[nodiscard]] bool IsActive();
 
+// Routes one frame of the drive's CD audio to the line outputs according to its audio control page.
+void MixCDAudioFrame(s16 left, s16 right, s32* output_left, s32* output_right);
+
 void DMARead(u32* words, u32 word_count);
 
 [[nodiscard]] u32 ReadEXP1(u32 width, u32 offset);
