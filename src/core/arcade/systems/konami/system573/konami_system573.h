@@ -59,6 +59,13 @@ enum class InsertedCassette : u8
   Install,
 };
 
+// DIP switch 4 selects the device the BIOS starts the game from.
+enum class StartupDevice : u8
+{
+  Flash = 0,
+  CDROM,
+};
+
 struct SecurityCassette
 {
   SecurityDeviceType type = SecurityDeviceType::None;
@@ -254,7 +261,7 @@ void LogSetContent(const LoadedStorage& storage, const SetPeripherals& periphera
 // then activates the EXP1 dispatcher.
 bool Initialize(const BIOS::Image& bios, const H8Response& h8_response, LoadedStorage&& storage,
                 SetPeripherals&& peripherals, std::unique_ptr<CDImage> media, std::string_view persistence_directory,
-                InsertedCassette inserted_cassette, Error* error);
+                InsertedCassette inserted_cassette, StartupDevice startup_device, Error* error);
 void Reset();
 void Shutdown();
 [[nodiscard]] bool IsActive();

@@ -401,6 +401,20 @@ public:
       return false;
     }
 
+    // DIP switch 4: a flash that fails its checksum asks for it to be set to the CD-ROM drive before reinstalling.
+    m_startup_device = KonamiSystem573::StartupDevice::Flash;
+    const std::string startup_setting = Host::GetBaseStringSettingValue("ArcadeSystem573", "StartupDevice", "flash");
+    if (StringUtil::EqualNoCase(startup_setting, "cdrom"))
+    {
+      m_startup_device = KonamiSystem573::StartupDevice::CDROM;
+    }
+    else if (!StringUtil::EqualNoCase(startup_setting, "flash"))
+    {
+      Error::SetStringFmt(error, "Unknown System 573 startup device '{}' (expected 'flash' or 'cdrom').",
+                          startup_setting);
+      return false;
+    }
+
     m_media.reset();
     const Database::MediaDefinition* const runtime_media =
       Database::GetMediaByRole(*context.game_definition, "runtime");
@@ -471,7 +485,7 @@ public:
 
     if (!KonamiSystem573::Initialize(*m_bios, *m_h8_response, std::move(*m_storage), std::move(*m_peripherals),
                                      std::move(m_media), GetContextPersistenceDirectory(context), m_inserted_cassette,
-                                     error))
+                                     m_startup_device, error))
     {
       if (error && error->GetDescription().empty())
         Error::SetStringView(error, "Failed to initialize the Konami System 573 base runtime.");
@@ -495,6 +509,7 @@ private:
   std::optional<KonamiSystem573::LoadedStorage> m_storage;
   std::optional<KonamiSystem573::SetPeripherals> m_peripherals;
   KonamiSystem573::InsertedCassette m_inserted_cassette = KonamiSystem573::InsertedCassette::Game;
+  KonamiSystem573::StartupDevice m_startup_device = KonamiSystem573::StartupDevice::Flash;
   std::unique_ptr<CDImage> m_media;
 };
 

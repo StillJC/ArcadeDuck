@@ -72,6 +72,7 @@ constexpr u16 BASE_IO_MISC_SERVICE = UINT16_C(0x1000);
 constexpr u16 BASE_IO_EXTRA_TEST = UINT16_C(0x0400);
 constexpr u64 OPERATOR_SAMPLE_INTERVAL = System::MASTER_CLOCK / 1000;
 constexpr u16 BASE_IO_STATUS_SERIAL_LINE = UINT16_C(0x4000);
+constexpr u16 BASE_IO_STATUS_STARTUP_CDROM = UINT16_C(0x0008);
 constexpr u16 BANK_CONTROL_ZS01_SDA = UINT16_C(0x0040);
 constexpr u32 CASSETTE_SLOT_COUNT = 2;
 constexpr u32 CASSETTE_GAME = 0;
@@ -1410,6 +1411,7 @@ struct RuntimeState
   bool test_pressed = false;
   bool service_pressed = false;
   u32 inserted_cassette = CASSETTE_GAME;
+  bool startup_from_cdrom = false;
   u16 security_latch = 0;
   M48T58 timekeeper;
   FlashMemory internal_flash;
@@ -2961,7 +2963,7 @@ static void InitializeExpansionBoards(RuntimeState& runtime)
 
 bool Initialize(const BIOS::Image& bios, const H8Response& h8_response, LoadedStorage&& storage,
                 SetPeripherals&& peripherals, std::unique_ptr<CDImage> media, std::string_view persistence_directory,
-                InsertedCassette inserted_cassette, Error* error)
+                InsertedCassette inserted_cassette, StartupDevice startup_device, Error* error)
 {
   Shutdown();
 
@@ -2971,6 +2973,7 @@ bool Initialize(const BIOS::Image& bios, const H8Response& h8_response, LoadedSt
   s_runtime.emplace();
   s_runtime->storage = std::move(storage);
   s_runtime->inserted_cassette = (inserted_cassette == InsertedCassette::Install) ? CASSETTE_INSTALL : CASSETTE_GAME;
+  s_runtime->startup_from_cdrom = (startup_device == StartupDevice::CDROM);
   if (!InitializeStorage(*s_runtime, persistence_directory, error))
   {
     s_runtime.reset();
@@ -3014,6 +3017,8 @@ void Reset()
   // these registers makes TEST, START, coins and JAMMA controls appear held.
   BaseIOInputs inputs{};
   inputs.status = UINT16_C(0x1007);        // DIP1/2/3 off, startup device=flash, network off.
+  if (s_runtime->startup_from_cdrom)
+    inputs.status |= BASE_IO_STATUS_STARTUP_CDROM;
   inputs.misc = UINT16_C(0x1300);          // Coin 1, Coin 2 and service inactive.
   inputs.jamma = UINT16_C(0xFFFF);         // P1/P2 directions, buttons and starts inactive.
   inputs.extra_player1 = UINT16_C(0x0F00); // P1 buttons 4/5/6 and TEST inactive.
