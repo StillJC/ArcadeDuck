@@ -6,13 +6,17 @@
 #include "core/system.h"
 #include "core/timing_event.h"
 
+#include "util/cd_image.h"
+
 #include "common/log.h"
 
 #include "fmt/format.h"
 #include "fmt/ranges.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cstring>
+#include <optional>
 #include <utility>
 
 Log_SetChannel(KonamiSystem573MSU);
@@ -49,14 +53,16 @@ constexpr u8 OP_STREAM = 0xff;
 // Messages in the byte stream.
 constexpr u8 OP_INFO_REQUEST = 0x04;
 constexpr u8 OP_INFO_REPLY = 0x05;
+constexpr u8 OP_OPEN_FILE = 0x40;
 constexpr u8 OP_COMPLETION = 0x47;
 constexpr u8 OP_AUDIO_ROUTING = 0x50;
 
 constexpr u32 STREAM_HEADER_SIZE = 4;
 constexpr u32 STREAM_WINDOW = 0x40;
 
-// Stream commands that are acknowledged with a two byte reply, in the order the unit sends the replies. The commands
-// that go to the unit's control tasks are completed later by a separate message.
+// Stream commands that are acknowledged with a two byte reply, in the order the unit sends the replies. A size of zero
+// means the command is a length byte followed by the data. The commands that go to the unit's control tasks are
+// completed later by a separate message.
 struct StreamCommand
 {
   u8 opcode;
@@ -65,7 +71,8 @@ struct StreamCommand
   bool completes_later;
 };
 
-constexpr std::array<StreamCommand, 8> STREAM_COMMANDS = {{
+constexpr std::array<StreamCommand, 9> STREAM_COMMANDS = {{
+  {OP_OPEN_FILE, 0, 0x41, true},
   {0x42, 1, 0x43, true},
   {0x44, 2, 0x45, true},
   {0x4a, 2, 0x4b, true},
@@ -77,11 +84,15 @@ constexpr std::array<StreamCommand, 8> STREAM_COMMANDS = {{
 }};
 
 // The completion message follows the replies of the commands before the audio routing one.
-constexpr u32 COMPLETION_BEFORE_COMMAND = 4;
+constexpr u32 COMPLETION_BEFORE_COMMAND = 5;
 static_assert(STREAM_COMMANDS[COMPLETION_BEFORE_COMMAND].opcode == OP_AUDIO_ROUTING);
 
-// The control tasks finish a command within a service tick.
+// The control tasks finish a command within a service tick; opening a file takes a few more.
 constexpr u32 COMMAND_COMPLETION_TICKS = 1;
+constexpr u32 OPEN_FILE_COMPLETION_TICKS = 2;
+
+constexpr u32 MAX_PATH_SIZE = 0x40;
+constexpr u32 MAX_FILE_SIZE = 0x6ff800;
 
 // A session without a frame for this long is closed.
 constexpr u64 SESSION_TIMEOUT_MS = 10001;
@@ -90,6 +101,20 @@ constexpr u64 SESSION_TIMEOUT_MS = 10001;
 constexpr u64 POLL_INTERVAL_MS = 16;
 
 constexpr std::array<u8, 0x20> UNIT_RECORD = {'S', 'E', 'S', 'S', 'I', 'O', 'N'};
+
+constexpr u32 RAW_MODE_OFFSET = 15;
+constexpr u32 RAW_MODE1_DATA_OFFSET = 16;
+constexpr u32 RAW_MODE2_DATA_OFFSET = 24;
+
+constexpr u32 ISO_SECTOR_SIZE = 2048;
+constexpr u32 ISO_PRIMARY_DESCRIPTOR_LBA = 16;
+constexpr u32 ISO_ROOT_RECORD_OFFSET = 156;
+constexpr u32 ISO_RECORD_EXTENT = 2;
+constexpr u32 ISO_RECORD_SIZE = 10;
+constexpr u32 ISO_RECORD_FLAGS = 25;
+constexpr u32 ISO_RECORD_NAME_LENGTH = 32;
+constexpr u32 ISO_RECORD_NAME = 33;
+constexpr u8 ISO_FLAG_DIRECTORY = 0x02;
 
 // CRC-16/X-25: reflected polynomial 0x1021, initial value and final XOR 0xffff.
 constexpr std::array<u16, 256> MakeCRCTable()
@@ -120,6 +145,86 @@ s32 SequenceDifference(u8 a, u8 b)
   return static_cast<s8>(static_cast<u8>(a - b));
 }
 
+u32 ReadLE32(const u8* data)
+{
+  return static_cast<u32>(data[0]) | (static_cast<u32>(data[1]) << 8) | (static_cast<u32>(data[2]) << 16) |
+         (static_cast<u32>(data[3]) << 24);
+}
+
+bool EqualsIgnoreCase(std::string_view a, std::string_view b)
+{
+  return a.size() == b.size() && std::equal(a.begin(), a.end(), b.begin(), [](char x, char y) {
+           return std::tolower(static_cast<unsigned char>(x)) == std::tolower(static_cast<unsigned char>(y));
+         });
+}
+
+// Looks a path up in the ISO 9660 volume of the first track. Returns the file size, or nothing when there is no such
+// file.
+std::optional<u32> FindFile(CDImage& disc, std::string_view path)
+{
+  std::array<u8, ISO_SECTOR_SIZE> sector;
+  const auto read_sector = [&](u32 lba) {
+    // The drive finds the user data by the mode in the sector header.
+    std::array<u8, CDImage::RAW_SECTOR_SIZE> raw;
+    if (!disc.Seek(1, lba) || disc.Read(CDImage::ReadMode::RawSector, 1, raw.data()) != 1)
+      return false;
+
+    const u32 offset = (raw[RAW_MODE_OFFSET] == 2) ? RAW_MODE2_DATA_OFFSET : RAW_MODE1_DATA_OFFSET;
+    std::memcpy(sector.data(), &raw[offset], ISO_SECTOR_SIZE);
+    return true;
+  };
+
+  if (!read_sector(ISO_PRIMARY_DESCRIPTOR_LBA) || std::memcmp(&sector[1], "CD001", 5) != 0)
+    return std::nullopt;
+
+  u32 extent = ReadLE32(&sector[ISO_ROOT_RECORD_OFFSET + ISO_RECORD_EXTENT]);
+  u32 size = ReadLE32(&sector[ISO_ROOT_RECORD_OFFSET + ISO_RECORD_SIZE]);
+  bool is_directory = true;
+
+  while (!path.empty())
+  {
+    while (path.starts_with('/'))
+      path.remove_prefix(1);
+    if (path.empty())
+      break;
+
+    const size_t end = path.find('/');
+    const std::string_view component = path.substr(0, end);
+    path = (end == std::string_view::npos) ? std::string_view() : path.substr(end);
+    if (!is_directory)
+      return std::nullopt;
+
+    bool found = false;
+    for (u32 offset = 0; offset < size && !found; offset += ISO_SECTOR_SIZE)
+    {
+      if (!read_sector(extent + (offset / ISO_SECTOR_SIZE)))
+        return std::nullopt;
+
+      for (u32 position = 0; position < ISO_SECTOR_SIZE && sector[position] != 0; position += sector[position])
+      {
+        const u8* record = &sector[position];
+        std::string_view name(reinterpret_cast<const char*>(record + ISO_RECORD_NAME), record[ISO_RECORD_NAME_LENGTH]);
+        name = name.substr(0, name.find(';'));
+        if (name.ends_with('.'))
+          name.remove_suffix(1);
+        if (!EqualsIgnoreCase(name, component))
+          continue;
+
+        extent = ReadLE32(record + ISO_RECORD_EXTENT);
+        size = ReadLE32(record + ISO_RECORD_SIZE);
+        is_directory = (record[ISO_RECORD_FLAGS] & ISO_FLAG_DIRECTORY) != 0;
+        found = true;
+        break;
+      }
+    }
+
+    if (!found)
+      return std::nullopt;
+  }
+
+  return is_directory ? std::nullopt : std::optional<u32>(size);
+}
+
 } // namespace
 
 MultisessionUnit::MultisessionUnit()
@@ -130,6 +235,11 @@ MultisessionUnit::MultisessionUnit()
 MultisessionUnit::~MultisessionUnit()
 {
   m_poll_event->Deactivate();
+}
+
+void MultisessionUnit::SetDisc(std::unique_ptr<CDImage> disc)
+{
+  m_disc = std::move(disc);
 }
 
 void MultisessionUnit::Reset()
@@ -448,7 +558,7 @@ u32 MultisessionUnit::OnStreamMessage(u32 node, Session& session, std::span<cons
     return 1;
   }
 
-  const u32 size = command->size;
+  const u32 size = (command->size != 0) ? command->size : ((data.size() >= 2) ? 2u + data[1] : 2u);
   if (data.size() < size)
     return 0;
 
@@ -459,10 +569,31 @@ u32 MultisessionUnit::OnStreamMessage(u32 node, Session& session, std::span<cons
 
   if (command->completes_later)
   {
-    session.completion_ticks = COMMAND_COMPLETION_TICKS;
-    session.completion_result = 1;
+    bool success = true;
+    if (data[0] == OP_OPEN_FILE)
+    {
+      const std::string_view path(reinterpret_cast<const char*>(&data[2]), std::min<u32>(data[1], MAX_PATH_SIZE));
+      success = OpenFile(path.substr(0, path.find('\0')));
+    }
+
+    session.completion_ticks = (data[0] == OP_OPEN_FILE) ? OPEN_FILE_COMPLETION_TICKS : COMMAND_COMPLETION_TICKS;
+    session.completion_result = success ? 1 : 0;
   }
   return size;
+}
+
+// The file must exist on the unit's disc and fit the unit's file buffer.
+bool MultisessionUnit::OpenFile(std::string_view path)
+{
+  const std::optional<u32> size = m_disc ? FindFile(*m_disc, path) : std::nullopt;
+  if (!size.has_value() || *size > MAX_FILE_SIZE)
+  {
+    WARNING_LOG("File '{}' cannot be opened", path);
+    return false;
+  }
+
+  VERBOSE_LOG("File '{}' opened, {} bytes", path, *size);
+  return true;
 }
 
 // The announcement is repeated; afterwards the session has seen the change.

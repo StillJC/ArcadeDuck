@@ -9,7 +9,9 @@
 #include <array>
 #include <memory>
 #include <span>
+#include <string_view>
 
+class CDImage;
 class TimingEvent;
 
 namespace KonamiSystem573 {
@@ -25,6 +27,9 @@ public:
   MultisessionUnit();
   ~MultisessionUnit() override;
 
+  // The disc in the unit's own drive, the source of the files the console asks for.
+  void SetDisc(std::unique_ptr<CDImage> disc);
+
   void Reset();
 
   void OnTransmit(u8 value) override;
@@ -36,7 +41,7 @@ private:
   static constexpr u32 RECORD_SIZE = 0x20;
   static constexpr u32 STREAM_BUFFER_SIZE = 0x800;
   static constexpr u32 MAX_INFO_REQUESTS = 5;
-  static constexpr u32 NUM_STREAM_COMMANDS = 8;
+  static constexpr u32 NUM_STREAM_COMMANDS = 9;
   static constexpr u32 MEMBERSHIP_ANNOUNCEMENTS = 4;
 
   struct InfoRequest
@@ -89,6 +94,7 @@ private:
   u32 OnStreamPacket(Session& session, std::span<const u8> data);
   u32 OnStreamMessage(u32 node, Session& session, std::span<const u8> data);
   void ReceiveStreamData(u32 node, Session& session);
+  [[nodiscard]] bool OpenFile(std::string_view path);
 
   void OpenSession(u32 node, Session& session, std::span<const u8> record);
   void ExpireSessions(u64 now);
@@ -125,6 +131,7 @@ private:
   u32 m_changed_nodes = 0;
   u32 m_generation = 0;
 
+  std::unique_ptr<CDImage> m_disc;
   std::unique_ptr<TimingEvent> m_poll_event;
 };
 

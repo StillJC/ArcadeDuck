@@ -3160,6 +3160,16 @@ static void InitializeExpansionBoards(RuntimeState& runtime)
     if (board.board == SubBoard::MultiSessionUnit)
     {
       runtime.msu.emplace();
+      const DiscImage& disc = runtime.peripherals.multisession_disc;
+      if (disc.present && !disc.path.empty())
+      {
+        Error error;
+        std::unique_ptr<CDImage> media = CDImage::Open(disc.path.c_str(), false, &error);
+        if (media)
+          runtime.msu->SetDisc(std::move(media));
+        else
+          WARNING_LOG("System 573 multisession disc '{}' cannot be opened: {}", disc.name, error.GetDescription());
+      }
       SIO::SetDevice(&*runtime.msu);
       continue;
     }
