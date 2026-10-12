@@ -5,6 +5,7 @@
 #include "core/arcade/systems/konami/system573/konami_system573_cdda.h"
 #include "core/arcade/systems/konami/system573/konami_system573_dio.h"
 #include "core/arcade/systems/konami/system573/konami_system573_jvs.h"
+#include "core/arcade/systems/konami/system573/konami_system573_msu.h"
 #include "core/arcade/systems/konami/system573/konami_system573_security.h"
 #include "core/arcade/systems/konami/system573/konami_system573_storage.h"
 
@@ -13,6 +14,7 @@
 #include "core/bus.h"
 #include "core/dma.h"
 #include "core/interrupt_controller.h"
+#include "core/sio.h"
 #include "core/system.h"
 #include "core/timing_event.h"
 
@@ -1618,6 +1620,7 @@ struct RuntimeState
   std::array<Cassette, CASSETTE_SLOT_COUNT> cassettes;
   std::array<std::string, CASSETTE_SLOT_COUNT> cassette_paths;
   std::optional<DigitalIOBoard> dio;
+  std::optional<MultisessionUnit> msu;
   JVSBus jvs;
   u64 operator_sample_tick = 0;
   bool test_pressed = false;
@@ -3148,11 +3151,19 @@ static void InitializeJVS(RuntimeState& runtime)
 }
 
 // The board in the expansion window is selected by the set. Only the digital I/O board is modelled so far; for the
-// others the window reads as open bus and ignores writes.
+// others the window reads as open bus and ignores writes. The multisession unit is not in the window: it is a serial
+// device.
 static void InitializeExpansionBoards(RuntimeState& runtime)
 {
   for (const SubBoardContent& board : runtime.peripherals.sub_boards)
   {
+    if (board.board == SubBoard::MultiSessionUnit)
+    {
+      runtime.msu.emplace();
+      SIO::SetDevice(&*runtime.msu);
+      continue;
+    }
+
     if (board.board != SubBoard::DigitalIO)
       continue;
 
@@ -3169,7 +3180,6 @@ static void InitializeExpansionBoards(RuntimeState& runtime)
     }
 
     runtime.dio.emplace().Initialize(identity, static_cast<u64>(System::GetTicksPerSecond()));
-    return;
   }
 }
 
@@ -3256,6 +3266,8 @@ void Reset()
     cassette.Reset();
   if (s_runtime->dio.has_value())
     s_runtime->dio->Reset();
+  if (s_runtime->msu.has_value())
+    s_runtime->msu->Reset();
   s_runtime->jvs.Reset();
   s_runtime->operator_sample_tick = 0;
   s_runtime->test_pressed = false;
@@ -3271,6 +3283,7 @@ void Shutdown()
     s_runtime->atapi.ClearIRQ();
     s_runtime->FlushStorage();
   }
+  SIO::SetDevice(nullptr);
   s_runtime.reset();
 }
 
