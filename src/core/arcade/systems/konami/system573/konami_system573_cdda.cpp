@@ -3,13 +3,31 @@
 
 #include "core/arcade/systems/konami/system573/konami_system573_cdda.h"
 
+#include "core/cdrom.h"
+#include "core/system.h"
+#include "core/timing_event.h"
 #include "util/cd_image.h"
+
+#include "common/log.h"
+
+#include <algorithm>
+#include <cstring>
+
+Log_SetChannel(KonamiSystem573CDAudio);
 
 namespace KonamiSystem573 {
 namespace {
 
+constexpr u32 FRAMES_PER_SECTOR = CDImage::RAW_SECTOR_SIZE / (2 * sizeof(s16));
+constexpr u32 READ_AHEAD_SECTORS = 4;
 constexpr u8 SELECT_MASK = 0x0f;
 constexpr u8 VOLUME_MAX = 0xff;
+
+constexpr u8 AUDIO_STATUS_PLAYING = 0x11;
+constexpr u8 AUDIO_STATUS_PAUSED = 0x12;
+constexpr u8 AUDIO_STATUS_COMPLETED = 0x13;
+constexpr u8 AUDIO_STATUS_ERROR = 0x14;
+constexpr u8 AUDIO_STATUS_NONE = 0x15;
 
 constexpr u8 PAGE_IMMED = 0x04;
 constexpr u8 PAGE_SOTC = 0x02;
@@ -23,14 +41,256 @@ constexpr std::array<CDAudio::Port, 4> DEFAULT_PORTS = {{{1, VOLUME_MAX}, {2, VO
 
 CDAudio::CDAudio()
 {
+  m_event = std::make_unique<TimingEvent>("System 573 CDDA", 1, 1, &CDAudio::EventCallback, this);
   m_ports = DEFAULT_PORTS;
+}
+
+CDAudio::~CDAudio()
+{
+  m_event->Deactivate();
+  CDROM::ClearExternalCDAudioFrames();
+}
+
+void CDAudio::SetMedia(CDImage* media)
+{
+  Stop();
+  m_media = media;
 }
 
 void CDAudio::Reset()
 {
+  Stop();
+  m_lba = 0;
   m_immed = true;
   m_sotc = false;
   m_ports = DEFAULT_PORTS;
+}
+
+u32 CDAudio::GetLBAOffset() const
+{
+  return m_media ? m_media->GetTrackStartPosition(1) : 0;
+}
+
+void CDAudio::ClearOutput()
+{
+  CDROM::ClearExternalCDAudioFrames();
+}
+
+bool CDAudio::QueueSector(u32 disc_lba)
+{
+  const CDImage::Index* index = nullptr;
+  for (const CDImage::Index& entry : m_media->GetIndices())
+  {
+    if (disc_lba >= entry.start_lba_on_disc && (disc_lba - entry.start_lba_on_disc) < entry.length)
+    {
+      index = &entry;
+      break;
+    }
+  }
+
+  std::array<u8, CDImage::RAW_SECTOR_SIZE> raw;
+  if (!index || index->mode != CDImage::TrackMode::Audio || !m_media->Seek(disc_lba) ||
+      m_media->Read(CDImage::ReadMode::RawSector, 1, raw.data()) != 1)
+  {
+    return false;
+  }
+
+  // Audio sectors hold interleaved little-endian 16-bit left and right samples.
+  std::array<u32, FRAMES_PER_SECTOR> frames;
+  for (u32 i = 0; i < FRAMES_PER_SECTOR; i++)
+  {
+    u16 left;
+    u16 right;
+    std::memcpy(&left, &raw[i * 4], sizeof(left));
+    std::memcpy(&right, &raw[(i * 4) + 2], sizeof(right));
+    frames[i] = static_cast<u32>(left) | (static_cast<u32>(right) << 16);
+  }
+
+  CDROM::PushExternalCDAudioFrames(frames.data(), FRAMES_PER_SECTOR);
+  return true;
+}
+
+void CDAudio::QueueReadAhead()
+{
+  for (u32 i = 0; i < READ_AHEAD_SECTORS && m_read_lba < m_end_lba; i++)
+  {
+    if (!QueueSector(m_read_lba))
+    {
+      WARNING_LOG("Audio sector {} cannot be played", m_read_lba);
+      Finish(State::Error);
+      return;
+    }
+    m_read_lba++;
+  }
+}
+
+void CDAudio::Finish(State state)
+{
+  m_state = state;
+  m_event->Deactivate();
+}
+
+CDAudio::PlayResult CDAudio::Play(u32 lba, u32 sector_count)
+{
+  Stop();
+  if (!m_media)
+    return PlayResult::ReadError;
+
+  const u32 offset = GetLBAOffset();
+  const u32 disc_lba_count = m_media->GetLBACount();
+  if (static_cast<u64>(lba) + sector_count > static_cast<u64>(disc_lba_count > offset ? disc_lba_count - offset : 0))
+    return PlayResult::OutOfRange;
+
+  for (const CDImage::Index& entry : m_media->GetIndices())
+  {
+    const u32 disc_lba = lba + offset;
+    if (disc_lba >= entry.start_lba_on_disc && (disc_lba - entry.start_lba_on_disc) < entry.length)
+    {
+      if (entry.mode != CDImage::TrackMode::Audio)
+        return PlayResult::NotAudio;
+      break;
+    }
+  }
+
+  m_lba = lba + offset;
+  m_read_lba = m_lba;
+  m_end_lba = m_lba + sector_count;
+  m_state = State::Playing;
+  QueueReadAhead();
+  if (m_state != State::Playing)
+    return PlayResult::ReadError;
+
+  const TickCount ticks = System::GetTicksPerSecond() / CDImage::FRAMES_PER_SECOND;
+  m_event->SetInterval(ticks);
+  m_event->Schedule(ticks);
+  return PlayResult::Started;
+}
+
+void CDAudio::Pause()
+{
+  if (m_state != State::Playing)
+    return;
+
+  m_state = State::Paused;
+  m_event->Deactivate();
+  ClearOutput();
+  m_read_lba = m_lba;
+}
+
+void CDAudio::Resume()
+{
+  if (m_state != State::Paused)
+    return;
+
+  m_state = State::Playing;
+  QueueReadAhead();
+  if (m_state != State::Playing)
+    return;
+
+  m_event->Schedule(m_event->GetInterval());
+}
+
+void CDAudio::Stop()
+{
+  m_event->Deactivate();
+  ClearOutput();
+  m_state = State::None;
+}
+
+void CDAudio::EventCallback(void* param, TickCount, TickCount)
+{
+  static_cast<CDAudio*>(param)->OnEvent();
+}
+
+// The sector being played advances once per sector period while the decoder stays READ_AHEAD_SECTORS ahead of it.
+void CDAudio::OnEvent()
+{
+  m_lba++;
+  if (m_lba >= m_end_lba)
+  {
+    m_lba = m_end_lba - 1;
+    Finish(State::Completed);
+    return;
+  }
+
+  QueueReadAhead();
+}
+
+u32 CDAudio::BuildSubChannel(u8* response, bool msf, bool current_position)
+{
+  u8 status = AUDIO_STATUS_NONE;
+  switch (m_state)
+  {
+    case State::Playing:
+      status = AUDIO_STATUS_PLAYING;
+      break;
+    case State::Paused:
+      status = AUDIO_STATUS_PAUSED;
+      break;
+    case State::Completed:
+      status = AUDIO_STATUS_COMPLETED;
+      break;
+    case State::Error:
+      status = AUDIO_STATUS_ERROR;
+      break;
+    default:
+      break;
+  }
+
+  // Completed and failed operations are reported once.
+  if (m_state == State::Completed || m_state == State::Error)
+    m_state = State::None;
+
+  std::fill_n(response, SUB_CHANNEL_POSITION_SIZE, UINT8_C(0));
+  response[1] = status;
+  if (!current_position || !m_media)
+    return SUB_CHANNEL_HEADER_SIZE;
+
+  const u32 offset = GetLBAOffset();
+  const CDImage::Index* index = nullptr;
+  for (const CDImage::Index& entry : m_media->GetIndices())
+  {
+    if (m_lba >= entry.start_lba_on_disc && (m_lba - entry.start_lba_on_disc) < entry.length)
+    {
+      index = &entry;
+      break;
+    }
+  }
+
+  u32 track_start = m_lba;
+  response[3] = SUB_CHANNEL_POSITION_SIZE - SUB_CHANNEL_HEADER_SIZE;
+  response[4] = 0x01;
+  if (index)
+  {
+    track_start = m_media->GetTrack(index->track_number).start_lba;
+    response[5] = static_cast<u8>((1u << 4) | (index->control.bits >> 4)); // ADR 1, control from the Q channel
+    response[6] = static_cast<u8>(index->track_number);
+    response[7] = static_cast<u8>(index->index_number);
+  }
+
+  const u32 relative = (m_lba > track_start) ? (m_lba - track_start) : 0;
+  if (msf)
+  {
+    const CDImage::Position absolute = CDImage::Position::FromLBA(m_lba);
+    const CDImage::Position track = CDImage::Position::FromLBA(relative);
+    response[9] = absolute.minute;
+    response[10] = absolute.second;
+    response[11] = absolute.frame;
+    response[13] = track.minute;
+    response[14] = track.second;
+    response[15] = track.frame;
+  }
+  else
+  {
+    const u32 absolute = m_lba - std::min(m_lba, offset);
+    for (u32 i = 0; i < 4; i++)
+    {
+      response[8 + i] = static_cast<u8>(absolute >> (24 - (i * 8)));
+      response[12 + i] = static_cast<u8>(relative >> (24 - (i * 8)));
+    }
+  }
+
+  return SUB_CHANNEL_POSITION_SIZE;
 }
 
 void CDAudio::GetModePage(std::array<u8, MODE_PAGE_SIZE>& page) const

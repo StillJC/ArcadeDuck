@@ -187,6 +187,7 @@ constexpr SenseData SENSE_MEDIUM_NOT_PRESENT = {SENSE_KEY_NOT_READY, 0x3a, 0x00}
 constexpr SenseData SENSE_UNRECOVERED_READ_ERROR = {SENSE_KEY_MEDIUM_ERROR, 0x11, 0x00};
 constexpr SenseData SENSE_PARAMETER_LIST_LENGTH_ERROR = {SENSE_KEY_ILLEGAL_REQUEST, 0x1a, 0x00};
 constexpr SenseData SENSE_INVALID_FIELD_IN_PARAMETER_LIST = {SENSE_KEY_ILLEGAL_REQUEST, 0x26, 0x00};
+constexpr SenseData SENSE_ILLEGAL_MODE_FOR_TRACK = {SENSE_KEY_ILLEGAL_REQUEST, 0x64, 0x00};
 
 // INQUIRY data of the Matsushita CR-589. The game matches the vendor and product, and the revision of the firmware its
 // CD-ROM update installs.
@@ -256,6 +257,7 @@ struct ATAPIState
     completion_irq_pending = false;
     data_out_active = false;
     media = std::move(image);
+    cdda.SetMedia(media.get());
     disc_read_active = false;
     disc_lba = 0;
     disc_sectors_remaining = 0;
@@ -965,6 +967,9 @@ struct ATAPIState
               break;
             }
 
+            if (!start)
+              cdda.Stop();
+
             CompleteGood();
             WARNING_LOG("[S573ATAPI] START STOP UNIT byte4=0x{:02X} -> GOOD", static_cast<u32>(packet[4]));
             break;
@@ -1120,6 +1125,120 @@ struct ATAPIState
             irq_pending = true;
             UpdateIRQ();
             DEBUG_LOG("[S573ATAPI] MODE SELECT(10) length={} -> data-out phase", length);
+            break;
+          }
+
+          case 0x45: // PLAY AUDIO(10)
+          {
+            const u32 lba = (static_cast<u32>(packet[2]) << 24) | (static_cast<u32>(packet[3]) << 16) |
+                            (static_cast<u32>(packet[4]) << 8) | static_cast<u32>(packet[5]);
+            const u32 sector_count_to_play = (static_cast<u32>(packet[7]) << 8) | static_cast<u32>(packet[8]);
+            if (packet[1] != 0 || packet[6] != 0 || packet[9] != 0 || packet[10] != 0 || packet[11] != 0)
+            {
+              CheckCondition(SENSE_INVALID_FIELD);
+              WARNING_LOG("[S573ATAPI] PLAY AUDIO(10) unsupported reserved fields -> CHECK CONDITION");
+              break;
+            }
+
+            if (!media)
+            {
+              CheckCondition(SENSE_MEDIUM_NOT_PRESENT);
+              WARNING_LOG("[S573ATAPI] PLAY AUDIO(10) without media -> CHECK CONDITION");
+              break;
+            }
+
+            // A transfer length of zero plays nothing and is not an error.
+            if (sector_count_to_play == 0)
+            {
+              CompleteGood();
+              break;
+            }
+
+            switch (cdda.Play(lba, sector_count_to_play))
+            {
+              case CDAudio::PlayResult::Started:
+                CompleteGood();
+                DEBUG_LOG("[S573ATAPI] PLAY AUDIO(10) lba={} count={} -> GOOD", lba, sector_count_to_play);
+                break;
+
+              case CDAudio::PlayResult::OutOfRange:
+                CheckCondition(SENSE_LBA_OUT_OF_RANGE);
+                WARNING_LOG("[S573ATAPI] PLAY AUDIO(10) lba={} count={} out of range -> CHECK CONDITION", lba,
+                            sector_count_to_play);
+                break;
+
+              case CDAudio::PlayResult::NotAudio:
+                CheckCondition(SENSE_ILLEGAL_MODE_FOR_TRACK);
+                WARNING_LOG("[S573ATAPI] PLAY AUDIO(10) lba={} is not an audio track -> CHECK CONDITION", lba);
+                break;
+
+              case CDAudio::PlayResult::ReadError:
+                CheckCondition(SENSE_UNRECOVERED_READ_ERROR);
+                WARNING_LOG("[S573ATAPI] PLAY AUDIO(10) lba={} read error -> CHECK CONDITION", lba);
+                break;
+            }
+            break;
+          }
+
+          case 0x4b: // PAUSE/RESUME
+          {
+            bool unsupported_fields = (packet[8] & ~UINT8_C(0x01)) != 0;
+            for (u8 i = 1; i < 8; i++)
+              unsupported_fields |= (packet[i] != 0);
+            for (u8 i = 9; i < ATAPI_PACKET_SIZE; i++)
+              unsupported_fields |= (packet[i] != 0);
+
+            if (unsupported_fields)
+            {
+              CheckCondition(SENSE_INVALID_FIELD);
+              WARNING_LOG("[S573ATAPI] PAUSE/RESUME unsupported nonzero CDB fields -> CHECK CONDITION");
+              break;
+            }
+
+            if (!media)
+            {
+              CheckCondition(SENSE_MEDIUM_NOT_PRESENT);
+              WARNING_LOG("[S573ATAPI] PAUSE/RESUME without media -> CHECK CONDITION");
+              break;
+            }
+
+            if ((packet[8] & 0x01) != 0)
+              cdda.Resume();
+            else
+              cdda.Pause();
+
+            CompleteGood();
+            DEBUG_LOG("[S573ATAPI] PAUSE/RESUME {} -> GOOD", (packet[8] & 0x01) != 0 ? "resume" : "pause");
+            break;
+          }
+
+          case 0x42: // READ SUB-CHANNEL
+          {
+            const bool msf = (packet[1] & 0x02) != 0;
+            const bool current_position = (packet[2] & 0x40) != 0;
+            const u32 allocation_length = (static_cast<u32>(packet[7]) << 8) | static_cast<u32>(packet[8]);
+            if ((packet[1] & ~UINT8_C(0x02)) != 0 || (packet[2] & ~UINT8_C(0x40)) != 0 ||
+                (current_position && packet[3] != 0x01) || packet[4] != 0 || packet[5] != 0 || packet[6] != 0 ||
+                packet[9] != 0 || packet[10] != 0 || packet[11] != 0)
+            {
+              CheckCondition(SENSE_INVALID_FIELD);
+              WARNING_LOG("[S573ATAPI] READ SUB-CHANNEL unsupported fields byte1=0x{:02X} byte2=0x{:02X} format={} "
+                          "-> CHECK CONDITION",
+                          static_cast<u32>(packet[1]), static_cast<u32>(packet[2]), static_cast<u32>(packet[3]));
+              break;
+            }
+
+            if (!media)
+            {
+              CheckCondition(SENSE_MEDIUM_NOT_PRESENT);
+              WARNING_LOG("[S573ATAPI] READ SUB-CHANNEL without media -> CHECK CONDITION");
+              break;
+            }
+
+            const u32 size = cdda.BuildSubChannel(response.data(), msf, current_position);
+            BeginResponse(std::min(size, allocation_length));
+            DEBUG_LOG("[S573ATAPI] READ SUB-CHANNEL {} alloc={} -> {} bytes", msf ? "MSF" : "LBA", allocation_length,
+                      std::min(size, allocation_length));
             break;
           }
 
