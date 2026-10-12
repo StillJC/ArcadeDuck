@@ -94,6 +94,7 @@
     <ClCompile Include="arcade\systems\konami\twinkle\konami_twinkle_sound.cpp" />
     <ClCompile Include="arcade\systems\konami\twinkle\konami_twinkle_uart.cpp" />
       <ClCompile Include="arcade\systems\konami\system573\konami_system573.cpp" />
+      <ClCompile Include="arcade\systems\konami\system573\konami_system573_cdda.cpp" />
       <ClCompile Include="arcade\systems\konami\system573\konami_system573_dio.cpp" />
       <ClCompile Include="arcade\systems\konami\system573\konami_system573_jvs.cpp" />
       <ClCompile Include="arcade\systems\konami\system573\konami_system573_security.cpp" />
@@ -264,6 +265,7 @@
     <ClInclude Include="arcade\systems\konami\twinkle\konami_twinkle_sound.h" />
     <ClInclude Include="arcade\systems\konami\twinkle\konami_twinkle_uart.h" />
       <ClInclude Include="arcade\systems\konami\system573\konami_system573.h" />
+      <ClInclude Include="arcade\systems\konami\system573\konami_system573_cdda.h" />
       <ClInclude Include="arcade\systems\konami\system573\konami_system573_dio.h" />
       <ClInclude Include="arcade\systems\konami\system573\konami_system573_jvs.h" />
       <ClInclude Include="arcade\systems\konami\system573\konami_system573_security.h" />

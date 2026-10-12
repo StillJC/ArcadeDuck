@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "core/arcade/systems/konami/system573/konami_system573.h"
+#include "core/arcade/systems/konami/system573/konami_system573_cdda.h"
 #include "core/arcade/systems/konami/system573/konami_system573_dio.h"
 #include "core/arcade/systems/konami/system573/konami_system573_jvs.h"
 #include "core/arcade/systems/konami/system573/konami_system573_security.h"
@@ -91,6 +92,8 @@ constexpr u8 ATAPI_PACKET_SIZE = UINT8_C(12);
 constexpr u8 ATAPI_SENSE_SIZE = UINT8_C(18);
 constexpr u8 ATAPI_INQUIRY_SIZE = UINT8_C(36);
 constexpr u8 ATAPI_MODE_SENSE_10_AUDIO_SIZE = UINT8_C(24);
+constexpr u8 ATAPI_MODE_HEADER_SIZE = UINT8_C(8);
+constexpr u32 ATAPI_DATA_OUT_MAX_SIZE = 64;
 constexpr u8 ATAPI_READ_CAPACITY_SIZE = UINT8_C(8);
 constexpr u32 ATAPI_SECTOR_SIZE = 2048;
 constexpr TickCount ATAPI_NEXT_SECTOR_DELAY = 4096;
@@ -182,30 +185,8 @@ constexpr SenseData SENSE_INVALID_FIELD = {SENSE_KEY_ILLEGAL_REQUEST, 0x24, 0x00
 constexpr SenseData SENSE_LBA_OUT_OF_RANGE = {SENSE_KEY_ILLEGAL_REQUEST, 0x21, 0x00};
 constexpr SenseData SENSE_MEDIUM_NOT_PRESENT = {SENSE_KEY_NOT_READY, 0x3a, 0x00};
 constexpr SenseData SENSE_UNRECOVERED_READ_ERROR = {SENSE_KEY_MEDIUM_ERROR, 0x11, 0x00};
-
-[[nodiscard]] constexpr u16 GetModeSense10AudioControlWord(u8 word_index)
-{
-  // MODE SENSE(10), page 0x0E (CD audio control), allocation length 24: 8-byte header (medium type 0, no block
-  // descriptors), then the 16-byte page with Immed set, 75 blocks per second of audio playback, output port 0 on
-  // channel 0 and port 1 on channel 1 at full volume, and ports 2 and 3 off.
-  switch (word_index)
-  {
-    case 0:
-      return UINT16_C(0x1600);
-    case 4:
-      return UINT16_C(0x0e0e);
-    case 5:
-      return UINT16_C(0x0004);
-    case 7:
-      return UINT16_C(0x4b00);
-    case 8:
-      return UINT16_C(0xff01);
-    case 9:
-      return UINT16_C(0xff02);
-    default:
-      return 0;
-  }
-}
+constexpr SenseData SENSE_PARAMETER_LIST_LENGTH_ERROR = {SENSE_KEY_ILLEGAL_REQUEST, 0x1a, 0x00};
+constexpr SenseData SENSE_INVALID_FIELD_IN_PARAMETER_LIST = {SENSE_KEY_ILLEGAL_REQUEST, 0x26, 0x00};
 
 // INQUIRY data of the Matsushita CR-589. The game matches the vendor and product, and the revision of the firmware its
 // CD-ROM update installs.
@@ -273,6 +254,7 @@ struct ATAPIState
       data_ready_event->Deactivate();
 
     completion_irq_pending = false;
+    data_out_active = false;
     media = std::move(image);
     disc_read_active = false;
     disc_lba = 0;
@@ -413,6 +395,18 @@ struct ATAPIState
     return size;
   }
 
+  // MODE SENSE(10) for page 0x0E (CD audio control), allocation length 24: an 8-byte header (medium type 0, no block
+  // descriptors) followed by the 16-byte page.
+  [[nodiscard]] u16 GetModeSense10AudioControlWord(u8 word_index) const
+  {
+    std::array<u8, ATAPI_MODE_SENSE_10_AUDIO_SIZE> data{};
+    data[1] = ATAPI_MODE_SENSE_10_AUDIO_SIZE - sizeof(u16);
+    std::array<u8, CDAudio::MODE_PAGE_SIZE> page;
+    cdda.GetModePage(page);
+    std::copy(page.begin(), page.end(), data.begin() + ATAPI_MODE_HEADER_SIZE);
+    return static_cast<u16>(data[word_index * 2] | (data[(word_index * 2) + 1] << 8));
+  }
+
   void BuildSenseResponse()
   {
     std::fill_n(response.begin(), ATAPI_SENSE_SIZE, UINT8_C(0));
@@ -422,6 +416,48 @@ struct ATAPIState
     response[12] = sense.asc;
     response[13] = sense.ascq;
     sense = {};
+  }
+
+  // Applies the CD audio control page of a MODE SELECT(10) parameter list: an 8-byte header, block descriptors and
+  // then pages. The drive supports no other page.
+  void CompleteModeSelect()
+  {
+    if (data_out_size < ATAPI_MODE_HEADER_SIZE)
+    {
+      CheckCondition(SENSE_PARAMETER_LIST_LENGTH_ERROR);
+      return;
+    }
+
+    std::array<u8, CDAudio::MODE_PAGE_SIZE> audio_page;
+    bool audio_page_present = false;
+    u32 position =
+      ATAPI_MODE_HEADER_SIZE + ((static_cast<u32>(data_out[6]) << 8) | static_cast<u32>(data_out[7]));
+    while (position < data_out_size)
+    {
+      const u32 page_length = (position + 1) < data_out_size ? data_out[position + 1] : 0;
+      if ((position + 2 + page_length) > data_out_size)
+      {
+        CheckCondition(SENSE_PARAMETER_LIST_LENGTH_ERROR);
+        return;
+      }
+
+      if ((data_out[position] & 0x3f) != CDAudio::MODE_PAGE_CODE || page_length != (CDAudio::MODE_PAGE_SIZE - 2))
+      {
+        CheckCondition(SENSE_INVALID_FIELD_IN_PARAMETER_LIST);
+        WARNING_LOG("[S573ATAPI] MODE SELECT(10) page=0x{:02X} length={} -> CHECK CONDITION",
+                    static_cast<u32>(data_out[position] & 0x3f), page_length);
+        return;
+      }
+
+      std::copy_n(data_out.begin() + position, audio_page.size(), audio_page.begin());
+      audio_page_present = true;
+      position += 2 + page_length;
+    }
+
+    if (audio_page_present)
+      cdda.SetModePage(audio_page);
+
+    CompleteGood();
   }
 
   void CompleteGood()
@@ -675,6 +711,8 @@ struct ATAPIState
     disc_sectors_remaining = 0;
     disc_data_position = 0;
     completion_irq_pending = false;
+    data_out_active = false;
+    cdda.Reset();
     data_buffer.fill(0);
     if (data_ready_event)
       data_ready_event->Deactivate();
@@ -702,6 +740,8 @@ struct ATAPIState
     disc_sectors_remaining = 0;
     disc_data_position = 0;
     completion_irq_pending = false;
+    data_out_active = false;
+    cdda.Reset();
     if (data_ready_event)
       data_ready_event->Deactivate();
     DMA::SetRequest(DMA::Channel::PIO, false);
@@ -1049,6 +1089,40 @@ struct ATAPIState
             break;
           }
 
+          case 0x55: // MODE SELECT(10)
+          {
+            // Page format only: the parameter list is the 8-byte header followed by mode pages.
+            const u32 length = (static_cast<u32>(packet[7]) << 8) | static_cast<u32>(packet[8]);
+            if (packet[1] != UINT8_C(0x10) || packet[2] != 0 || packet[3] != 0 || packet[4] != 0 || packet[5] != 0 ||
+                packet[6] != 0 || packet[9] != 0 || packet[10] != 0 || packet[11] != 0 ||
+                length > ATAPI_DATA_OUT_MAX_SIZE)
+            {
+              CheckCondition(SENSE_INVALID_FIELD);
+              WARNING_LOG("[S573ATAPI] MODE SELECT(10) unsupported fields byte1=0x{:02X} length={} -> CHECK CONDITION",
+                          static_cast<u32>(packet[1]), length);
+              break;
+            }
+
+            if (length == 0)
+            {
+              CompleteGood();
+              break;
+            }
+
+            data_out_size = length;
+            data_out_position = 0;
+            data_out_active = true;
+            error = 0;
+            sector_count = 0;
+            cylinder_low = static_cast<u8>(length);
+            cylinder_high = static_cast<u8>(length >> 8);
+            status = ATA_STATUS_DRDY | ATA_STATUS_DRQ;
+            irq_pending = true;
+            UpdateIRQ();
+            DEBUG_LOG("[S573ATAPI] MODE SELECT(10) length={} -> data-out phase", length);
+            break;
+          }
+
           case 0x28: // READ(10)
           case 0xa8: // READ(12)
           {
@@ -1139,6 +1213,19 @@ struct ATAPIState
       return true;
     }
 
+    if (byte_offset == 0x00 && width == 2 && data_out_active)
+    {
+      data_out[data_out_position] = static_cast<u8>(value);
+      data_out[data_out_position + 1] = static_cast<u8>(value >> 8);
+      data_out_position += sizeof(u16);
+      if (data_out_position >= data_out_size)
+      {
+        data_out_active = false;
+        CompleteModeSelect();
+      }
+      return true;
+    }
+
     if (width != 1 || (byte_offset & 1) != 0)
       return false;
 
@@ -1181,6 +1268,7 @@ struct ATAPIState
           mode_sense_10_audio_word_index = 0;
           read_capacity_active = false;
           read_capacity_word_index = 0;
+          data_out_active = false;
           packet.fill(0);
           packet_byte_index = 0;
           packet_active = true;
@@ -1303,8 +1391,13 @@ struct ATAPIState
   bool mode_sense_10_audio_active = false;
   u8 read_capacity_word_index = 0;
   bool read_capacity_active = false;
+  std::array<u8, ATAPI_DATA_OUT_MAX_SIZE> data_out{};
+  u32 data_out_size = 0;
+  u32 data_out_position = 0;
+  bool data_out_active = false;
 
   std::unique_ptr<CDImage> media;
+  CDAudio cdda;
   std::array<u8, ATAPI_SECTOR_SIZE> data_buffer{};
   u32 disc_data_position = 0;
   u32 disc_lba = 0;
