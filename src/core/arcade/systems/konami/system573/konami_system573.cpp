@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "core/arcade/systems/konami/system573/konami_system573.h"
+#include "core/arcade/systems/konami/system573/konami_system573_adc.h"
 #include "core/arcade/systems/konami/system573/konami_system573_analog_io.h"
 #include "core/arcade/systems/konami/system573/konami_system573_cdda.h"
 #include "core/arcade/systems/konami/system573/konami_system573_dio.h"
@@ -69,6 +70,7 @@ constexpr u32 SECURITY_LATCH_TRACE_LIMIT = 96;
 constexpr u32 DS2401_SERIAL_SIZE = 8;
 constexpr u32 PCCARD_SLOT_COUNT = 2;
 constexpr u32 PCCARD_MAX_BANKS = 8;
+constexpr u16 BASE_IO_MISC_ADC_DO = UINT16_C(0x0001);
 constexpr u16 BASE_IO_MISC_SECURITY_SDA = UINT16_C(0x0004);
 constexpr u16 BASE_IO_MISC_JVS_SENSE = UINT16_C(0x0008);
 constexpr u16 BASE_IO_MISC_JVS_READY = UINT16_C(0x0010);
@@ -97,10 +99,21 @@ struct InputBit
   std::string_view key;
 };
 
+// An analog control on a main-board ADC0834 channel, scaled to the range the cabinet's potentiometer covers.
+struct AnalogInput
+{
+  u8 channel;
+  u8 port;
+  std::string_view key;
+  u8 minimum;
+  u8 maximum;
+};
+
 struct CabinetInputs
 {
   std::string_view input_profile;
   std::span<const InputBit> bits;
+  std::span<const AnalogInput> analog = {};
 };
 
 constexpr std::array<InputBit, 24> DEFAULT_INPUTS = {{
@@ -139,22 +152,32 @@ constexpr std::array<InputBit, 4> PNCHMN_INPUTS = {{
   {BASE_IO_JAMMA, 15, 0, "Start"},
 }};
 
-constexpr std::array<CabinetInputs, 5> CABINET_INPUTS = {{
+// Two wheels and two accelerator pedals. The wheels are absolute: 0x48 full left, 0xB7 full right; the pedals read
+// 0xC0 released and 0xF0 fully pressed.
+constexpr std::array<AnalogInput, 4> HNDLCHMP_ANALOG = {{
+  {0, 1, "Accelerator", 0xc0, 0xf0},
+  {1, 0, "Accelerator", 0xc0, 0xf0},
+  {2, 1, "Steering", 0x48, 0xb7},
+  {3, 0, "Steering", 0x48, 0xb7},
+}};
+
+constexpr std::array<CabinetInputs, 6> CABINET_INPUTS = {{
   {"konami573", DEFAULT_INPUTS},
   {"ddr", DEFAULT_INPUTS}, // stage panels on the player directions, read through the stage boards
+  {"hndlchmp", DEFAULT_INPUTS, HNDLCHMP_ANALOG},
   {"hyperbbc", HYPERBBC_INPUTS},
   {"hypbbc2p", HYPBBC2P_INPUTS},
   {"pnchmn", PNCHMN_INPUTS},
 }};
 
-[[nodiscard]] std::span<const InputBit> FindCabinetInputs(std::string_view input_profile)
+[[nodiscard]] const CabinetInputs* FindCabinetInputs(std::string_view input_profile)
 {
   for (const CabinetInputs& cabinet : CABINET_INPUTS)
   {
     if (cabinet.input_profile == input_profile)
-      return cabinet.bits;
+      return &cabinet;
   }
-  return {};
+  return nullptr;
 }
 
 constexpr u8 ATA_STATUS_BSY = UINT8_C(0x80);
@@ -1703,9 +1726,10 @@ struct RuntimeState
   u64 input_sample_tick = 0;
   bool test_pressed = false;
   bool service_pressed = false;
-  std::span<const InputBit> cabinet_inputs;
+  const CabinetInputs* cabinet_inputs = nullptr;
   // Pressed player inputs per base I/O register, indexed by (offset - BASE_IO_MISC) / 2.
   std::array<u16, 5> player_pressed = {};
+  SerialADC main_adc{SerialADC::Type::ADC0834};
   u32 inserted_cassette = CASSETTE_GAME;
   bool startup_from_cdrom = false;
   u16 security_latch = 0;
@@ -2541,11 +2565,28 @@ static void SampleCabinetInputs(RuntimeState& runtime)
   runtime.service_pressed = ArcadeInput::IsOperatorPressed("Service");
 
   runtime.player_pressed = {};
-  for (const InputBit& input : runtime.cabinet_inputs)
+  if (!runtime.cabinet_inputs)
+    return;
+
+  for (const InputBit& input : runtime.cabinet_inputs->bits)
   {
     if (ArcadeInput::IsDigitalPressed(input.port, input.key))
       runtime.player_pressed[(input.reg - BASE_IO_MISC) / 2] |= static_cast<u16>(1u << input.bit);
   }
+
+  for (const AnalogInput& input : runtime.cabinet_inputs->analog)
+  {
+    const float position = std::clamp(ArcadeInput::GetAnalogValue(input.port, input.key), 0.0f, 1.0f);
+    runtime.main_adc.SetChannel(
+      input.channel, static_cast<u8>(input.minimum + position * static_cast<float>(input.maximum - input.minimum)));
+  }
+}
+
+// The main board's ADC0834 is driven from OUT0: DI on bit 0, CS on bit 1, CLK on bit 2. DO is IN1 bit 16.
+static void DriveMainADC(RuntimeState& runtime)
+{
+  const BaseIOASIC& io = runtime.base_io;
+  runtime.main_adc.SetLines(io.GetADCCS(), io.GetADCClock(), io.GetADCDI());
 }
 
 [[nodiscard]] u32 ReadBaseIO(u32 width, u32 byte_offset)
@@ -2568,7 +2609,10 @@ static void SampleCabinetInputs(RuntimeState& runtime)
     }
     else if (register_offset == 0x06)
     {
-      value = static_cast<u16>(value & ~(BASE_IO_MISC_SECURITY_SDA | BASE_IO_MISC_JVS_SENSE | BASE_IO_MISC_JVS_READY));
+      value = static_cast<u16>(value & ~(BASE_IO_MISC_ADC_DO | BASE_IO_MISC_SECURITY_SDA | BASE_IO_MISC_JVS_SENSE |
+                                         BASE_IO_MISC_JVS_READY));
+      if (s_runtime->main_adc.GetData())
+        value = static_cast<u16>(value | BASE_IO_MISC_ADC_DO);
       if (cassette.ReadData())
         value = static_cast<u16>(value | BASE_IO_MISC_SECURITY_SDA);
       if (s_runtime->jvs.GetSense())
@@ -2643,21 +2687,32 @@ bool WriteBaseIO(u32 width, u32 byte_offset, u32 value)
     const u32 shift = byte_offset * 8;
     control = static_cast<u16>((control & ~(UINT16_C(0xff) << shift)) |
                                ((value & UINT32_C(0xff)) << shift));
-    return io.WriteRegister16(0, control);
+    if (!io.WriteRegister16(0, control))
+      return false;
+    DriveMainADC(*s_runtime);
+    return true;
   }
 
   if ((byte_offset & 1) != 0)
     return false;
 
   if (width == 2)
-    return io.WriteRegister16(byte_offset, static_cast<u16>(value));
+  {
+    if (!io.WriteRegister16(byte_offset, static_cast<u16>(value)))
+      return false;
+    DriveMainADC(*s_runtime);
+    return true;
+  }
 
   if ((byte_offset & 3) != 0 || byte_offset != 0)
     return false;
 
   // OUT0's verified control signals all live in the low 16 bits. Consume a
   // naturally aligned 32-bit write while applying only that verified halfword.
-  return io.WriteRegister16(0, static_cast<u16>(value));
+  if (!io.WriteRegister16(0, static_cast<u16>(value)))
+    return false;
+  DriveMainADC(*s_runtime);
+  return true;
 }
 
 [[nodiscard]] const char* GetSubBoardToken(SubBoard board)
@@ -3400,6 +3455,7 @@ void Reset()
   s_runtime->test_pressed = false;
   s_runtime->service_pressed = false;
   s_runtime->player_pressed = {};
+  s_runtime->main_adc.Reset();
   s_runtime->atapi.Reset();
 }
 

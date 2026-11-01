@@ -1,0 +1,156 @@
+// SPDX-FileCopyrightText: 2026 StillJC
+// SPDX-License-Identifier: GPL-3.0-only
+
+#include "core/arcade/systems/konami/system573/konami_system573_adc.h"
+
+#include <algorithm>
+
+namespace KonamiSystem573 {
+
+SerialADC::SerialADC(Type type) : m_type(type)
+{
+}
+
+void SerialADC::Reset()
+{
+  m_cs = true;
+  m_clk = false;
+  m_di = false;
+  m_do = true;
+  m_sars = true;
+  m_state = State::Idle;
+  m_bit = 0;
+}
+
+void SerialADC::SetChannel(u32 channel, u8 value)
+{
+  if (channel < MAX_CHANNELS)
+    m_channels[channel] = value;
+}
+
+void SerialADC::SetLines(bool cs, bool clk, bool di)
+{
+  m_di = di;
+
+  if (cs != m_cs)
+  {
+    m_cs = cs;
+    m_state = cs ? State::Idle : State::WaitForStart;
+    m_sars = true;
+    m_do = true;
+  }
+
+  if (clk != m_clk)
+  {
+    m_clk = clk;
+    if (!m_cs)
+    {
+      if (clk)
+        ClockRising();
+      else
+        ClockFalling();
+    }
+  }
+}
+
+void SerialADC::ClockRising()
+{
+  switch (m_state)
+  {
+    case State::WaitForStart:
+      if (m_di)
+      {
+        m_state = State::ShiftAddress;
+        m_sars = false;
+        m_single_ended = false;
+        m_odd = false;
+        m_select1 = false;
+        m_select0 = false;
+        m_bit = 0;
+      }
+      break;
+
+    case State::ShiftAddress:
+    {
+      // SGL/DIF, ODD/SIGN, SELECT 1, SELECT 0 (the ADC0834 has no SELECT 0 bit).
+      switch (m_bit)
+      {
+        case 0:
+          m_single_ended = m_di;
+          break;
+        case 1:
+          m_odd = m_di;
+          break;
+        case 2:
+          m_select1 = m_di;
+          break;
+        default:
+          m_select0 = m_di;
+          break;
+      }
+
+      const u32 address_bits = (m_type == Type::ADC0838) ? 4 : 3;
+      if (++m_bit == address_bits)
+        m_state = State::MuxSettle;
+      break;
+    }
+
+    case State::WaitForSE:
+      // SE is tied low: the least significant bit first output follows directly.
+      m_sars = false;
+      m_state = State::OutputLSBFirst;
+      m_bit = 1;
+      break;
+
+    default:
+      break;
+  }
+}
+
+void SerialADC::ClockFalling()
+{
+  switch (m_state)
+  {
+    case State::MuxSettle:
+      m_result = Convert();
+      m_state = State::OutputMSBFirst;
+      m_bit = 7;
+      m_sars = true;
+      m_do = false;
+      break;
+
+    case State::OutputMSBFirst:
+      m_do = ((m_result >> m_bit) & 1) != 0;
+      if (m_bit-- == 0)
+        m_state = State::WaitForSE;
+      break;
+
+    case State::OutputLSBFirst:
+      m_do = ((m_result >> m_bit) & 1) != 0;
+      if (++m_bit == 8)
+        m_state = State::Finished;
+      break;
+
+    case State::Finished:
+      m_state = State::Idle;
+      m_do = false;
+      break;
+
+    default:
+      break;
+  }
+}
+
+u8 SerialADC::Convert() const
+{
+  const u32 positive = (m_type == Type::ADC0838) ?
+                         (static_cast<u32>(m_odd) | (static_cast<u32>(m_select0) << 1) |
+                          (static_cast<u32>(m_select1) << 2)) :
+                         (static_cast<u32>(m_odd) | (static_cast<u32>(m_select1) << 1));
+
+  // Single-ended inputs are measured against ground (COM on the ADC0838); differential pairs against their neighbour.
+  const s32 negative = m_single_ended ? 0 : m_channels[positive ^ 1];
+  return static_cast<u8>(std::clamp<s32>(m_channels[positive] - negative, 0, 255));
+}
+
+} // namespace KonamiSystem573
