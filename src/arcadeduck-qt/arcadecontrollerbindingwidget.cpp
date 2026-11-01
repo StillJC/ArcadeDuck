@@ -153,12 +153,15 @@ bool IsGenericPointerName(const QString& name)
 
 constexpr const char* ARCADE_BINDING_KEYS[] = {
   "Up", "Down", "Left", "Right", "Button1", "Button2", "Button3", "Button4", "Button5", "Button6",
-  "Coin", "Start", "TrackballX", "TrackballY", "TrackballLeft", "TrackballRight", "TrackballUp", "TrackballDown",
+  "Button7", "Button8", "Coin", "Start", "TrackballX", "TrackballY", "TrackballLeft", "TrackballRight", "TrackballUp", "TrackballDown",
   "GunX", "GunY", "Trigger", "Reload", "GSRIncrease",
   "GSRDecrease", "Steering", "SteeringLeft", "SteeringRight", "Accelerator", "Brake", "Clutch",
   "GearUp", "GearDown", "Handbrake",
   "View", "Horn", "MusicNext", "MusicPrevious", "Select", "SelectUp", "SelectDown", "SelectLeft",
-  "SelectRight", "Enter", "Sensor"};
+  "SelectRight", "Enter", "Sensor", "Effect", "VEFX", "VolumeKnob1", "VolumeKnob2", "VolumeKnob3", "VolumeKnob4",
+  "VolumeKnob5", "VolumeKnob1Decrease", "VolumeKnob1Increase", "VolumeKnob2Decrease", "VolumeKnob2Increase",
+  "VolumeKnob3Decrease", "VolumeKnob3Increase", "VolumeKnob4Decrease", "VolumeKnob4Increase", "VolumeKnob5Decrease",
+  "VolumeKnob5Increase"};
 constexpr const char* ARCADE_CONTROLLER_VALUE_KEYS[] = {
   "InputMode", "PhysicalDevice", "PhysicalDeviceName", "Screen", "XSensitivity", "YSensitivity", "InvertX",
   "InvertY", "OffscreenReload", "CrosshairEnabled", "CrosshairImagePath", "CrosshairSize", "CrosshairScale",
@@ -213,7 +216,7 @@ bool ArcadeControllerBindingWidget::hasAdditionalSettings() const
 {
   const Arcade::ArcadeControllerType type = getType();
   return type == Arcade::ArcadeControllerType::Trackball || type == Arcade::ArcadeControllerType::Lightgun ||
-         type == Arcade::ArcadeControllerType::Driving;
+         type == Arcade::ArcadeControllerType::Driving || type == Arcade::ArcadeControllerType::Turntable;
 }
 
 bool ArcadeControllerBindingWidget::usesNativeDevice() const
@@ -312,6 +315,184 @@ void ArcadeControllerBindingWidget::addBinding(QFormLayout* layout, const char* 
   layout->addRow(label, new InputBindingWidget(this, m_dialog->getEditingSettingsInterface(), type, section, key));
 }
 
+void ArcadeControllerBindingWidget::addPhysicalDeviceRow(QFormLayout* form, QWidget* parent)
+{
+  const std::string section = getConfigSection();
+  QComboBox* device = new QComboBox(parent);
+  ConfigureComboBoxPopup(device);
+  device->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+  device->setMinimumContentsLength(24);
+  device->addItem(tr("No device"), "");
+  for (const PointerDeviceInfo& info : m_dialog->getPointerDeviceList())
+  {
+    if (info.identifier.starts_with("RawInput:"))
+      device->addItem(QString::fromStdString(info.display_name), QString::fromStdString(info.identifier));
+  }
+  QString selected_device = QString::fromStdString(m_dialog->getStringValue(section.c_str(), "PhysicalDevice", ""));
+  if (IsLegacyPointerDeviceSetting(selected_device))
+  {
+    selected_device.clear();
+    setStringValue("PhysicalDevice", "");
+  }
+  int selected_index = device->findData(selected_device);
+  if (selected_index < 0 && selected_device.startsWith(QStringLiteral("RawInput:")))
+  {
+    const QString saved_name = QString::fromStdString(m_dialog->getStringValue(section.c_str(), "PhysicalDeviceName", ""));
+    const QString saved_serial = ExtractSerial(saved_name);
+    const QString saved_vid_pid = ExtractVidPid(selected_device).isEmpty() ? ExtractVidPid(saved_name) :
+                                                                            ExtractVidPid(selected_device);
+    const QString saved_display_name = StripDisplayDuplicateSuffix(saved_name);
+    int matching_index = -1;
+    for (int index = 1; index < device->count(); index++)
+    {
+      const QString connected_name = device->itemText(index);
+      const QString connected_identifier = device->itemData(index).toString();
+      const QString connected_serial = ExtractSerial(connected_name);
+      const QString connected_vid_pid = ExtractVidPid(connected_identifier).isEmpty() ? ExtractVidPid(connected_name) :
+                                                                                         ExtractVidPid(connected_identifier);
+      const bool serial_match = !saved_serial.isEmpty() && saved_serial == connected_serial;
+      const bool vid_pid_match = !saved_vid_pid.isEmpty() && saved_vid_pid == connected_vid_pid;
+      const bool name_match = !saved_display_name.isEmpty() && !IsGenericPointerName(saved_display_name) &&
+                              saved_display_name == StripDisplayDuplicateSuffix(connected_name);
+      if (!serial_match && !vid_pid_match && !name_match)
+        continue;
+      if (matching_index >= 0)
+      {
+        matching_index = -2;
+        break;
+      }
+      matching_index = index;
+    }
+    if (matching_index >= 0)
+    {
+      selected_index = matching_index;
+      selected_device = device->itemData(selected_index).toString();
+      setStringValue("PhysicalDevice", selected_device.toUtf8().constData());
+      setStringValue("PhysicalDeviceName", device->itemText(selected_index).toUtf8().constData());
+    }
+  }
+  if (selected_index >= 0 && !selected_device.isEmpty())
+    setStringValue("PhysicalDeviceName", device->itemText(selected_index).toUtf8().constData());
+  else if (selected_device.startsWith(QStringLiteral("RawInput:")))
+  {
+    const QString last_known_name = QString::fromStdString(m_dialog->getStringValue(section.c_str(), "PhysicalDeviceName", ""));
+    device->addItem(last_known_name.isEmpty() ? tr("Assigned Raw Input device - Disconnected") :
+                                              tr("%1 - Disconnected").arg(last_known_name), selected_device);
+  }
+  device->setCurrentIndex(device->findData(selected_device));
+  connect(device, &QComboBox::currentIndexChanged, this, [this, device](int) {
+    const QString identifier = device->currentData().toString();
+    setStringValue("PhysicalDevice", identifier.toUtf8().constData());
+    if (identifier.startsWith(QStringLiteral("RawInput:")))
+      setStringValue("PhysicalDeviceName", device->currentText().toUtf8().constData());
+  });
+  QWidget* device_row = new QWidget(parent);
+  QHBoxLayout* device_layout = new QHBoxLayout(device_row);
+  device_layout->setContentsMargins(0, 0, 0, 0);
+  device_layout->addWidget(device, 1);
+  form->addRow(tr("Physical device"), device_row);
+}
+
+void ArcadeControllerBindingWidget::addSliderBinding(QFormLayout* layout, const std::string& key, const QString& label)
+{
+  const std::string section = getConfigSection();
+  QWidget* row = new QWidget(this);
+  QHBoxLayout* row_layout = new QHBoxLayout(row);
+  row_layout->setContentsMargins(0, 0, 0, 0);
+  row_layout->addWidget(new QLabel(QStringLiteral("-"), row));
+  row_layout->addWidget(new InputBindingWidget(row, m_dialog->getEditingSettingsInterface(),
+                                               InputBindingInfo::Type::Button, section, key + "Decrease"), 1);
+  row_layout->addWidget(new QLabel(QStringLiteral("+"), row));
+  row_layout->addWidget(new InputBindingWidget(row, m_dialog->getEditingSettingsInterface(),
+                                               InputBindingInfo::Type::Button, section, key + "Increase"), 1);
+  layout->addRow(label, row);
+}
+
+void ArcadeControllerBindingWidget::addTurntableBindings(QVBoxLayout* layout)
+{
+  const std::string section = getConfigSection();
+  const bool native_input = usesNativeDevice();
+  const bool buttons_as_axis = !native_input && m_dialog->getBoolValue(section.c_str(), "UseButtonsAsAxis", false);
+  const Arcade::ArcadeControlLayoutInfo* layout_info = getLayoutInfo();
+
+  QFormLayout* form = new QFormLayout();
+  QGroupBox* panel_group = nullptr;
+  QFormLayout* panel_form = nullptr;
+  if (layout_info && layout_info->controller_type == Arcade::ArcadeControllerType::Turntable)
+  {
+    for (const Arcade::ArcadeControlLayoutBindingInfo& binding : layout_info->bindings)
+    {
+      const QString name = QString::fromUtf8(binding.display_name.data(), static_cast<int>(binding.display_name.size()));
+      if (binding.binding_key == "TrackballX")
+      {
+        QComboBox* mode = new QComboBox(this);
+        mode->addItem(tr("Raw Input Device"), QStringLiteral("NativeRawInputDevice"));
+        mode->addItem(tr("Controller Axis"), QStringLiteral("BoundAxis"));
+        mode->addItem(tr("Buttons as Axis"), QStringLiteral("ButtonsAsAxis"));
+        mode->setCurrentIndex(native_input ? 0 : (buttons_as_axis ? 2 : 1));
+        if (native_input)
+          m_dialog->ensureRawInputEnabled();
+        connect(mode, &QComboBox::currentIndexChanged, this, [this, mode](int) {
+          const QString value = mode->currentData().toString();
+          const bool native = value == QStringLiteral("NativeRawInputDevice");
+          if (native)
+            m_dialog->ensureRawInputEnabled();
+          m_dialog->beginSettingsBatch();
+          setStringValue("InputMode", native ? "NativeRawInputDevice" : "BoundAxis");
+          setBoolValue("UseButtonsAsAxis", value == QStringLiteral("ButtonsAsAxis"));
+          m_dialog->endSettingsBatch();
+          queueRebuild();
+        });
+        form->addRow(name, mode);
+
+        if (native_input)
+        {
+          addPhysicalDeviceRow(form, this);
+        }
+        else if (buttons_as_axis)
+        {
+          addBinding(form, "TrackballLeft", tr("Counterclockwise"), InputBindingInfo::Type::Button);
+          addBinding(form, "TrackballRight", tr("Clockwise"), InputBindingInfo::Type::Button);
+        }
+        else
+        {
+          addBinding(form, "TrackballX", tr("Axis"), InputBindingInfo::Type::Axis);
+        }
+        continue;
+      }
+
+      // Effect controls are on the shared panel rather than a player's side.
+      const bool panel_control = binding.kind == Arcade::ArcadeControlBindingKind::Slider ||
+                                 binding.binding_key == "Effect" || binding.binding_key == "VEFX";
+      QFormLayout* target = form;
+      if (panel_control)
+      {
+        if (!panel_group)
+        {
+          panel_group = new QGroupBox(tr("Effect Panel"), this);
+          panel_form = new QFormLayout(panel_group);
+        }
+        target = panel_form;
+      }
+
+      if (binding.kind == Arcade::ArcadeControlBindingKind::Slider)
+        addSliderBinding(target, std::string(binding.binding_key), name);
+      else
+        addBinding(target, binding.binding_key.data(), name, InputBindingInfo::Type::Button);
+    }
+  }
+  else
+  {
+    form->addRow(new QLabel(tr("No compatible control layout is selected."), this));
+  }
+
+  layout->addLayout(form);
+  if (panel_group)
+    layout->addWidget(panel_group);
+  if (!m_dialog->isGameControlsEditor())
+    layout->addStretch(1);
+}
+
 void ArcadeControllerBindingWidget::addBindingsPage(QVBoxLayout* layout)
 {
   const Arcade::ArcadeControllerType type = getType();
@@ -319,6 +500,11 @@ void ArcadeControllerBindingWidget::addBindingsPage(QVBoxLayout* layout)
   {
     layout->addWidget(new QLabel(tr("This arcade controller port is not connected."), this));
     layout->addStretch(1);
+    return;
+  }
+  if (type == Arcade::ArcadeControllerType::Turntable)
+  {
+    addTurntableBindings(layout);
     return;
   }
 
@@ -480,6 +666,27 @@ void ArcadeControllerBindingWidget::addSettingsPage(QVBoxLayout* layout)
   QGroupBox* group = new QGroupBox(tr("Controller Settings"), this);
   QFormLayout* form = new QFormLayout(group);
 
+  if (type == Arcade::ArcadeControllerType::Turntable)
+  {
+    QSpinBox* sensitivity = new QSpinBox(group);
+    sensitivity->setRange(1, 500);
+    sensitivity->setSuffix("%");
+    sensitivity->setValue(m_dialog->getIntValue(section.c_str(), "XSensitivity", 100));
+    connect(sensitivity, QOverload<int>::of(&QSpinBox::valueChanged), this,
+            [this](int value) { setIntValue("XSensitivity", value); });
+    form->addRow(tr("Turntable Sensitivity"), sensitivity);
+
+    QCheckBox* reverse = new QCheckBox(group);
+    reverse->setChecked(m_dialog->getBoolValue(section.c_str(), "InvertX", false));
+    connect(reverse, &QCheckBox::toggled, this, [this](bool enabled) { setBoolValue("InvertX", enabled); });
+    form->addRow(tr("Reverse Direction"), reverse);
+
+    layout->addWidget(group);
+    if (!m_dialog->isGameControlsEditor())
+      layout->addStretch(1);
+    return;
+  }
+
   if (type == Arcade::ArcadeControllerType::Driving)
   {
     const Arcade::ArcadeControlLayoutInfo* layout_info = getLayoutInfo();
@@ -573,79 +780,7 @@ void ArcadeControllerBindingWidget::addSettingsPage(QVBoxLayout* layout)
     }
 
     if (native_input)
-    {
-      QComboBox* device = new QComboBox(group);
-      ConfigureComboBoxPopup(device);
-      device->addItem(tr("No device"), "");
-      for (const PointerDeviceInfo& info : m_dialog->getPointerDeviceList())
-      {
-        if (info.identifier.starts_with("RawInput:"))
-          device->addItem(QString::fromStdString(info.display_name), QString::fromStdString(info.identifier));
-      }
-      QString selected_device = QString::fromStdString(m_dialog->getStringValue(section.c_str(), "PhysicalDevice", ""));
-      if (IsLegacyPointerDeviceSetting(selected_device))
-      {
-        selected_device.clear();
-        setStringValue("PhysicalDevice", "");
-      }
-      int selected_index = device->findData(selected_device);
-      if (selected_index < 0 && selected_device.startsWith(QStringLiteral("RawInput:")))
-      {
-        const QString saved_name = QString::fromStdString(m_dialog->getStringValue(section.c_str(), "PhysicalDeviceName", ""));
-        const QString saved_serial = ExtractSerial(saved_name);
-        const QString saved_vid_pid = ExtractVidPid(selected_device).isEmpty() ? ExtractVidPid(saved_name) :
-                                                                                ExtractVidPid(selected_device);
-        const QString saved_display_name = StripDisplayDuplicateSuffix(saved_name);
-        int matching_index = -1;
-        for (int index = 1; index < device->count(); index++)
-        {
-          const QString connected_name = device->itemText(index);
-          const QString connected_identifier = device->itemData(index).toString();
-          const QString connected_serial = ExtractSerial(connected_name);
-          const QString connected_vid_pid = ExtractVidPid(connected_identifier).isEmpty() ? ExtractVidPid(connected_name) :
-                                                                                             ExtractVidPid(connected_identifier);
-          const bool serial_match = !saved_serial.isEmpty() && saved_serial == connected_serial;
-          const bool vid_pid_match = !saved_vid_pid.isEmpty() && saved_vid_pid == connected_vid_pid;
-          const bool name_match = !saved_display_name.isEmpty() && !IsGenericPointerName(saved_display_name) &&
-                                  saved_display_name == StripDisplayDuplicateSuffix(connected_name);
-          if (!serial_match && !vid_pid_match && !name_match)
-            continue;
-          if (matching_index >= 0)
-          {
-            matching_index = -2;
-            break;
-          }
-          matching_index = index;
-        }
-        if (matching_index >= 0)
-        {
-          selected_index = matching_index;
-          selected_device = device->itemData(selected_index).toString();
-          setStringValue("PhysicalDevice", selected_device.toUtf8().constData());
-          setStringValue("PhysicalDeviceName", device->itemText(selected_index).toUtf8().constData());
-        }
-      }
-      if (selected_index >= 0 && !selected_device.isEmpty())
-        setStringValue("PhysicalDeviceName", device->itemText(selected_index).toUtf8().constData());
-      else if (selected_device.startsWith(QStringLiteral("RawInput:")))
-      {
-        const QString last_known_name = QString::fromStdString(m_dialog->getStringValue(section.c_str(), "PhysicalDeviceName", ""));
-        device->addItem(last_known_name.isEmpty() ? tr("Assigned Raw Input device - Disconnected") :
-                                                  tr("%1 - Disconnected").arg(last_known_name), selected_device);
-      }
-      device->setCurrentIndex(device->findData(selected_device));
-      connect(device, &QComboBox::currentIndexChanged, this, [this, device](int) {
-        const QString identifier = device->currentData().toString();
-        setStringValue("PhysicalDevice", identifier.toUtf8().constData());
-        if (identifier.startsWith(QStringLiteral("RawInput:")))
-          setStringValue("PhysicalDeviceName", device->currentText().toUtf8().constData());
-      });
-      QWidget* device_row = new QWidget(group);
-      QHBoxLayout* device_layout = new QHBoxLayout(device_row);
-      device_layout->setContentsMargins(0, 0, 0, 0);
-      device_layout->addWidget(device, 1);
-      form->addRow(tr("Physical device"), device_row);
-    }
+      addPhysicalDeviceRow(form, group);
 
     for (const auto& [label, key] : {std::pair<QString, const char*>{tr("X sensitivity"), "XSensitivity"}, {tr("Y sensitivity"), "YSensitivity"}})
     {

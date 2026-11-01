@@ -3264,19 +3264,24 @@ void FullscreenUI::DrawEmulationSettingsPage()
 
 void FullscreenUI::CopyArcadeInputConfiguration(SettingsInterface* dest_si, const SettingsInterface& src_si)
 {
-  static constexpr std::array<const char*, 38> binding_keys = {{
+  static constexpr std::array<const char*, 57> binding_keys = {{
     "Up",          "Down",          "Left",         "Right",       "Button1",       "Button2",
-    "Button3",     "Button4",       "Button5",      "Button6",     "Coin",          "Start",
+    "Button3",     "Button4",       "Button5",      "Button6",     "Button7",       "Button8",
+    "Coin",        "Start",
     "TrackballX",  "TrackballY",    "GunX",         "GunY",        "Trigger",       "Reload",
     "GSRIncrease", "GSRDecrease",   "Steering",     "Accelerator", "Brake",         "Clutch",
     "GearUp",      "GearDown",      "Handbrake",    "View",        "Horn",          "MusicNext",
     "MusicPrevious", "Select",      "SelectUp",     "SelectDown",  "SelectLeft",    "SelectRight",
-    "Enter",       "Sensor",
+    "Enter",       "Sensor",        "Effect",       "VEFX",        "VolumeKnob1",   "VolumeKnob2",
+    "VolumeKnob3", "VolumeKnob4",   "VolumeKnob5",
+    "VolumeKnob1Decrease", "VolumeKnob1Increase", "VolumeKnob2Decrease", "VolumeKnob2Increase",
+    "VolumeKnob3Decrease", "VolumeKnob3Increase", "VolumeKnob4Decrease", "VolumeKnob4Increase",
+    "VolumeKnob5Decrease", "VolumeKnob5Increase",
   }};
-  static constexpr std::array<const char*, 16> value_keys = {{
+  static constexpr std::array<const char*, 17> value_keys = {{
     "Type", "Layout", "InputMode", "PhysicalDevice", "PhysicalDeviceName", "Screen", "XSensitivity", "YSensitivity",
     "InvertX", "InvertY", "OffscreenReload", "CrosshairEnabled", "CrosshairImagePath", "CrosshairScale",
-    "SindenBorder", "SindenBorderWidth",
+    "SindenBorder", "SindenBorderWidth", "UseButtonsAsAxis",
   }};
 
   for (u32 port = 0; port < Arcade::NUM_ARCADE_CONTROLLER_PORTS; port++)
@@ -3462,7 +3467,33 @@ static void DrawArcadePortBindings(SettingsInterface* bsi, u32 port, Arcade::Arc
       const InputBindingInfo::Type binding_type =
         binding.kind == Arcade::ArcadeControlBindingKind::Axis ? InputBindingInfo::Type::Axis :
                                                                  InputBindingInfo::Type::Button;
-      if (type == Arcade::ArcadeControllerType::Driving && binding.binding_key == "Steering")
+      if (binding.kind == Arcade::ArcadeControlBindingKind::Slider)
+      {
+        const std::string key(binding.binding_key);
+        FullscreenUI::DrawInputBindingButton(bsi, InputBindingInfo::Type::Button, section, (key + "Decrease").c_str(),
+                                             SmallString::from_format("{} -", binding.display_name).c_str(), nullptr);
+        FullscreenUI::DrawInputBindingButton(bsi, InputBindingInfo::Type::Button, section, (key + "Increase").c_str(),
+                                             SmallString::from_format("{} +", binding.display_name).c_str(), nullptr);
+      }
+      else if (type == Arcade::ArcadeControllerType::Turntable && binding.binding_key == "TrackballX")
+      {
+        if (FullscreenUI::GetEffectiveTinyStringSetting(bsi, section, "InputMode", "BoundAxis") == "NativeRawInputDevice")
+          continue;
+
+        if (FullscreenUI::GetEffectiveBoolSetting(bsi, section, "UseButtonsAsAxis", false))
+        {
+          FullscreenUI::DrawInputBindingButton(bsi, InputBindingInfo::Type::Button, section, "TrackballLeft",
+                                               "Counterclockwise", nullptr);
+          FullscreenUI::DrawInputBindingButton(bsi, InputBindingInfo::Type::Button, section, "TrackballRight",
+                                               "Clockwise", nullptr);
+        }
+        else
+        {
+          FullscreenUI::DrawInputBindingButton(bsi, binding_type, section, binding.binding_key.data(),
+                                               binding.display_name.data(), nullptr, true);
+        }
+      }
+      else if (type == Arcade::ArcadeControllerType::Driving && binding.binding_key == "Steering")
       {
         FullscreenUI::DrawInputBindingButton(bsi, binding_type, section, binding.binding_key.data(),
                                              binding.display_name.data(), nullptr, true);
@@ -3709,7 +3740,8 @@ void FullscreenUI::DrawControlsSettingsPage()
       }
     }
 
-    if (type == Arcade::ArcadeControllerType::Trackball || type == Arcade::ArcadeControllerType::Lightgun)
+    if (type == Arcade::ArcadeControllerType::Trackball || type == Arcade::ArcadeControllerType::Lightgun ||
+        type == Arcade::ArcadeControllerType::Turntable)
     {
       static constexpr std::array<std::pair<const char*, const char*>, 2> input_modes = {{
         {"NativeRawInputDevice", "Native Raw Input Device"},
@@ -3777,16 +3809,32 @@ void FullscreenUI::DrawControlsSettingsPage()
         }
       }
 
-      DrawIntRangeSetting(bsi, FSUI_ICONSTR(ICON_FA_ARROWS_ALT_H, "X Sensitivity"), nullptr, section, "XSensitivity",
-                          100, 1, 500, "%d%%");
-      DrawIntRangeSetting(bsi, FSUI_ICONSTR(ICON_FA_ARROWS_ALT_V, "Y Sensitivity"), nullptr, section, "YSensitivity",
-                          100, 1, 500, "%d%%");
-      DrawToggleSetting(bsi, FSUI_ICONSTR(ICON_FA_EXCHANGE_ALT, "Invert X"), nullptr, section, "InvertX", false, true,
-                        false);
-      DrawToggleSetting(bsi, FSUI_ICONSTR(ICON_FA_EXCHANGE_ALT, "Invert Y"), nullptr, section, "InvertY", false, true,
-                        false);
-      DrawIntRangeSetting(bsi, FSUI_ICONSTR(ICON_FA_DESKTOP, "Display Route"), nullptr, section, "Screen", 1, 1, 4,
-                          FSUI_CSTR("Display %d"));
+      if (type == Arcade::ArcadeControllerType::Turntable)
+      {
+        if (!native_input)
+        {
+          DrawToggleSetting(bsi, FSUI_ICONSTR(ICON_FA_KEYBOARD, "Use Buttons as Axis"),
+                            FSUI_CSTR("Turns the turntable with Counterclockwise and Clockwise buttons."), section,
+                            "UseButtonsAsAxis", false, true, false);
+        }
+        DrawIntRangeSetting(bsi, FSUI_ICONSTR(ICON_FA_ARROWS_ALT_H, "Turntable Sensitivity"), nullptr, section,
+                            "XSensitivity", 100, 1, 500, "%d%%");
+        DrawToggleSetting(bsi, FSUI_ICONSTR(ICON_FA_EXCHANGE_ALT, "Reverse Direction"), nullptr, section, "InvertX",
+                          false, true, false);
+      }
+      else
+      {
+        DrawIntRangeSetting(bsi, FSUI_ICONSTR(ICON_FA_ARROWS_ALT_H, "X Sensitivity"), nullptr, section,
+                            "XSensitivity", 100, 1, 500, "%d%%");
+        DrawIntRangeSetting(bsi, FSUI_ICONSTR(ICON_FA_ARROWS_ALT_V, "Y Sensitivity"), nullptr, section,
+                            "YSensitivity", 100, 1, 500, "%d%%");
+        DrawToggleSetting(bsi, FSUI_ICONSTR(ICON_FA_EXCHANGE_ALT, "Invert X"), nullptr, section, "InvertX", false,
+                          true, false);
+        DrawToggleSetting(bsi, FSUI_ICONSTR(ICON_FA_EXCHANGE_ALT, "Invert Y"), nullptr, section, "InvertY", false,
+                          true, false);
+        DrawIntRangeSetting(bsi, FSUI_ICONSTR(ICON_FA_DESKTOP, "Display Route"), nullptr, section, "Screen", 1, 1, 4,
+                            FSUI_CSTR("Display %d"));
+      }
 
       if (type == Arcade::ArcadeControllerType::Lightgun)
       {

@@ -141,7 +141,8 @@ bool IsKnownControllerType(std::string_view value)
 {
   return StringUtil::EqualNoCase(value, "none") || StringUtil::EqualNoCase(value, "arcade") ||
          StringUtil::EqualNoCase(value, "trackball") || StringUtil::EqualNoCase(value, "lightgun") ||
-         StringUtil::EqualNoCase(value, "driving") || StringUtil::EqualNoCase(value, "tokimeki") || StringUtil::EqualNoCase(value, "mahjong");
+         StringUtil::EqualNoCase(value, "driving") || StringUtil::EqualNoCase(value, "tokimeki") || StringUtil::EqualNoCase(value, "mahjong") ||
+         StringUtil::EqualNoCase(value, "turntable");
 }
 
 bool IsKnownJoystickMode(std::string_view value)
@@ -153,7 +154,8 @@ bool IsKnownJoystickMode(std::string_view value)
 
 bool IsKnownBindingKind(std::string_view value)
 {
-  return value.empty() || StringUtil::EqualNoCase(value, "button") || StringUtil::EqualNoCase(value, "axis");
+  return value.empty() || StringUtil::EqualNoCase(value, "button") || StringUtil::EqualNoCase(value, "axis") ||
+         StringUtil::EqualNoCase(value, "slider");
 }
 
 bool IsKnownWorkingStatus(std::string_view value)
@@ -331,6 +333,8 @@ ArcadeControllerType ParseControllerType(std::string_view value)
     return ArcadeControllerType::Tokimeki;
   if (StringUtil::EqualNoCase(value, "mahjong"))
     return ArcadeControllerType::Mahjong;
+  if (StringUtil::EqualNoCase(value, "turntable"))
+    return ArcadeControllerType::Turntable;
   return ArcadeControllerType::None;
 }
 
@@ -345,7 +349,11 @@ ArcadeJoystickMode ParseJoystickMode(std::string_view value)
 
 ArcadeControlBindingKind ParseBindingKind(std::string_view value)
 {
-  return StringUtil::EqualNoCase(value, "axis") ? ArcadeControlBindingKind::Axis : ArcadeControlBindingKind::Button;
+  if (StringUtil::EqualNoCase(value, "axis"))
+    return ArcadeControlBindingKind::Axis;
+  if (StringUtil::EqualNoCase(value, "slider"))
+    return ArcadeControlBindingKind::Slider;
+  return ArcadeControlBindingKind::Button;
 }
 
 WorkingStatus ParseWorkingStatus(std::string_view value)

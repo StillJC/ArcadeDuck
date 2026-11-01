@@ -492,7 +492,7 @@ systems:
     supportsLightgun: false
     supportsTrackball: false
     supportsSpecialControls: true
-    supportsNetwork: false
+    supportsNetwork: true
     properties:
       mainCPU: "CXD8530CQ"
       systemRAM: "0x400000"
@@ -1070,6 +1070,98 @@ controlLayouts:
         kind: "button"
       - key: "Select"
         displayName: "Service 2"
+        kind: "button"
+
+  twinkle_iidx_p1:
+    displayName: "beatmania IIDX - Player 1"
+    controllerType: "turntable"
+    joystickMode: "none"
+    bindings:
+      - key: "TrackballX"
+        displayName: "Turntable"
+        kind: "axis"
+      - key: "Button1"
+        displayName: "Key 1"
+        kind: "button"
+      - key: "Button2"
+        displayName: "Key 2"
+        kind: "button"
+      - key: "Button3"
+        displayName: "Key 3"
+        kind: "button"
+      - key: "Button4"
+        displayName: "Key 4"
+        kind: "button"
+      - key: "Button5"
+        displayName: "Key 5"
+        kind: "button"
+      - key: "Button6"
+        displayName: "Key 6"
+        kind: "button"
+      - key: "Button7"
+        displayName: "Key 7"
+        kind: "button"
+      - key: "Start"
+        displayName: "Start"
+        kind: "button"
+      - key: "Coin"
+        displayName: "Coin"
+        kind: "button"
+      - key: "Effect"
+        displayName: "Effect On/Off"
+        kind: "button"
+      - key: "VEFX"
+        displayName: "VEFX Change"
+        kind: "button"
+      - key: "VolumeKnob1"
+        displayName: "VEFX"
+        kind: "slider"
+      - key: "VolumeKnob2"
+        displayName: "Low-EQ"
+        kind: "slider"
+      - key: "VolumeKnob3"
+        displayName: "Hi-EQ"
+        kind: "slider"
+      - key: "VolumeKnob4"
+        displayName: "Track Volume"
+        kind: "slider"
+      - key: "VolumeKnob5"
+        displayName: "Play Volume"
+        kind: "slider"
+  twinkle_iidx_p2:
+    displayName: "beatmania IIDX - Player 2"
+    controllerType: "turntable"
+    joystickMode: "none"
+    bindings:
+      - key: "TrackballX"
+        displayName: "Turntable"
+        kind: "axis"
+      - key: "Button1"
+        displayName: "Key 1"
+        kind: "button"
+      - key: "Button2"
+        displayName: "Key 2"
+        kind: "button"
+      - key: "Button3"
+        displayName: "Key 3"
+        kind: "button"
+      - key: "Button4"
+        displayName: "Key 4"
+        kind: "button"
+      - key: "Button5"
+        displayName: "Key 5"
+        kind: "button"
+      - key: "Button6"
+        displayName: "Key 6"
+        kind: "button"
+      - key: "Button7"
+        displayName: "Key 7"
+        kind: "button"
+      - key: "Start"
+        displayName: "Start"
+        kind: "button"
+      - key: "Coin"
+        displayName: "Coin"
         kind: "button"
 
   jdredd:
@@ -24037,10 +24129,14 @@ games:
     boardCode: "863"
     hardwareProfile: "twinklex"
     setFormat: "non_merged"
-    status: "not_working"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "turntable", joystick: "none", layout: "twinkle_iidx_p1" }
+        - { type: "turntable", joystick: "none", layout: "twinkle_iidx_p2" }
     romRegions:
       - { id: "maincpu:rom", size: 0x80000, width: 32, endianness: "little" }
       - { id: "audiocpu", size: 0x80000, width: 32, endianness: "little" }
@@ -24073,10 +24169,14 @@ games:
     boardCode: "863"
     hardwareProfile: "twinklex"
     setFormat: "non_merged"
-    status: "not_working"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "turntable", joystick: "none", layout: "twinkle_iidx_p1" }
+        - { type: "turntable", joystick: "none", layout: "twinkle_iidx_p2" }
     romRegions:
       - { id: "maincpu:rom", size: 0x80000, width: 32, endianness: "little" }
       - { id: "audiocpu", size: 0x80000, width: 32, endianness: "little" }
@@ -24108,10 +24208,15 @@ games:
     boardCode: "896"
     hardwareProfile: "twinklex"
     setFormat: "non_merged"
-    status: "not_working"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
+    supportsSystemLink: true
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "turntable", joystick: "none", layout: "twinkle_iidx_p1" }
+        - { type: "turntable", joystick: "none", layout: "twinkle_iidx_p2" }
     romRegions:
       - { id: "maincpu:rom", size: 0x80000, width: 32, endianness: "little" }
       - { id: "audiocpu", size: 0x80000, width: 32, endianness: "little" }
@@ -24144,10 +24249,15 @@ games:
     boardCode: "896"
     hardwareProfile: "twinklex"
     setFormat: "non_merged"
-    status: "not_working"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
+    supportsSystemLink: true
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "turntable", joystick: "none", layout: "twinkle_iidx_p1" }
+        - { type: "turntable", joystick: "none", layout: "twinkle_iidx_p2" }
     romRegions:
       - { id: "maincpu:rom", size: 0x80000, width: 32, endianness: "little" }
       - { id: "audiocpu", size: 0x80000, width: 32, endianness: "little" }
@@ -24183,6 +24293,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "turntable", joystick: "none", layout: "twinkle_iidx_p1" }
+        - { type: "turntable", joystick: "none", layout: "twinkle_iidx_p2" }
     romRegions:
       - { id: "maincpu:rom", size: 0x80000, width: 32, endianness: "little" }
       - { id: "audiocpu", size: 0x80000, width: 32, endianness: "little" }
@@ -24219,6 +24333,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "turntable", joystick: "none", layout: "twinkle_iidx_p1" }
+        - { type: "turntable", joystick: "none", layout: "twinkle_iidx_p2" }
     romRegions:
       - { id: "maincpu:rom", size: 0x80000, width: 32, endianness: "little" }
       - { id: "audiocpu", size: 0x80000, width: 32, endianness: "little" }
@@ -24252,7 +24370,12 @@ games:
     status: "working"
     minPlayers: 1
     maxPlayers: 2
+    supportsSystemLink: true
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "turntable", joystick: "none", layout: "twinkle_iidx_p1" }
+        - { type: "turntable", joystick: "none", layout: "twinkle_iidx_p2" }
     romRegions:
       - { id: "maincpu:rom", size: 0x80000, width: 32, endianness: "little" }
       - { id: "audiocpu", size: 0x80000, width: 32, endianness: "little" }
@@ -24288,6 +24411,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "turntable", joystick: "none", layout: "twinkle_iidx_p1" }
+        - { type: "turntable", joystick: "none", layout: "twinkle_iidx_p2" }
     romRegions:
       - { id: "maincpu:rom", size: 0x80000, width: 32, endianness: "little" }
       - { id: "audiocpu", size: 0x80000, width: 32, endianness: "little" }
@@ -24323,6 +24450,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "turntable", joystick: "none", layout: "twinkle_iidx_p1" }
+        - { type: "turntable", joystick: "none", layout: "twinkle_iidx_p2" }
     romRegions:
       - { id: "maincpu:rom", size: 0x80000, width: 32, endianness: "little" }
       - { id: "audiocpu", size: 0x80000, width: 32, endianness: "little" }
@@ -24359,6 +24490,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "turntable", joystick: "none", layout: "twinkle_iidx_p1" }
+        - { type: "turntable", joystick: "none", layout: "twinkle_iidx_p2" }
     romRegions:
       - { id: "maincpu:rom", size: 0x80000, width: 32, endianness: "little" }
       - { id: "audiocpu", size: 0x80000, width: 32, endianness: "little" }
@@ -24395,6 +24530,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "turntable", joystick: "none", layout: "twinkle_iidx_p1" }
+        - { type: "turntable", joystick: "none", layout: "twinkle_iidx_p2" }
     romRegions:
       - { id: "maincpu:rom", size: 0x80000, width: 32, endianness: "little" }
       - { id: "audiocpu", size: 0x80000, width: 32, endianness: "little" }
@@ -24430,6 +24569,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "turntable", joystick: "none", layout: "twinkle_iidx_p1" }
+        - { type: "turntable", joystick: "none", layout: "twinkle_iidx_p2" }
     romRegions:
       - { id: "maincpu:rom", size: 0x80000, width: 32, endianness: "little" }
       - { id: "audiocpu", size: 0x80000, width: 32, endianness: "little" }
@@ -24465,6 +24608,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "turntable", joystick: "none", layout: "twinkle_iidx_p1" }
+        - { type: "turntable", joystick: "none", layout: "twinkle_iidx_p2" }
     romRegions:
       - { id: "maincpu:rom", size: 0x80000, width: 32, endianness: "little" }
       - { id: "audiocpu", size: 0x80000, width: 32, endianness: "little" }
@@ -24500,6 +24647,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "turntable", joystick: "none", layout: "twinkle_iidx_p1" }
+        - { type: "turntable", joystick: "none", layout: "twinkle_iidx_p2" }
     romRegions:
       - { id: "maincpu:rom", size: 0x80000, width: 32, endianness: "little" }
       - { id: "audiocpu", size: 0x80000, width: 32, endianness: "little" }
@@ -24536,6 +24687,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "turntable", joystick: "none", layout: "twinkle_iidx_p1" }
+        - { type: "turntable", joystick: "none", layout: "twinkle_iidx_p2" }
     romRegions:
       - { id: "maincpu:rom", size: 0x80000, width: 32, endianness: "little" }
       - { id: "audiocpu", size: 0x80000, width: 32, endianness: "little" }
@@ -24571,6 +24726,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "turntable", joystick: "none", layout: "twinkle_iidx_p1" }
+        - { type: "turntable", joystick: "none", layout: "twinkle_iidx_p2" }
     romRegions:
       - { id: "maincpu:rom", size: 0x80000, width: 32, endianness: "little" }
       - { id: "audiocpu", size: 0x80000, width: 32, endianness: "little" }
@@ -24607,6 +24766,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "turntable", joystick: "none", layout: "twinkle_iidx_p1" }
+        - { type: "turntable", joystick: "none", layout: "twinkle_iidx_p2" }
     romRegions:
       - { id: "maincpu:rom", size: 0x80000, width: 32, endianness: "little" }
       - { id: "audiocpu", size: 0x80000, width: 32, endianness: "little" }
@@ -24642,6 +24805,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "turntable", joystick: "none", layout: "twinkle_iidx_p1" }
+        - { type: "turntable", joystick: "none", layout: "twinkle_iidx_p2" }
     romRegions:
       - { id: "maincpu:rom", size: 0x80000, width: 32, endianness: "little" }
       - { id: "audiocpu", size: 0x80000, width: 32, endianness: "little" }

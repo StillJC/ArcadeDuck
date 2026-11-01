@@ -853,14 +853,17 @@ void ControllerSettingsWindow::clearCurrentArcadeMapping()
 void ControllerSettingsWindow::copyArcadeControllerConfiguration(
   SettingsInterface* dest_si, const SettingsInterface& src_si, const Arcade::ArcadeGameControlProfile* target_profile)
 {
-  static constexpr std::array<const char*, 44> binding_keys = {{
+  static constexpr std::array<const char*, 63> binding_keys = {{
     "Up", "Down", "Left", "Right", "Button1", "Button2", "Button3", "Button4", "Button5", "Button6",
-    "Coin", "Start", "TrackballX", "TrackballY", "TrackballLeft", "TrackballRight",
+    "Button7", "Button8", "Coin", "Start", "TrackballX", "TrackballY", "TrackballLeft", "TrackballRight",
     "TrackballUp", "TrackballDown", "GunX", "GunY", "Trigger", "Reload", "GSRIncrease",
     "GSRDecrease", "Steering", "SteeringLeft", "SteeringRight", "Accelerator", "Brake", "Clutch", "GearUp",
     "GearDown", "Handbrake",
     "View", "Horn", "MusicNext", "MusicPrevious", "Select", "SelectUp", "SelectDown", "SelectLeft",
-    "SelectRight", "Enter", "Sensor"}};
+    "SelectRight", "Enter", "Sensor", "Effect", "VEFX", "VolumeKnob1", "VolumeKnob2", "VolumeKnob3", "VolumeKnob4",
+    "VolumeKnob5", "VolumeKnob1Decrease", "VolumeKnob1Increase", "VolumeKnob2Decrease", "VolumeKnob2Increase",
+    "VolumeKnob3Decrease", "VolumeKnob3Increase", "VolumeKnob4Decrease", "VolumeKnob4Increase", "VolumeKnob5Decrease",
+    "VolumeKnob5Increase"}};
   static constexpr std::array<const char*, 26> value_keys = {{
     "Type", "Layout", "InputMode", "PhysicalDevice", "PhysicalDeviceName", "Screen", "XSensitivity",
     "YSensitivity", "InvertX", "InvertY", "OffscreenReload", "CrosshairEnabled", "CrosshairImagePath", "CrosshairSize",
@@ -923,12 +926,20 @@ void ControllerSettingsWindow::copyArcadeControllerConfiguration(
       {
         const bool native_pointer_axis =
           uses_native_pointer &&
-          ((type == Arcade::ArcadeControllerType::Trackball &&
+          (((type == Arcade::ArcadeControllerType::Trackball || type == Arcade::ArcadeControllerType::Turntable) &&
             (binding.binding_key == "TrackballX" || binding.binding_key == "TrackballY")) ||
            (type == Arcade::ArcadeControllerType::Lightgun &&
             (binding.binding_key == "GunX" || binding.binding_key == "GunY")));
-        if (!native_pointer_axis)
+        if (binding.kind == Arcade::ArcadeControlBindingKind::Slider)
+        {
+          const std::string key(binding.binding_key);
+          copy_binding((key + "Decrease").c_str());
+          copy_binding((key + "Increase").c_str());
+        }
+        else if (!native_pointer_axis)
+        {
           copy_binding(binding.binding_key.data());
+        }
       }
       return true;
     };
@@ -992,6 +1003,21 @@ void ControllerSettingsWindow::copyArcadeControllerConfiguration(
         }
         break;
       }
+
+      case Arcade::ArcadeControllerType::Turntable:
+        copy_layout_bindings();
+        for (const char* key : {"InputMode", "PhysicalDevice", "PhysicalDeviceName", "XSensitivity", "InvertX",
+                                "UseButtonsAsAxis"})
+        {
+          copy_value(key);
+        }
+        if (src_si.GetStringValue(section.c_str(), "InputMode", "") != "NativeRawInputDevice" &&
+            src_si.GetBoolValue(section.c_str(), "UseButtonsAsAxis", false))
+        {
+          copy_binding("TrackballLeft");
+          copy_binding("TrackballRight");
+        }
+        break;
 
       case Arcade::ArcadeControllerType::Lightgun:
       {

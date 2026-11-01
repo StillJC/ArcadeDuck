@@ -36,6 +36,9 @@ private:
   void rebuildPage();
   void rebuildLayoutList();
   void addBinding(QFormLayout* layout, const char* key, const QString& label, InputBindingInfo::Type type);
+  void addSliderBinding(QFormLayout* layout, const std::string& key, const QString& label);
+  void addTurntableBindings(QVBoxLayout* layout);
+  void addPhysicalDeviceRow(QFormLayout* form, QWidget* parent);
   void addBindingsPage(QVBoxLayout* layout);
   void addSettingsPage(QVBoxLayout* layout);
   void setStringValue(const char* key, const char* value);
