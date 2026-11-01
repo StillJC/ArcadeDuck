@@ -1,0 +1,30 @@
+// SPDX-FileCopyrightText: 2026 StillJC
+// SPDX-License-Identifier: GPL-3.0-only
+
+#pragma once
+
+#include "core/types.h"
+
+/// Twinkle side of the IIDX Club null-modem link to a System 573 DDR cabinet.
+/// DTR/RTS drive the peer's DSR/CTS; an unconnected port leaves the modem inputs low.
+namespace KonamiTwinkleLink {
+
+enum class Port : u8
+{
+  SIO1,
+  UART2,
+};
+
+/// Attaches the link when System Link is enabled.
+void Initialize(Port port);
+void Reset();
+void Shutdown();
+
+/// Exchanges what both sides sent since the last frame.
+void ProcessFrame();
+
+/// UART2 side: what the guest sends, and its modem outputs.
+void OnUART2Transmit(u8 data);
+void OnUART2ModemOutputs(bool dtr, bool rts);
+
+} // namespace KonamiTwinkleLink

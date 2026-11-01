@@ -11,7 +11,7 @@
 namespace Arcade {
 namespace {
 
-constexpr std::array<ArcadeControllerTypeInfo, 7> s_controller_type_infos = {{
+constexpr std::array<ArcadeControllerTypeInfo, 8> s_controller_type_infos = {{
   {ArcadeControllerType::None, "none", "None", "none"},
   {ArcadeControllerType::Arcade, "arcade", "Arcade Controls", "arcade"},
   {ArcadeControllerType::Trackball, "trackball", "Trackball", "trackball"},
@@ -19,6 +19,7 @@ constexpr std::array<ArcadeControllerTypeInfo, 7> s_controller_type_infos = {{
   {ArcadeControllerType::Driving, "driving", "Driving / Racing", "racing"},
   {ArcadeControllerType::Tokimeki, "tokimeki", "Tokimeki Controls", "tokimeki"},
   {ArcadeControllerType::Mahjong, "mahjong", "Mahjong Panel", "mahjong"},
+  {ArcadeControllerType::Turntable, "turntable", "beatmania IIDX Controls", "turntable"},
 }};
 
 constexpr std::array<std::pair<std::string_view, std::string_view>, 7> s_layout_aliases = {{

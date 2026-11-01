@@ -38,6 +38,7 @@ void RegisterBindings(SettingsInterface& si, SettingsInterface& operator_si, std
 bool IsDigitalPressed(u32 port, std::string_view key);
 bool HasDigitalControl(u32 port, std::string_view key);
 float GetAnalogValue(u32 port, std::string_view key);
+u32 GetRotaryCounter(u32 port);
 bool HasAnalogControl(u32 port, std::string_view key);
 bool IsOperatorPressed(std::string_view key);
 

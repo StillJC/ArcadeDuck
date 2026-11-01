@@ -30,6 +30,8 @@ public:
 
   std::string GenerateChromaSmoothingFragmentShader();
 
+  std::string GenerateExternalVideoKeyFragmentShader();
+
 private:
   void WriteDisplayUniformBuffer(std::stringstream& ss);
 };

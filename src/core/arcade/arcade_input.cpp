@@ -34,7 +34,7 @@ enum class Control : u8
   MahjongA, MahjongB, MahjongC, MahjongD, MahjongE, MahjongF, MahjongG, MahjongH,
   MahjongI, MahjongJ, MahjongK, MahjongL, MahjongM, MahjongN, MahjongKan, MahjongPon,
   MahjongChi, MahjongReach, MahjongRon, Button7, Button8, TrackballLeft, TrackballRight, TrackballUp,
-  TrackballDown, Count
+  TrackballDown, Effect, Vefx, Count
 };
 
 enum class StickAxis : u8
@@ -55,6 +55,17 @@ enum class DrivingAxis : u8
 };
 
 constexpr u32 NUM_CONTROLS = static_cast<u32>(Control::Count);
+
+// A turntable is read as a free-running counter. A bound axis at full deflection moves it eight counts per update;
+// the Counterclockwise/Clockwise buttons accelerate from one count per update to the same speed.
+constexpr float ROTARY_AXIS_SCALE = 8.0f;
+constexpr float ROTARY_BUTTON_MIN_SPEED = 1.0f;
+
+// A slider steps once when pressed, then repeats while held. Its sixteen positions match the 4-bit pots of the
+// Twinkle effect panel.
+constexpr float SLIDER_STEP = 1.0f / 15.0f;
+constexpr u32 SLIDER_REPEAT_DELAY = 15;
+constexpr u32 SLIDER_REPEAT_INTERVAL = 3;
 constexpr float DIGITAL_AXIS_PRESS_THRESHOLD = 0.50f;
 constexpr float DIGITAL_AXIS_RELEASE_THRESHOLD = 0.40f;
 
@@ -72,6 +83,16 @@ struct TrackballButtonAxis
   s32 direction = 0;
   float held_seconds = 0.0f;
   float remainder = 0.0f;
+};
+
+// Sliders keep their position on release and start at the top.
+struct SliderState
+{
+  std::string key;
+  float position = 1.0f;
+  std::array<u32, 2> pressed_counts = {}; // Decrease, Increase
+  s32 direction = 0;
+  u32 held_updates = 0;
 };
 
 struct PortState
@@ -100,6 +121,8 @@ struct PortState
   bool trackball_buttons_as_axis = false;
   std::array<TrackballButtonAxis, 2> trackball_button_axes{};
   std::array<float, static_cast<size_t>(StickAxis::Count)> stick_axes = {0.5f, 0.5f, 0.5f, 0.5f};
+  u32 rotary_counter = 0;
+  std::vector<SliderState> sliders;
   float steering = 0.5f;
   float steering_axis = 0.5f;
   std::array<u32, 2> steering_button_counts = {};
@@ -141,7 +164,7 @@ float s_lightgun_viewport_border_y = 0.0f;
 
 std::optional<Control> GetControl(std::string_view key)
 {
-  static constexpr std::array<std::pair<std::string_view, Control>, 55> controls = {{
+  static constexpr std::array<std::pair<std::string_view, Control>, 57> controls = {{
     {"Left", Control::Left}, {"Right", Control::Right}, {"Up", Control::Up}, {"Down", Control::Down},
     {"Button1", Control::Button1}, {"Button2", Control::Button2}, {"Button3", Control::Button3},
     {"Button4", Control::Button4}, {"Button5", Control::Button5}, {"Button6", Control::Button6},
@@ -162,6 +185,7 @@ std::optional<Control> GetControl(std::string_view key)
     {"Button7", Control::Button7}, {"Button8", Control::Button8},
       {"TrackballLeft", Control::TrackballLeft}, {"TrackballRight", Control::TrackballRight},
     {"TrackballUp", Control::TrackballUp}, {"TrackballDown", Control::TrackballDown},
+    {"Effect", Control::Effect}, {"VEFX", Control::Vefx},
 }};
   for (const auto& [name, control] : controls)
   {
@@ -376,7 +400,7 @@ void OnOperatorDigital(OperatorControl control, s32 value)
 }
 
 s32 GetTrackballButtonDelta(TrackballButtonAxis& axis, s32 direction, float sensitivity, bool invert,
-                            float frame_seconds)
+                            float frame_seconds, float min_speed = 2.0f, float max_speed = 128.0f)
 {
   if (direction != axis.direction)
   {
@@ -388,8 +412,8 @@ s32 GetTrackballButtonDelta(TrackballButtonAxis& axis, s32 direction, float sens
   if (direction == 0)
     return 0;
 
-  // Reach full trackball speed after holding a direction for 1 second.
-  const float speed = 2.0f + 126.0f * std::min(axis.held_seconds, 1.0f);
+  // Reach full speed after holding a direction for 1 second.
+  const float speed = min_speed + (max_speed - min_speed) * std::min(axis.held_seconds, 1.0f);
   axis.held_seconds = std::min(axis.held_seconds + frame_seconds, 1.0f);
   axis.remainder += static_cast<float>(direction) * speed * sensitivity * (invert ? -1.0f : 1.0f);
   const s32 delta = static_cast<s32>(axis.remainder);
@@ -516,7 +540,12 @@ void OnPointerMove(u32 port_index, InputBindingKey key, float delta)
     return;
   const bool x_axis = key.data == static_cast<u32>(InputPointerAxis::X);
   const float scale = (x_axis ? port.x_sensitivity : port.y_sensitivity) * (x_axis ? (port.invert_x ? -1.0f : 1.0f) : (port.invert_y ? -1.0f : 1.0f));
-  if (port.type == Arcade::ArcadeControllerType::Trackball)
+  if (port.type == Arcade::ArcadeControllerType::Turntable)
+  {
+    if (x_axis)
+      port.rotary_counter += static_cast<u32>(static_cast<s32>(delta * scale));
+  }
+  else if (port.type == Arcade::ArcadeControllerType::Trackball)
   {
     const s32 delta_x = x_axis ? static_cast<s32>(delta * scale) : 0;
     const s32 delta_y = x_axis ? 0 : static_cast<s32>(delta * scale);
@@ -585,30 +614,90 @@ void OnPointerAbsolute(u32 port_index, float x, float y)
   ApplyPort(port_index);
 }
 
+void AddButtonBinding(const std::string& binding, InputButtonEventHandler handler)
+{
+  if (IsSingleControllerAxisBinding(binding))
+  {
+    InputManager::AddBinding(binding, InputAxisEventHandler{[handler = std::move(handler), active = false](float value) mutable {
+      const bool next_active = active ? (value > DIGITAL_AXIS_RELEASE_THRESHOLD) :
+                                        (value >= DIGITAL_AXIS_PRESS_THRESHOLD);
+      if (next_active == active)
+        return;
+
+      active = next_active;
+      handler(active ? 1 : 0);
+    }});
+  }
+  else
+  {
+    InputManager::AddBinding(binding, std::move(handler));
+  }
+}
+
 void AddDigitalBindings(SettingsInterface& si, const std::string& section, u32 port, std::string_view key)
 {
   const std::optional<Control> control = GetControl(key);
   if (!control.has_value())
     return;
   for (const std::string& binding : si.GetStringList(section.c_str(), key.data()))
-  {
-    if (IsSingleControllerAxisBinding(binding))
-    {
-      InputManager::AddBinding(binding, InputAxisEventHandler{[port, control = control.value(), active = false](float value) mutable {
-        const bool next_active = active ? (value > DIGITAL_AXIS_RELEASE_THRESHOLD) :
-                                          (value >= DIGITAL_AXIS_PRESS_THRESHOLD);
-        if (next_active == active)
-          return;
+    AddButtonBinding(binding, [port, control = control.value()](s32 value) { OnDigital(port, control, value); });
+}
 
-        active = next_active;
-        OnDigital(port, control, active ? 1 : 0);
-      }});
-    }
-    else
+void OnSliderButton(u32 port_index, size_t slider, bool increase, s32 value)
+{
+  std::lock_guard<std::mutex> lock(s_mutex);
+  u32& pressed_count = s_ports[port_index].sliders[slider].pressed_counts[increase ? 1 : 0];
+  if (value > 0)
+    pressed_count++;
+  else if (pressed_count > 0)
+    pressed_count--;
+}
+
+void AddSliderBindings(SettingsInterface& si, const std::string& section, u32 port,
+                       const Arcade::ArcadeControlLayoutInfo& layout, const std::vector<SliderState>& previous)
+{
+  std::vector<SliderState>& sliders = s_ports[port].sliders;
+  for (const Arcade::ArcadeControlLayoutBindingInfo& binding : layout.bindings)
+  {
+    if (binding.kind != Arcade::ArcadeControlBindingKind::Slider)
+      continue;
+
+    // A slider keeps its position when bindings change, as the physical control would.
+    SliderState& slider = sliders.emplace_back();
+    slider.key = binding.binding_key;
+    for (const SliderState& old : previous)
     {
-      InputManager::AddBinding(binding,
-                               InputButtonEventHandler{[port, control = control.value()](s32 value) { OnDigital(port, control, value); }});
+      if (old.key == slider.key)
+        slider.position = old.position;
     }
+
+    const size_t index = sliders.size() - 1;
+    for (const bool increase : {false, true})
+    {
+      const std::string key = slider.key + (increase ? "Increase" : "Decrease");
+      for (const std::string& input : si.GetStringList(section.c_str(), key.c_str()))
+        AddButtonBinding(input, [port, index, increase](s32 value) { OnSliderButton(port, index, increase, value); });
+    }
+  }
+}
+
+void UpdateSliders(PortState& port)
+{
+  for (SliderState& slider : port.sliders)
+  {
+    const s32 direction = static_cast<s32>(slider.pressed_counts[1] != 0) -
+                          static_cast<s32>(slider.pressed_counts[0] != 0);
+    if (direction != slider.direction)
+    {
+      slider.direction = direction;
+      slider.held_updates = 0;
+    }
+    if (direction == 0)
+      continue;
+
+    const u32 held = slider.held_updates++;
+    if (held == 0 || (held >= SLIDER_REPEAT_DELAY && (held - SLIDER_REPEAT_DELAY) % SLIDER_REPEAT_INTERVAL == 0))
+      slider.position = std::clamp(slider.position + static_cast<float>(direction) * SLIDER_STEP, 0.0f, 1.0f);
   }
 }
 
@@ -722,7 +811,18 @@ void RegisterBindings(SettingsInterface& si, SettingsInterface& operator_si, std
   std::lock_guard<std::mutex> lock(s_mutex);
   Konami::ResetGQArcadeInputs();
   Konami::ResetGVArcadeInputs();
+
+  // A turntable keeps its position when bindings change, as the physical control would.
+  std::array<u32, Arcade::NUM_ARCADE_CONTROLLER_PORTS> rotary_counters;
+  std::array<std::vector<SliderState>, Arcade::NUM_ARCADE_CONTROLLER_PORTS> sliders;
+  for (u32 port = 0; port < rotary_counters.size(); port++)
+  {
+    rotary_counters[port] = s_ports[port].rotary_counter;
+    sliders[port] = std::move(s_ports[port].sliders);
+  }
   s_ports = {};
+  for (u32 port = 0; port < rotary_counters.size(); port++)
+    s_ports[port].rotary_counter = rotary_counters[port];
   s_operator = {};
   s_sinden_border_enabled = si.GetBoolValue("ArcadeControllerPort1", "SindenBorder", false);
   s_sinden_border_width = std::clamp<u32>(si.GetUIntValue("ArcadeControllerPort1", "SindenBorderWidth", 4), 1, 64);
@@ -799,10 +899,12 @@ void RegisterBindings(SettingsInterface& si, SettingsInterface& operator_si, std
                             "Button7", "Button8", "MahjongE", "MahjongF", "MahjongG", "MahjongH", "MahjongI", "MahjongJ",
                             "MahjongK", "MahjongL", "MahjongM", "MahjongN", "MahjongKan", "MahjongPon",
                             "MahjongChi", "MahjongReach", "MahjongRon", "TrackballLeft", "TrackballRight",
-                            "TrackballUp", "TrackballDown"})
+                            "TrackballUp", "TrackballDown", "Effect", "VEFX"})
     {
       AddDigitalBindings(si, section, port, key);
     }
+    if (const Arcade::ArcadeControlLayoutInfo* layout = Arcade::GetArcadeControlLayoutInfo(state.layout))
+      AddSliderBindings(si, section, port, *layout, sliders[port]);
     if (state.type == Arcade::ArcadeControllerType::Arcade)
     {
       AddStickAxisBindings(si, section, port, "LeftStickX", StickAxis::LeftX);
@@ -819,6 +921,13 @@ void RegisterBindings(SettingsInterface& si, SettingsInterface& operator_si, std
         AddAxisBindings(si, section, port, "TrackballX", true);
         AddAxisBindings(si, section, port, "TrackballY", false);
       }
+    }
+    else if (state.type == Arcade::ArcadeControllerType::Turntable)
+    {
+      state.trackball_buttons_as_axis = state.input_mode != "NativeRawInputDevice" &&
+                                        si.GetBoolValue(section.c_str(), "UseButtonsAsAxis", false);
+      if (state.input_mode != "NativeRawInputDevice" && !state.trackball_buttons_as_axis)
+        AddAxisBindings(si, section, port, "TrackballX", true);
     }
     else if (state.type == Arcade::ArcadeControllerType::Lightgun)
     {
@@ -837,7 +946,8 @@ void RegisterBindings(SettingsInterface& si, SettingsInterface& operator_si, std
       AddDrivingAxisBindings(si, section, port, "Brake", DrivingAxis::Brake);
       AddDrivingAxisBindings(si, section, port, "Clutch", DrivingAxis::Clutch);
     }
-    if (state.input_mode == "NativeRawInputDevice" && state.type == Arcade::ArcadeControllerType::Trackball)
+    if (state.input_mode == "NativeRawInputDevice" && (state.type == Arcade::ArcadeControllerType::Trackball ||
+                                                       state.type == Arcade::ArcadeControllerType::Turntable))
     {
       InputManager::AddPointerMoveCallback(si.GetStringValue(section.c_str(), "PhysicalDevice", ""),
                                            [port](InputBindingKey key, float delta) { OnPointerMove(port, key, delta); });
@@ -897,6 +1007,11 @@ float GetAnalogValue(u32 port, std::string_view key)
     return 0.0f;
 
   const PortState& state = s_ports[port];
+  for (const SliderState& slider : state.sliders)
+  {
+    if (slider.key == key)
+      return slider.position;
+  }
   if (key == "LeftStickX")
     return state.stick_axes[static_cast<size_t>(StickAxis::LeftX)];
   if (key == "LeftStickY")
@@ -966,15 +1081,40 @@ bool IsOperatorPressed(std::string_view key)
   return false;
 }
 
+u32 GetRotaryCounter(u32 port)
+{
+  std::lock_guard<std::mutex> lock(s_mutex);
+  return port < s_ports.size() ? s_ports[port].rotary_counter : 0;
+}
+
 void Update()
 {
   std::lock_guard<std::mutex> lock(s_mutex);
+  const float frame_seconds = 1.0f / std::max(System::GetThrottleFrequency(), 1.0f);
   for (u32 port = 0; port < Arcade::NUM_ARCADE_CONTROLLER_PORTS; port++)
   {
     PortState& state = s_ports[port];
+    UpdateSliders(state);
+    if (state.type == Arcade::ArcadeControllerType::Turntable && state.input_mode != "NativeRawInputDevice")
+    {
+      s32 delta;
+      if (state.trackball_buttons_as_axis)
+      {
+        const s32 direction = static_cast<s32>(IsPressed(state, Control::TrackballRight)) -
+                              static_cast<s32>(IsPressed(state, Control::TrackballLeft));
+        delta = GetTrackballButtonDelta(state.trackball_button_axes[0], direction, state.x_sensitivity,
+                                        state.invert_x, frame_seconds, ROTARY_BUTTON_MIN_SPEED, ROTARY_AXIS_SCALE);
+      }
+      else
+      {
+        delta = static_cast<s32>(state.axis_x * state.x_sensitivity *
+                                 (state.invert_x ? -ROTARY_AXIS_SCALE : ROTARY_AXIS_SCALE));
+      }
+      state.rotary_counter += static_cast<u32>(delta);
+    }
+
     if (state.type == Arcade::ArcadeControllerType::Trackball && state.input_mode != "NativeRawInputDevice")
     {
-      const float frame_seconds = 1.0f / std::max(System::GetThrottleFrequency(), 1.0f);
       const s32 digital_x = static_cast<s32>(IsPressed(state, Control::TrackballRight)) -
                             static_cast<s32>(IsPressed(state, Control::TrackballLeft));
       const s32 digital_y = static_cast<s32>(IsPressed(state, Control::TrackballDown)) -

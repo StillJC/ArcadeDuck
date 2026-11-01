@@ -22,6 +22,7 @@ enum class ArcadeControllerType : u8
   Driving,
   Tokimeki,
   Mahjong,
+  Turntable,
 };
 
 enum class ArcadeJoystickMode : u8
@@ -43,6 +44,7 @@ enum class ArcadeControlBindingKind : u8
 {
   Button,
   Axis,
+  Slider, // Persistent position moved by <key>Decrease / <key>Increase buttons
 };
 
 struct ArcadeControlLayoutBindingInfo

@@ -30,6 +30,7 @@
 #include "core/arcade/arcade_save_state.h"
 #include "core/arcade/systems/konami/konami.h"
 #include "core/arcade/systems/namco/system10/namco_system10.h"
+#include "core/arcade/systems/konami/twinkle/konami_twinkle.h"
 #include "core/arcade/systems/namco/system11/namco_system11.h"
 #include "core/arcade/systems/namco/system12/namco_system12.h"
 #include "core/arcade/systems/sony/zn/sony_zn.h"
@@ -1612,6 +1613,8 @@ void System::ResetSystem()
     NamcoSystem12::Reset();
   if (SonyZN::IsActive())
     SonyZN::Reset();
+  if (KonamiTwinkle::IsActive())
+    KonamiTwinkle::Reset();
 
   // Reset boot mode/reload BIOS if needed.
   const BootMode new_boot_mode =
@@ -2255,6 +2258,7 @@ void System::DestroySystem()
   g_gpu.reset();
   Konami::ShutdownGQ();
   NamcoSystem10::Shutdown();
+  KonamiTwinkle::Shutdown();
   NamcoSystem11::Shutdown();
   NamcoSystem12::Shutdown();
   SonyZN::Shutdown();
@@ -2418,6 +2422,12 @@ void System::FrameDone()
 
   if (SonyZN::IsActive())
     SonyZN::ProcessFrame();
+
+  if (KonamiTwinkle::IsActive() && KonamiTwinkle::ProcessFrame())
+  {
+    ResetSystem();
+    return;
+  }
 
   if (Konami::IsGQActive())
     Konami::ProcessGQFrame();

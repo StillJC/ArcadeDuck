@@ -9,6 +9,7 @@
 #include "core/arcade/arcade_input.h"
 #include "core/arcade/devices/jvs/namco_cyberlead.h"
 #include "core/arcade/systems/namco/system12/namco_system12.h"
+#include "core/arcade/systems/konami/twinkle/konami_twinkle.h"
 #include "dma.h"
 #include "gpu_shadergen.h"
 #include "host.h"
@@ -262,6 +263,8 @@ GPU::~GPU()
   JoinScreenshotThreads();
   DestroyDeinterlaceTextures();
   g_gpu_device->RecycleTexture(std::move(m_chroma_smoothing_texture));
+  g_gpu_device->RecycleTexture(std::move(m_external_video_texture));
+  g_gpu_device->RecycleTexture(std::move(m_external_video_composite));
 
   if (g_gpu_device)
     g_gpu_device->SetGPUTimingEnabled(false);
@@ -2467,12 +2470,20 @@ bool GPU::RenderDisplay(GPUTexture* target, const GSVector4i display_rect, const
   if (m_display_texture)
     m_display_texture->MakeReadyForSampling();
 
-  // Internal post-processing.
   GPUTexture* display_texture = m_display_texture;
   s32 display_texture_view_x = m_display_texture_view_x;
   s32 display_texture_view_y = m_display_texture_view_y;
   s32 display_texture_view_width = m_display_texture_view_width;
   s32 display_texture_view_height = m_display_texture_view_height;
+
+  // The external player's video of a Twinkle goes behind the display image, before anything else processes it.
+  if (display_texture && KonamiTwinkle::IsActive() && !g_settings.debugging.show_vram)
+  {
+    ComposeExternalVideo(&display_texture, &display_texture_view_x, &display_texture_view_y,
+                         &display_texture_view_width, &display_texture_view_height);
+  }
+
+  // Internal post-processing.
   if (postfx && display_texture && PostProcessing::InternalChain.IsActive() &&
       PostProcessing::InternalChain.CheckTargets(DISPLAY_INTERNAL_POSTFX_FORMAT, display_texture_view_width,
                                                  display_texture_view_height))
@@ -2997,6 +3008,106 @@ bool GPU::DeinterlaceSetTargetSize(u32 width, u32 height, bool preserve)
     GL_OBJECT_NAME(m_deinterlace_texture, "Deinterlace target texture");
   }
 
+  return true;
+}
+
+bool GPU::CompileExternalVideoPipeline()
+{
+  GPUShaderGen shadergen(g_gpu_device->GetRenderAPI(), g_gpu_device->GetFeatures().dual_source_blend,
+                         g_gpu_device->GetFeatures().framebuffer_fetch);
+
+  GPUPipeline::GraphicsConfig plconfig;
+  plconfig.layout = GPUPipeline::Layout::MultiTextureAndPushConstants;
+  plconfig.input_layout.vertex_stride = 0;
+  plconfig.primitive = GPUPipeline::Primitive::Triangles;
+  plconfig.rasterization = GPUPipeline::RasterizationState::GetNoCullState();
+  plconfig.depth = GPUPipeline::DepthState::GetNoTestsState();
+  plconfig.blend = GPUPipeline::BlendState::GetNoBlendingState();
+  plconfig.geometry_shader = nullptr;
+  plconfig.depth_format = GPUTexture::Format::Unknown;
+  plconfig.samples = 1;
+  plconfig.per_sample_shading = false;
+  plconfig.render_pass_flags = GPUPipeline::NoRenderPassFlags;
+  plconfig.SetTargetFormats(GPUTexture::Format::RGBA8);
+
+  std::unique_ptr<GPUShader> vso = g_gpu_device->CreateShader(GPUShaderStage::Vertex, shadergen.GetLanguage(),
+                                                              shadergen.GenerateScreenQuadVertexShader());
+  std::unique_ptr<GPUShader> fso = g_gpu_device->CreateShader(
+    GPUShaderStage::Fragment, shadergen.GetLanguage(), shadergen.GenerateExternalVideoKeyFragmentShader());
+  if (!vso || !fso)
+    return false;
+  GL_OBJECT_NAME(vso, "External Video Vertex Shader");
+  GL_OBJECT_NAME(fso, "External Video Fragment Shader");
+
+  plconfig.vertex_shader = vso.get();
+  plconfig.fragment_shader = fso.get();
+  if (!(m_external_video_pipeline = g_gpu_device->CreatePipeline(plconfig)))
+    return false;
+  GL_OBJECT_NAME(m_external_video_pipeline, "External Video Pipeline");
+  return true;
+}
+
+bool GPU::ComposeExternalVideo(GPUTexture** texture, s32* view_x, s32* view_y, s32* view_width, s32* view_height)
+{
+  KonamiTwinkle::ExternalVideoPlane plane;
+  if (!KonamiTwinkle::GetExternalVideoPlane(&plane))
+    return false;
+
+  if (!m_external_video_pipeline && !CompileExternalVideoPipeline())
+    return false;
+
+  if (!m_external_video_texture || m_external_video_texture->GetWidth() != plane.width ||
+      m_external_video_texture->GetHeight() != plane.height)
+  {
+    if (!g_gpu_device->ResizeTexture(&m_external_video_texture, plane.width, plane.height, GPUTexture::Type::Texture,
+                                     GPUTexture::Format::RGBA8, false))
+    {
+      return false;
+    }
+
+    GL_OBJECT_NAME(m_external_video_texture, "External video texture");
+    m_external_video_serial = plane.serial - 1;
+  }
+
+  // The composite has the size of the source texture, so everything after it sees the same texture geometry as
+  // without the video, and only the keyed pixels change.
+  const u32 width = (*texture)->GetWidth();
+  const u32 height = (*texture)->GetHeight();
+  if (!m_external_video_composite || m_external_video_composite->GetWidth() != width ||
+      m_external_video_composite->GetHeight() != height)
+  {
+    if (!g_gpu_device->ResizeTexture(&m_external_video_composite, width, height, GPUTexture::Type::RenderTarget,
+                                     GPUTexture::Format::RGBA8, false))
+    {
+      return false;
+    }
+
+    GL_OBJECT_NAME(m_external_video_composite, "External video composite texture");
+  }
+
+  if (m_external_video_serial != plane.serial)
+  {
+    m_external_video_texture->Update(0, 0, plane.width, plane.height, plane.pixels, plane.width * sizeof(u32));
+    m_external_video_serial = plane.serial;
+  }
+
+  GL_SCOPE_FMT("ComposeExternalVideo({{{},{}}}, {}x{})", *view_x, *view_y, *view_width, *view_height);
+
+  (*texture)->MakeReadyForSampling();
+  m_external_video_texture->MakeReadyForSampling();
+  g_gpu_device->InvalidateRenderTarget(m_external_video_composite.get());
+  g_gpu_device->SetRenderTarget(m_external_video_composite.get());
+  g_gpu_device->SetPipeline(m_external_video_pipeline.get());
+  g_gpu_device->SetTextureSampler(0, *texture, g_gpu_device->GetNearestSampler());
+  g_gpu_device->SetTextureSampler(1, m_external_video_texture.get(), g_gpu_device->GetLinearSampler());
+  const u32 uniforms[] = {static_cast<u32>(*view_x), static_cast<u32>(*view_y), static_cast<u32>(*view_width),
+                          static_cast<u32>(*view_height)};
+  g_gpu_device->PushUniformBuffer(uniforms, sizeof(uniforms));
+  g_gpu_device->SetViewportAndScissor(0, 0, width, height);
+  g_gpu_device->Draw(3, 0);
+
+  m_external_video_composite->MakeReadyForSampling();
+  *texture = m_external_video_composite.get();
   return true;
 }
 

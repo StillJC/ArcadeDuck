@@ -4,6 +4,7 @@
 #include "core/arcade/arcade_machine_handler.h"
 
 #include "core/arcade/systems/konami/konami.h"
+#include "core/arcade/systems/konami/twinkle/konami_twinkle.h"
 #include "core/arcade/systems/namco/system10/namco_system10.h"
 #include "core/arcade/systems/namco/system11/namco_system11.h"
 #include "core/arcade/systems/namco/system12/namco_system12.h"
@@ -274,6 +275,53 @@ public:
 private:
   std::optional<NamcoSystem10::MemNLoadedContent> m_memn_content;
   std::optional<NamcoSystem10::MemMLoadedContent> m_memm_content;
+};
+
+class KonamiTwinkleHandler final : public MachineHandler
+{
+public:
+  VideoTimingStandard GetVideoTiming() const override { return VideoTimingStandard::NTSCDerived; }
+
+  bool Preflight(const BootContext& context, Error* error) override
+  {
+    if (!context.game_definition)
+    {
+      Error::SetStringView(error, "Missing Konami Twinkle game definition.");
+      return false;
+    }
+
+    m_bios = KonamiTwinkle::LoadBIOS(context.archive_path.c_str(), *context.game_definition, error);
+    if (!m_bios.has_value())
+      return false;
+
+    m_content = KonamiTwinkle::LoadContent(context.archive_path.c_str(), *context.game_definition, error);
+    return m_content.has_value();
+  }
+
+  std::optional<u32> GetRAMSizeOverride() const override { return Bus::RAM_4MB_SIZE; }
+
+  // The main board has a CXD8561Q GPU with 2 MiB of VRAM.
+  void PrepareSharedHardware() const override { GPU::SetCXD8561QMode(true); }
+
+  bool Initialize(const BootContext& context, Error* error) override
+  {
+    if (!m_bios.has_value() || !m_content.has_value())
+    {
+      Error::SetStringView(error, "Invalid Konami Twinkle boot content.");
+      return false;
+    }
+
+    return KonamiTwinkle::Initialize(*m_bios, *m_content, GetContextPersistenceDirectory(context), error);
+  }
+
+  const BIOS::Image* GetBIOSImageForSystemIdentity() const override
+  {
+    return m_bios.has_value() ? &m_bios.value() : nullptr;
+  }
+
+private:
+  std::optional<BIOS::Image> m_bios;
+  std::optional<KonamiTwinkle::LoadedContent> m_content;
 };
 
 class NamcoSystem11Handler final : public MachineHandler
@@ -1470,6 +1518,8 @@ std::unique_ptr<MachineHandler> CreateMachineHandler(std::string_view id)
     return std::make_unique<KonamiGQHandler>();
   if (id == "namco_system10")
     return std::make_unique<NamcoSystem10Handler>();
+  if (id == "konami_twinkle")
+    return std::make_unique<KonamiTwinkleHandler>();
   if (id == "namco_system11")
     return std::make_unique<NamcoSystem11Handler>();
   if (id == "namco_system12")

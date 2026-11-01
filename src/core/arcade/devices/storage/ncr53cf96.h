@@ -436,9 +436,10 @@ ResponseTransferResult ReadResponseDMA(State& state, void* data, u32 byte_count)
   result.copied_bytes = byte_count < remaining ? byte_count : remaining;
   std::memcpy(data, state.response.data() + state.response_position, result.copied_bytes);
   state.response_position = static_cast<u16>(state.response_position + result.copied_bytes);
-  DecrementTransferCounter(state, byte_count);
-  result.complete =
-    state.response_position == state.response_length && (state.status & STATUS_TERMINAL_COUNT) != 0;
+  DecrementTransferCounter(state, result.copied_bytes);
+
+  // The target leaves Data In once its response is exhausted, even if the transfer count has not reached zero.
+  result.complete = state.response_position == state.response_length;
   return result;
 }
 

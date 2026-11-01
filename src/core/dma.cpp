@@ -17,6 +17,7 @@
 #include "core/arcade/systems/sony/zn/time_warner_ata.h"
 #include "core/arcade/systems/konami/gv/konami_gv_scsi.h"
 #include "core/arcade/systems/namco/system12/namco_system12.h"
+#include "core/arcade/systems/konami/twinkle/konami_twinkle_scsi.h"
 #include "mdec.h"
 #include "pad.h"
 #include "spu.h"
@@ -961,6 +962,10 @@ TickCount DMA::TransferDeviceToMemory(u32 address, u32 increment, u32 word_count
       else if (KonamiGVScsi::IsActive())
       {
         KonamiGVScsi::DMARead(dest_pointer, word_count);
+      }
+      else if (KonamiTwinkleScsi::IsActive())
+      {
+        KonamiTwinkleScsi::DMARead(dest_pointer, word_count);
       }
       else
       {

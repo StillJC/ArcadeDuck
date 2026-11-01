@@ -12,6 +12,7 @@
 #include "interrupt_controller.h"
 #include "core/arcade/systems/konami/gv/konami_gv_cdrom.h"
 #include "core/arcade/systems/konami/gq/konami_gq_sound_cpu.h"
+#include "core/arcade/systems/konami/twinkle/konami_twinkle_sound.h"
 #include "core/arcade/systems/namco/system11/namco_system11.h"
 #include "core/arcade/systems/namco/system10/namco_system10.h"
 #include "core/arcade/systems/namco/system12/namco_system12.h"
@@ -2660,6 +2661,12 @@ void SPU::Execute(void* param, TickCount ticks, TickCount ticks_late)
       KonamiGQSoundCPU::GenerateAudioFrame(&gq_left, &gq_right);
       output_left += gq_left;
       output_right += gq_right;
+
+      s32 twinkle_left = 0;
+      s32 twinkle_right = 0;
+      KonamiTwinkleSound::GenerateAudioFrame(&twinkle_left, &twinkle_right);
+      output_left += twinkle_left;
+      output_right += twinkle_right;
 
       s32 system11_left = 0;
       s32 system11_right = 0;

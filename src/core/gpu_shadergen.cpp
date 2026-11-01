@@ -1001,6 +1001,34 @@ std::string GPUShaderGen::GenerateDeinterlaceBlendFragmentShader()
   return ss.str();
 }
 
+std::string GPUShaderGen::GenerateExternalVideoKeyFragmentShader()
+{
+  std::stringstream ss;
+  WriteHeader(ss);
+  DeclareUniformBuffer(ss, {"uint2 u_src_offset", "uint2 u_size"}, true);
+  DeclareTexture(ss, "samp0", 0, false);
+  DeclareTexture(ss, "samp1", 1, false);
+
+  // The video shows wherever the display pixel is exactly black. The video covers the whole display view, and
+  // everything else of the source texture is copied as it is.
+  DeclareFragmentEntryPoint(ss, 0, 1, {}, true);
+  ss << R"(
+{
+  int2 pos = int2(v_pos.xy);
+  float4 col = LOAD_TEXTURE(samp0, pos, 0);
+  int2 uv = pos - int2(u_src_offset);
+  if (uv.x >= 0 && uv.y >= 0 && uv.x < int(u_size.x) && uv.y < int(u_size.y) && col.r == 0.0f && col.g == 0.0f &&
+      col.b == 0.0f)
+  {
+    col.rgb = SAMPLE_TEXTURE(samp1, (float2(uv) + 0.5f) / float2(u_size)).rgb;
+  }
+  o_col0 = col;
+}
+)";
+
+  return ss.str();
+}
+
 std::string GPUShaderGen::GenerateFastMADReconstructFragmentShader()
 {
   std::stringstream ss;

@@ -679,6 +679,8 @@ protected:
   bool DeinterlaceSetTargetSize(u32 width, u32 height, bool preserve);
   void DestroyDeinterlaceTextures();
   bool ApplyChromaSmoothing();
+  bool CompileExternalVideoPipeline();
+  bool ComposeExternalVideo(GPUTexture** texture, s32* view_x, s32* view_y, s32* view_width, s32* view_height);
 
   u32 m_current_deinterlace_buffer = 0;
   std::unique_ptr<GPUPipeline> m_deinterlace_pipeline;
@@ -688,6 +690,11 @@ protected:
 
   std::unique_ptr<GPUPipeline> m_chroma_smoothing_pipeline;
   std::unique_ptr<GPUTexture> m_chroma_smoothing_texture;
+
+  std::unique_ptr<GPUPipeline> m_external_video_pipeline;
+  std::unique_ptr<GPUTexture> m_external_video_texture;
+  std::unique_ptr<GPUTexture> m_external_video_composite;
+  u32 m_external_video_serial = 0;
 
   std::unique_ptr<GPUPipeline> m_display_pipeline;
   std::unique_ptr<GPUPipeline> m_display_fsr1_rcas_pipeline;

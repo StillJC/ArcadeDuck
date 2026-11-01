@@ -23,6 +23,7 @@
 #include "core/arcade/systems/konami/gq/konami_gq_scsi.h"
 #include "core/arcade/systems/konami/gv/konami_gv_scsi.h"
 #include "core/arcade/systems/namco/system10/namco_system10.h"
+#include "core/arcade/systems/konami/twinkle/konami_twinkle.h"
 #include "core/arcade/systems/namco/system11/namco_system11.h"
 #include "core/arcade/systems/namco/system12/namco_system12.h"
 #include "core/arcade/systems/sony/zn/sony_zn.h"
@@ -1438,6 +1439,8 @@ u32 Bus::EXP1ReadHandler(VirtualMemoryAddress address)
       return UINT32_C(0xFFFFFFFF);
     }
   }
+  if (KonamiTwinkle::IsActive())
+    return KonamiTwinkle::ReadEXP1(u32(1) << static_cast<u32>(size), offset);
   u32 value;
   if (s_exp1_rom.empty())
   {
@@ -1651,6 +1654,11 @@ void Bus::EXP1WriteHandler(VirtualMemoryAddress address, u32 value)
       Konami::WriteGVWatchdog(value);
       return;
     }
+  }
+  if (KonamiTwinkle::IsActive())
+  {
+    KonamiTwinkle::WriteEXP1(u32(1) << static_cast<u32>(size), address & EXP1_MASK, value);
+    return;
   }
   WARNING_LOG("EXP1 write: 0x{:08X} <- 0x{:08X}", address, value);
 }
