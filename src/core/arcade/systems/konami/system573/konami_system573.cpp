@@ -238,6 +238,41 @@ constexpr std::array<AnalogInput, 4> HNDLCHMP_ANALOG = {{
   {3, 0, "Steering", 0x48, 0xb7},
 }};
 
+// The Marlin Challenge stick: Y on channel 0 (reversed), X on channel 1, 0x20-0xDF. The reel is a separate uPD4701
+// counter that is not modelled.
+constexpr std::array<AnalogInput, 2> FBAITMC_ANALOG = {{
+  {0, 0, "LeftStickY", 0xdf, 0x20},
+  {1, 0, "LeftStickX", 0x20, 0xdf},
+}};
+
+// Two players with six hand sensors each: upper left/right, and two rows (D1, D0) of lower left/right sensors.
+constexpr std::array<InputBit, 20> DMX_INPUTS = {{
+  {BASE_IO_MISC, 8, 0, "Coin"},          {BASE_IO_MISC, 9, 1, "Coin"},
+  {BASE_IO_JAMMA, 8, 0, "Button1"},      {BASE_IO_JAMMA, 9, 0, "Button2"},       {BASE_IO_JAMMA, 10, 0, "SelectLeft"},
+  {BASE_IO_JAMMA, 11, 0, "SelectRight"}, {BASE_IO_JAMMA, 12, 0, "Button3"},      {BASE_IO_JAMMA, 13, 0, "Button4"},
+  {BASE_IO_JAMMA, 15, 0, "Start"},
+  {BASE_IO_JAMMA, 0, 1, "Button1"},      {BASE_IO_JAMMA, 1, 1, "Button2"},       {BASE_IO_JAMMA, 2, 1, "SelectLeft"},
+  {BASE_IO_JAMMA, 3, 1, "SelectRight"},  {BASE_IO_JAMMA, 4, 1, "Button3"},       {BASE_IO_JAMMA, 5, 1, "Button4"},
+  {BASE_IO_JAMMA, 7, 1, "Start"},
+  {BASE_IO_EXTRA_P1, 8, 0, "Button5"},   {BASE_IO_EXTRA_P1, 9, 0, "Button6"},
+  {BASE_IO_EXTRA_P2, 8, 1, "Button5"},   {BASE_IO_EXTRA_P2, 9, 1, "Button6"},
+}};
+
+// Three congas (left, centre, right) with three pads each; every pad has two sensors, spread over IN1-IN3. The
+// second coin switch line carries one of the right conga's sensors.
+constexpr std::array<InputBit, 20> MAMBOAGG_INPUTS = {{
+  {BASE_IO_MISC, 8, 0, "Coin"},          {BASE_IO_JAMMA, 15, 0, "Start"},
+  {BASE_IO_JAMMA, 13, 0, "Button1"},     {BASE_IO_JAMMA, 7, 0, "Button1"},
+  {BASE_IO_JAMMA, 11, 0, "Button2"},     {BASE_IO_JAMMA, 2, 0, "Button2"},
+  {BASE_IO_MISC, 9, 0, "Button3"},       {BASE_IO_JAMMA, 5, 0, "Button3"},
+  {BASE_IO_JAMMA, 12, 0, "Button4"},     {BASE_IO_EXTRA_P1, 9, 0, "Button4"},
+  {BASE_IO_JAMMA, 0, 0, "Button5"},      {BASE_IO_JAMMA, 3, 0, "Button5"},
+  {BASE_IO_JAMMA, 4, 0, "Button6"},      {BASE_IO_EXTRA_P2, 9, 0, "Button6"},
+  {BASE_IO_JAMMA, 14, 0, "Button7"},     {BASE_IO_EXTRA_P1, 8, 0, "Button7"},
+  {BASE_IO_JAMMA, 10, 0, "Button8"},     {BASE_IO_JAMMA, 1, 0, "Button8"},
+  {BASE_IO_JAMMA, 6, 0, "Sensor"},       {BASE_IO_EXTRA_P2, 8, 0, "Sensor"},
+}};
+
 // Cabinet outputs per input profile, with the line wiring and names of MAME's output callbacks (ksys573.cpp).
 constexpr std::array<OutputLine, 16> DDR_OUTPUTS = {{
   {OutputSource::IOBoard, 0, "foot 1p up", true},       {OutputSource::IOBoard, 1, "foot 1p left", true},
@@ -287,8 +322,11 @@ constexpr std::array<OutputLine, 8> PNCHMN_OUTPUTS = {{
 
 constexpr u32 MAX_CABINET_OUTPUTS = 32;
 
-constexpr std::array<CabinetInputs, 9> CABINET_INPUTS = {{
+constexpr std::array<CabinetInputs, 12> CABINET_INPUTS = {{
   {"konami573", DEFAULT_INPUTS},
+  {"dmx", DMX_INPUTS},
+  {"fbaitmc", DEFAULT_INPUTS, FBAITMC_ANALOG},
+  {"mamboagg", MAMBOAGG_INPUTS},
   {"ddr", DEFAULT_INPUTS, {}, DDR_OUTPUTS}, // stage panels on the player directions, read through the stage boards
   {"ddrsolo", DDRSOLO_INPUTS, {}, DDRSOLO_OUTPUTS},
   {"drmn", DRMN_INPUTS, {}, DRMN_OUTPUTS},
