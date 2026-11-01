@@ -545,6 +545,81 @@ systems:
   # END ARCADEDUCK UNIVERSAL SYSTEM CATALOG 20260803
 
 controlLayouts:
+  fbaitmc_stick:
+    displayName: "Fisherman's Bait Marlin Challenge"
+    controllerType: "arcade"
+    joystickMode: "none"
+    bindings:
+      - key: "LeftStickX"
+        displayName: "Stick Left/Right"
+        kind: "axis"
+      - key: "LeftStickY"
+        displayName: "Stick Up/Down"
+        kind: "axis"
+
+  dmx_sensors:
+    displayName: "Dance Maniax Sensors"
+    controllerType: "arcade"
+    joystickMode: "none"
+    bindings:
+      - key: "Button3"
+        displayName: "Upper Left Sensor"
+        kind: "button"
+      - key: "Button4"
+        displayName: "Upper Right Sensor"
+        kind: "button"
+      - key: "Button1"
+        displayName: "Lower Left Sensor (D1)"
+        kind: "button"
+      - key: "Button2"
+        displayName: "Lower Right Sensor (D1)"
+        kind: "button"
+      - key: "Button5"
+        displayName: "Lower Left Sensor (D0)"
+        kind: "button"
+      - key: "Button6"
+        displayName: "Lower Right Sensor (D0)"
+        kind: "button"
+      - key: "SelectLeft"
+        displayName: "Select Left"
+        kind: "button"
+      - key: "SelectRight"
+        displayName: "Select Right"
+        kind: "button"
+
+  mamboagg_congas:
+    displayName: "Mambo a Go-Go Congas"
+    controllerType: "arcade"
+    joystickMode: "none"
+    bindings:
+      - key: "Button1"
+        displayName: "Left Conga Pad 1"
+        kind: "button"
+      - key: "Button4"
+        displayName: "Left Conga Pad 2"
+        kind: "button"
+      - key: "Button7"
+        displayName: "Left Conga Pad 3"
+        kind: "button"
+      - key: "Button2"
+        displayName: "Centre Conga Pad 1"
+        kind: "button"
+      - key: "Button5"
+        displayName: "Centre Conga Pad 2"
+        kind: "button"
+      - key: "Button8"
+        displayName: "Centre Conga Pad 3"
+        kind: "button"
+      - key: "Button3"
+        displayName: "Right Conga Pad 1"
+        kind: "button"
+      - key: "Button6"
+        displayName: "Right Conga Pad 2"
+        kind: "button"
+      - key: "Sensor"
+        displayName: "Right Conga Pad 3"
+        kind: "button"
+
   gtrfrks_guitar:
     displayName: "Guitar Freaks Guitar"
     controllerType: "arcade"
@@ -18472,6 +18547,9 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "fbaitmc_stick" }
     romRegions:
       - { id: "maincpu:rom", size: 0x80000, width: 32, endianness: "little" }
       - { id: "mcu", size: 0x8000, width: 8, endianness: "native" }
@@ -18514,6 +18592,9 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "fbaitmc_stick" }
     romRegions:
       - { id: "maincpu:rom", size: 0x80000, width: 32, endianness: "little" }
       - { id: "mcu", size: 0x8000, width: 8, endianness: "native" }
@@ -18556,6 +18637,9 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "fbaitmc_stick" }
     romRegions:
       - { id: "maincpu:rom", size: 0x80000, width: 32, endianness: "little" }
       - { id: "mcu", size: 0x8000, width: 8, endianness: "native" }
@@ -18598,6 +18682,9 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "fbaitmc_stick" }
     romRegions:
       - { id: "maincpu:rom", size: 0x80000, width: 32, endianness: "little" }
       - { id: "mcu", size: 0x8000, width: 8, endianness: "native" }
@@ -20654,6 +20741,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "dmx_sensors" }
+        - { type: "arcade", joystick: "none", layout: "dmx_sensors" }
     romRegions:
       - { id: "maincpu:rom", size: 0x80000, width: 32, endianness: "little" }
       - { id: "mcu", size: 0x8000, width: 8, endianness: "native" }
@@ -20699,6 +20790,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "dmx_sensors" }
+        - { type: "arcade", joystick: "none", layout: "dmx_sensors" }
     romRegions:
       - { id: "maincpu:rom", size: 0x80000, width: 32, endianness: "little" }
       - { id: "mcu", size: 0x8000, width: 8, endianness: "native" }
@@ -20744,6 +20839,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "dmx_sensors" }
+        - { type: "arcade", joystick: "none", layout: "dmx_sensors" }
     romRegions:
       - { id: "maincpu:rom", size: 0x80000, width: 32, endianness: "little" }
       - { id: "mcu", size: 0x8000, width: 8, endianness: "native" }
@@ -22733,6 +22832,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "dmx_sensors" }
+        - { type: "arcade", joystick: "none", layout: "dmx_sensors" }
     romRegions:
       - { id: "maincpu:rom", size: 0x80000, width: 32, endianness: "little" }
       - { id: "mcu", size: 0x8000, width: 8, endianness: "native" }
@@ -23142,6 +23245,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "dmx_sensors" }
+        - { type: "arcade", joystick: "none", layout: "dmx_sensors" }
     romRegions:
       - { id: "maincpu:rom", size: 0x80000, width: 32, endianness: "little" }
       - { id: "mcu", size: 0x8000, width: 8, endianness: "native" }
@@ -23190,6 +23297,9 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "mamboagg_congas" }
     romRegions:
       - { id: "maincpu:rom", size: 0x80000, width: 32, endianness: "little" }
       - { id: "mcu", size: 0x8000, width: 8, endianness: "native" }
@@ -23236,6 +23346,9 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "mamboagg_congas" }
     romRegions:
       - { id: "maincpu:rom", size: 0x80000, width: 32, endianness: "little" }
       - { id: "mcu", size: 0x8000, width: 8, endianness: "native" }
