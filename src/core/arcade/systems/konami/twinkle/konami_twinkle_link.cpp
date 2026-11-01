@@ -205,6 +205,8 @@ void Shutdown()
     SIO::AttachDevice(nullptr);
 
   s_transport.reset();
+  if (s_uart2_event)
+    s_uart2_event->Deactivate();
   s_uart2_event.reset();
   s_uart2_line.clear();
   s_outgoing.clear();

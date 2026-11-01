@@ -154,6 +154,11 @@ void SIO::Initialize()
 
 void SIO::Shutdown()
 {
+  // A byte still on the line leaves its event scheduled; it must leave the event list before it is destroyed.
+  if (s_tx_event)
+    s_tx_event->Deactivate();
+  if (s_line_event)
+    s_line_event->Deactivate();
   s_tx_event.reset();
   s_line_event.reset();
   s_device = nullptr;
