@@ -3398,6 +3398,96 @@ std::optional<SetPeripherals> LoadPeripherals(std::string_view archive_path, std
   return peripherals;
 }
 
+// Installers finish by writing a header at the start of the onboard flash: the product code in 8 bytes ("GE949"),
+// the BCD year and the version in 4 bytes ("JAC"). The second letter of the product code is the kit letter, which
+// differs between installation media and set (GC892 media install GE892), so it is not compared.
+constexpr u32 INSTALL_HEADER_PRODUCT_SIZE = 8;
+constexpr u32 INSTALL_HEADER_VERSION_OFFSET = 10;
+constexpr u32 INSTALL_HEADER_VERSION_SIZE = 4;
+
+std::optional<bool> HasInstalledSoftware(const Arcade::Database::GameDefinition& game, const LoadedStorage& storage,
+                                         std::string_view persistence_directory, Error* error)
+{
+  // "GE949 VER. JAC"
+  constexpr std::string_view VERSION_SEPARATOR = " VER. ";
+  const std::string_view revision = game.revision;
+  const size_t separator = revision.find(VERSION_SEPARATOR);
+  if (separator == std::string_view::npos || separator > INSTALL_HEADER_PRODUCT_SIZE ||
+      revision.size() < separator + VERSION_SEPARATOR.size() + 3)
+  {
+    Error::SetStringFmt(error, "Konami System 573 set '{}' has no revision to check its installation against.",
+                        game.id);
+    return std::nullopt;
+  }
+  const std::string_view product = revision.substr(0, separator);
+  const std::string_view version = revision.substr(separator + VERSION_SEPARATOR.size(), 3);
+
+  std::vector<u8> image;
+  if (!ReadPersistentImage(Path::Combine(persistence_directory, "flash"), INTERNAL_FLASH_SIZE, storage.internal_flash,
+                           &image, error))
+  {
+    return std::nullopt;
+  }
+
+  bool installed = true;
+  for (u32 i = 0; i < INSTALL_HEADER_PRODUCT_SIZE; i++)
+  {
+    const u8 expected = (i < product.size()) ? static_cast<u8>(product[i]) : 0;
+    installed &= (i == 1 || image[i] == expected);
+  }
+  for (u32 i = 0; i < INSTALL_HEADER_VERSION_SIZE; i++)
+  {
+    const u8 expected = (i < version.size()) ? static_cast<u8>(version[i]) : 0;
+    installed &= (image[INSTALL_HEADER_VERSION_OFFSET + i] == expected);
+  }
+
+  const auto printable = [](std::span<const u8> bytes) {
+    std::string text;
+    for (const u8 value : bytes)
+      text += (value >= 0x20 && value < 0x7f) ? static_cast<char>(value) : '.';
+    return text;
+  };
+  INFO_LOG("System 573 set '{}' expects {} {}; the flash holds '{}' version '{}'.", game.id, product, version,
+           printable(std::span<const u8>(image.data(), INSTALL_HEADER_PRODUCT_SIZE)),
+           printable(std::span<const u8>(image.data() + INSTALL_HEADER_VERSION_OFFSET, INSTALL_HEADER_VERSION_SIZE)));
+  if (!installed)
+    return false;
+
+  // PC cards the installer writes as well (database "installTargets") must not be left erased.
+  const std::string* targets = FindGameProperty(game, "installTargets");
+  if (!targets)
+    return true;
+
+  for (const std::string_view target : StringUtil::SplitString(*targets, ',', true))
+  {
+    if (target == "flash")
+      continue;
+
+    const u32 slot = (target == "pccard1") ? 0 : 1;
+    const PCCardType type = (slot == 0) ? storage.pccard1_type : storage.pccard2_type;
+    if ((target != "pccard1" && target != "pccard2") || type == PCCardType::None)
+    {
+      Error::SetStringFmt(error, "Konami System 573 set '{}' has an unusable install target '{}'.", game.id, target);
+      return std::nullopt;
+    }
+
+    if (!ReadPersistentImage(Path::Combine(persistence_directory, slot == 0 ? "pccard1" : "pccard2"),
+                             static_cast<size_t>(GetPCCardCapacityMB(type)) << 20,
+                             (slot == 0) ? storage.pccard1 : storage.pccard2, &image, error))
+    {
+      return std::nullopt;
+    }
+
+    if (std::all_of(image.begin(), image.end(), [](u8 value) { return value == UINT8_C(0xff); }))
+    {
+      INFO_LOG("System 573 set '{}': {} is erased.", game.id, target);
+      return false;
+    }
+  }
+
+  return true;
+}
+
 void LogSetContent(const LoadedStorage& storage, const SetPeripherals& peripherals)
 {
   const auto describe_cassette = [](const SecurityCassette& cassette) {

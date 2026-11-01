@@ -18,6 +18,9 @@ namespace KonamiSystem573 {
 // seed yields an erased (0xFF) image. An existing file of the wrong size is rejected rather than resized.
 bool LoadPersistentImage(std::string_view path, size_t size, std::span<const u8> seed, std::vector<u8>* data,
                          Error* error);
+// The image LoadPersistentImage() would return, without creating the file.
+bool ReadPersistentImage(std::string_view path, size_t size, std::span<const u8> seed, std::vector<u8>* data,
+                         Error* error);
 bool SavePersistentImage(std::string_view path, std::span<const u8> data, Error* error);
 
 // An array of Fujitsu 29F016A flash chips as wired on the System 573 main board and its PCMCIA cards.

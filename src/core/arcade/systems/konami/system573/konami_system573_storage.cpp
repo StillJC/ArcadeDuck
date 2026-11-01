@@ -102,6 +102,16 @@ constexpr s64 YearFromRegister(u32 value)
 bool LoadPersistentImage(std::string_view path, size_t size, std::span<const u8> seed, std::vector<u8>* data,
                          Error* error)
 {
+  const bool existed = FileSystem::FileExists(std::string(path).c_str());
+  if (!ReadPersistentImage(path, size, seed, data, error))
+    return false;
+
+  return existed || SavePersistentImage(path, *data, error);
+}
+
+bool ReadPersistentImage(std::string_view path, size_t size, std::span<const u8> seed, std::vector<u8>* data,
+                         Error* error)
+{
   const std::string path_string(path);
   if (FileSystem::FileExists(path_string.c_str()))
   {
@@ -131,7 +141,7 @@ bool LoadPersistentImage(std::string_view path, size_t size, std::span<const u8>
   if (!seed.empty())
     std::copy(seed.begin(), seed.end(), data->begin());
 
-  return SavePersistentImage(path, *data, error);
+  return true;
 }
 
 bool SavePersistentImage(std::string_view path, std::span<const u8> data, Error* error)

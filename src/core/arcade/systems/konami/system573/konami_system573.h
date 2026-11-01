@@ -259,6 +259,11 @@ std::optional<SetPeripherals> LoadPeripherals(std::string_view archive_path, std
                                               const Arcade::Database::GameDefinition& game,
                                               const Arcade::Database::SystemDefinition& system, Error* error);
 
+// Whether the persistent storage in persistence_directory holds the software of the set's revision, as its
+// installation disc installs it. Empty on error.
+std::optional<bool> HasInstalledSoftware(const Arcade::Database::GameDefinition& game, const LoadedStorage& storage,
+                                         std::string_view persistence_directory, Error* error);
+
 // Logs what the set provides, one line, once the content has been loaded.
 void LogSetContent(const LoadedStorage& storage, const SetPeripherals& peripherals);
 
