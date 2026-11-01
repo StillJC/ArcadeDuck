@@ -117,6 +117,8 @@ struct DiscImage
 
 struct SetPeripherals
 {
+  // MAME input profile of the cabinet wiring (database "inputProfile").
+  std::string input_profile;
   std::vector<SubBoardContent> sub_boards;
   DiscImage install_disc;
   DiscImage multisession_disc;

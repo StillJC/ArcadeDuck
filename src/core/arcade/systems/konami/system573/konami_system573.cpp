@@ -73,13 +73,86 @@ constexpr u16 BASE_IO_MISC_JVS_READY = UINT16_C(0x0010);
 constexpr u32 BASE_IO_JVS_RECEIVE = 0x0a;
 constexpr u16 BASE_IO_MISC_SERVICE = UINT16_C(0x1000);
 constexpr u16 BASE_IO_EXTRA_TEST = UINT16_C(0x0400);
-constexpr u64 OPERATOR_SAMPLE_INTERVAL = System::MASTER_CLOCK / 1000;
+constexpr u64 INPUT_SAMPLE_INTERVAL = System::MASTER_CLOCK / 1000;
+constexpr u32 BASE_IO_MISC = 0x06;
+constexpr u32 BASE_IO_JAMMA = 0x08;
+constexpr u32 BASE_IO_EXTRA_P1 = 0x0c;
+constexpr u32 BASE_IO_EXTRA_P2 = 0x0e;
 constexpr u16 BASE_IO_STATUS_SERIAL_LINE = UINT16_C(0x4000);
 constexpr u16 BASE_IO_STATUS_STARTUP_CDROM = UINT16_C(0x0008);
 constexpr u16 BANK_CONTROL_ZS01_SDA = UINT16_C(0x0040);
 constexpr u32 CASSETTE_SLOT_COUNT = 2;
 constexpr u32 CASSETTE_GAME = 0;
 constexpr u32 CASSETTE_INSTALL = 1;
+
+// Player controls wired to the base I/O input registers, per MAME input profile (database "inputProfile"). The
+// inputs are active low. Profiles not listed here have no player controls on these registers yet.
+struct InputBit
+{
+  u8 reg;
+  u8 bit;
+  u8 port;
+  std::string_view key;
+};
+
+struct CabinetInputs
+{
+  std::string_view input_profile;
+  std::span<const InputBit> bits;
+};
+
+constexpr std::array<InputBit, 24> DEFAULT_INPUTS = {{
+  {BASE_IO_MISC, 8, 0, "Coin"},       {BASE_IO_MISC, 9, 1, "Coin"},
+  {BASE_IO_JAMMA, 8, 0, "Left"},      {BASE_IO_JAMMA, 9, 0, "Right"},     {BASE_IO_JAMMA, 10, 0, "Up"},
+  {BASE_IO_JAMMA, 11, 0, "Down"},     {BASE_IO_JAMMA, 12, 0, "Button1"},  {BASE_IO_JAMMA, 13, 0, "Button2"},
+  {BASE_IO_JAMMA, 14, 0, "Button3"},  {BASE_IO_JAMMA, 15, 0, "Start"},
+  {BASE_IO_JAMMA, 0, 1, "Left"},      {BASE_IO_JAMMA, 1, 1, "Right"},     {BASE_IO_JAMMA, 2, 1, "Up"},
+  {BASE_IO_JAMMA, 3, 1, "Down"},      {BASE_IO_JAMMA, 4, 1, "Button1"},   {BASE_IO_JAMMA, 5, 1, "Button2"},
+  {BASE_IO_JAMMA, 6, 1, "Button3"},   {BASE_IO_JAMMA, 7, 1, "Start"},
+  {BASE_IO_EXTRA_P1, 8, 0, "Button4"}, {BASE_IO_EXTRA_P1, 9, 0, "Button5"}, {BASE_IO_EXTRA_P1, 11, 0, "Button6"},
+  {BASE_IO_EXTRA_P2, 8, 1, "Button4"}, {BASE_IO_EXTRA_P2, 9, 1, "Button5"}, {BASE_IO_EXTRA_P2, 11, 1, "Button6"},
+}};
+
+// Three players with red, green and blue buttons; the third player uses the first player's stick lines.
+constexpr std::array<InputBit, 14> HYPERBBC_INPUTS = {{
+  {BASE_IO_MISC, 8, 0, "Coin"},      {BASE_IO_MISC, 9, 1, "Coin"},
+  {BASE_IO_JAMMA, 8, 2, "Button1"},  {BASE_IO_JAMMA, 9, 2, "Button3"},  {BASE_IO_JAMMA, 10, 2, "Start"},
+  {BASE_IO_JAMMA, 11, 2, "Button2"}, {BASE_IO_JAMMA, 12, 0, "Button1"}, {BASE_IO_JAMMA, 13, 0, "Button2"},
+  {BASE_IO_JAMMA, 14, 0, "Button3"}, {BASE_IO_JAMMA, 15, 0, "Start"},
+  {BASE_IO_JAMMA, 4, 1, "Button1"},  {BASE_IO_JAMMA, 5, 1, "Button2"},  {BASE_IO_JAMMA, 6, 1, "Button3"},
+  {BASE_IO_JAMMA, 7, 1, "Start"},
+}};
+
+// Two players; the second player's buttons and start use the first player's stick lines.
+constexpr std::array<InputBit, 10> HYPBBC2P_INPUTS = {{
+  {BASE_IO_MISC, 8, 0, "Coin"},      {BASE_IO_MISC, 9, 1, "Coin"},
+  {BASE_IO_JAMMA, 8, 1, "Button1"},  {BASE_IO_JAMMA, 9, 1, "Button3"},  {BASE_IO_JAMMA, 10, 1, "Start"},
+  {BASE_IO_JAMMA, 11, 1, "Button2"}, {BASE_IO_JAMMA, 12, 0, "Button1"}, {BASE_IO_JAMMA, 13, 0, "Button2"},
+  {BASE_IO_JAMMA, 14, 0, "Button3"}, {BASE_IO_JAMMA, 15, 0, "Start"},
+}};
+
+// The pads are read through the cassette's analog interface, not these registers.
+constexpr std::array<InputBit, 4> PNCHMN_INPUTS = {{
+  {BASE_IO_MISC, 8, 0, "Coin"}, {BASE_IO_JAMMA, 0, 0, "SelectLeft"}, {BASE_IO_JAMMA, 1, 0, "SelectRight"},
+  {BASE_IO_JAMMA, 15, 0, "Start"},
+}};
+
+constexpr std::array<CabinetInputs, 4> CABINET_INPUTS = {{
+  {"konami573", DEFAULT_INPUTS},
+  {"hyperbbc", HYPERBBC_INPUTS},
+  {"hypbbc2p", HYPBBC2P_INPUTS},
+  {"pnchmn", PNCHMN_INPUTS},
+}};
+
+[[nodiscard]] std::span<const InputBit> FindCabinetInputs(std::string_view input_profile)
+{
+  for (const CabinetInputs& cabinet : CABINET_INPUTS)
+  {
+    if (cabinet.input_profile == input_profile)
+      return cabinet.bits;
+  }
+  return {};
+}
 
 constexpr u8 ATA_STATUS_BSY = UINT8_C(0x80);
 constexpr u8 ATA_STATUS_DRDY = UINT8_C(0x40);
@@ -1622,9 +1695,12 @@ struct RuntimeState
   std::optional<DigitalIOBoard> dio;
   std::optional<MultisessionUnit> msu;
   JVSBus jvs;
-  u64 operator_sample_tick = 0;
+  u64 input_sample_tick = 0;
   bool test_pressed = false;
   bool service_pressed = false;
+  std::span<const InputBit> cabinet_inputs;
+  // Pressed player inputs per base I/O register, indexed by (offset - BASE_IO_MISC) / 2.
+  std::array<u16, 5> player_pressed = {};
   u32 inserted_cassette = CASSETTE_GAME;
   bool startup_from_cdrom = false;
   u16 security_latch = 0;
@@ -2447,17 +2523,24 @@ bool WriteSecurityLatch(u32 width, u32 byte_offset, u32 value)
   return true;
 }
 
-// The test and service switches of the operator panel are active low inputs. They are sampled at most once per
-// millisecond because the registers are read in tight polling loops.
-static void SampleOperatorSwitches(RuntimeState& runtime)
+// The operator switches and player controls are active low inputs. They are sampled at most once per millisecond
+// because the registers are read in tight polling loops.
+static void SampleCabinetInputs(RuntimeState& runtime)
 {
   const u64 now = static_cast<u64>(System::GetGlobalTickCounter());
-  if ((now - runtime.operator_sample_tick) < OPERATOR_SAMPLE_INTERVAL)
+  if ((now - runtime.input_sample_tick) < INPUT_SAMPLE_INTERVAL)
     return;
 
-  runtime.operator_sample_tick = now;
+  runtime.input_sample_tick = now;
   runtime.test_pressed = ArcadeInput::IsOperatorPressed("Test");
   runtime.service_pressed = ArcadeInput::IsOperatorPressed("Service");
+
+  runtime.player_pressed = {};
+  for (const InputBit& input : runtime.cabinet_inputs)
+  {
+    if (ArcadeInput::IsDigitalPressed(input.port, input.key))
+      runtime.player_pressed[(input.reg - BASE_IO_MISC) / 2] |= static_cast<u16>(1u << input.bit);
+  }
 }
 
 [[nodiscard]] u32 ReadBaseIO(u32 width, u32 byte_offset)
@@ -2487,21 +2570,29 @@ static void SampleOperatorSwitches(RuntimeState& runtime)
         value = static_cast<u16>(value | BASE_IO_MISC_JVS_SENSE);
       if (s_runtime->jvs.IsReplyReady())
         value = static_cast<u16>(value | BASE_IO_MISC_JVS_READY);
-      SampleOperatorSwitches(*s_runtime);
+      SampleCabinetInputs(*s_runtime);
       if (s_runtime->service_pressed)
         value = static_cast<u16>(value & ~BASE_IO_MISC_SERVICE);
     }
     else if (register_offset == 0x0c)
     {
-      SampleOperatorSwitches(*s_runtime);
+      SampleCabinetInputs(*s_runtime);
       if (s_runtime->test_pressed)
         value = static_cast<u16>(value & ~BASE_IO_EXTRA_TEST);
+    }
+    else if (register_offset == BASE_IO_JAMMA || register_offset == BASE_IO_EXTRA_P2)
+    {
+      SampleCabinetInputs(*s_runtime);
     }
     else if (register_offset == BASE_IO_JVS_RECEIVE)
     {
       // Each 16-bit read takes the next word of the reply.
       value = (width == 1) ? UINT16_C(0) : s_runtime->jvs.ReadWord();
+      return value;
     }
+
+    if (register_offset >= BASE_IO_MISC && register_offset <= BASE_IO_EXTRA_P2)
+      value = static_cast<u16>(value & ~s_runtime->player_pressed[(register_offset - BASE_IO_MISC) / 2]);
     return value;
   };
 
@@ -2909,6 +3000,8 @@ std::optional<SetPeripherals> LoadPeripherals(std::string_view archive_path, std
                                               const Arcade::Database::SystemDefinition& system, Error* error)
 {
   SetPeripherals peripherals;
+  if (const std::string* input_profile = FindGameProperty(game, "inputProfile"))
+    peripherals.input_profile = *input_profile;
 
   const auto locate_disc = [&](std::string_view role) {
     DiscImage disc;
@@ -3218,6 +3311,7 @@ bool Initialize(const BIOS::Image& bios, const H8Response& h8_response, LoadedSt
 
   s_runtime->base_io.SetH8Response(h8_response);
   s_runtime->peripherals = std::move(peripherals);
+  s_runtime->cabinet_inputs = FindCabinetInputs(s_runtime->peripherals.input_profile);
   InitializeExpansionBoards(*s_runtime);
   InitializeJVS(*s_runtime);
   s_runtime->atapi.SetMedia(std::move(media));
@@ -3246,9 +3340,9 @@ void Reset()
 
   s_runtime->base_io.Reset();
 
-  // System 573 cabinet inputs are electrically active-low. Present the
-  // verified inactive levels until host input plumbing is connected; zeroing
-  // these registers makes TEST, START, coins and JAMMA controls appear held.
+  // System 573 cabinet inputs are electrically active-low. These are the
+  // released levels; pressed controls clear their bits when the registers are
+  // read. Zeroing them makes TEST, START, coins and JAMMA controls appear held.
   BaseIOInputs inputs{};
   inputs.status = UINT16_C(0x1007);        // DIP1/2/3 off, startup device=flash, network off.
   if (s_runtime->startup_from_cdrom)
@@ -3281,9 +3375,10 @@ void Reset()
   if (s_runtime->msu.has_value())
     s_runtime->msu->Reset();
   s_runtime->jvs.Reset();
-  s_runtime->operator_sample_tick = 0;
+  s_runtime->input_sample_tick = 0;
   s_runtime->test_pressed = false;
   s_runtime->service_pressed = false;
+  s_runtime->player_pressed = {};
   s_runtime->atapi.Reset();
 }
 
