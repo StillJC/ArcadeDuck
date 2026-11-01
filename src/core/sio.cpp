@@ -8,6 +8,7 @@
 #include "core/arcade/systems/konami/konami.h"
 #include "core/arcade/systems/konami/twinkle/konami_twinkle.h"
 #include "interrupt_controller.h"
+#include "system.h"
 #include "timing_event.h"
 
 #include "util/state_wrapper.h"
@@ -71,6 +72,7 @@ union SIO_MODE
 };
 
 constexpr u32 RX_FIFO_SIZE = 8;
+constexpr std::array<u32, 4> PRESCALER = {1, 1, 16, 64};
 constexpr u32 LINE_QUEUE_SIZE = 256;
 
 template<u32 SIZE>
@@ -395,13 +397,21 @@ TickCount SIO::GetCharacterTicks()
 {
   // One bit lasts the reload value times the prescaler in system clocks. The frame is the start bit, the data bits, the
   // parity bit if enabled, and the stop bit(s).
-  static constexpr std::array<u32, 4> PRESCALER = {1, 1, 16, 64};
   static constexpr std::array<u32, 4> STOP_HALF_BITS = {2, 2, 3, 4};
 
   const u32 half_bits = 2 * (1 + 5 + s_SIO_MODE.character_length + (s_SIO_MODE.parity_enable ? 1 : 0)) +
                         STOP_HALF_BITS[s_SIO_MODE.stop_bit_length];
   const u64 bit_ticks = static_cast<u64>(std::max<u16>(s_SIO_BAUD, 1)) * PRESCALER[s_SIO_MODE.reload_factor];
   return static_cast<TickCount>(std::max<u64>(bit_ticks * half_bits / 2, 1));
+}
+
+u32 SIO::GetBitRate()
+{
+  if (s_SIO_BAUD == 0)
+    return 0;
+
+  return static_cast<u32>(static_cast<u64>(System::MASTER_CLOCK) /
+                          (static_cast<u64>(s_SIO_BAUD) * PRESCALER[s_SIO_MODE.reload_factor]));
 }
 
 // The transmit interrupt follows the data register: it is raised each time the register has been emptied into the

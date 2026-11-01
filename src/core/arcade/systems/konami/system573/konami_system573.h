@@ -122,6 +122,8 @@ struct SetPeripherals
   std::vector<SubBoardContent> sub_boards;
   // Link kits fit a security plate to the memory card reader (database "readerSecurityPlate").
   bool reader_security_plate = false;
+  // System Link session of the beatmania IIDX Club link on SIO1 (database "clubLinkVersion"); empty without one.
+  std::string club_link_session;
   DiscImage install_disc;
   DiscImage multisession_disc;
 };
@@ -269,6 +271,9 @@ bool Initialize(const BIOS::Image& bios, const H8Response& h8_response, LoadedSt
 void Reset();
 void Shutdown();
 [[nodiscard]] bool IsActive();
+
+// Exchanges the linked cabinets' serial traffic once per frame.
+void ProcessFrame();
 
 // Routes one frame of the drive's CD audio to the line outputs according to its audio control page.
 void MixCDAudioFrame(s16 left, s16 right, s32* output_left, s32* output_right);

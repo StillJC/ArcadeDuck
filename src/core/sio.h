@@ -45,4 +45,8 @@ void QueueReceiveByte(u8 data);
 /// The number of bytes that can still be queued before QueueReceiveByte() drops them.
 u32 GetReceiveQueueSpace();
 
+/// The line rate the port is programmed for, in bit/s, from the system clock, the MODE prescaler and the BAUD
+/// divisor. The transmitter does not wait for CTS; the guest reads CTS from the status register.
+u32 GetBitRate();
+
 } // namespace SIO

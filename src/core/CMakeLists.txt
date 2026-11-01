@@ -13,6 +13,8 @@ add_library(core
   arcade/arcade_input.h
   arcade/arcade_link.cpp
   arcade/arcade_link.h
+  arcade/arcade_serial_link.cpp
+  arcade/arcade_serial_link.h
   arcade/arcade_machine_handler.cpp
   arcade/arcade_machine_handler.h
   arcade/arcade_rom_loader.cpp
@@ -309,6 +311,8 @@ add_library(core
   arcade/systems/konami/system573/konami_system573_dio.h
   arcade/systems/konami/system573/konami_system573_jvs.cpp
   arcade/systems/konami/system573/konami_system573_jvs.h
+  arcade/systems/konami/system573/konami_system573_link.cpp
+  arcade/systems/konami/system573/konami_system573_link.h
   arcade/systems/konami/system573/konami_system573_msu.cpp
   arcade/systems/konami/system573/konami_system573_msu.h
   arcade/systems/konami/system573/konami_system573_punch.cpp

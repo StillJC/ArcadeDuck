@@ -15,6 +15,10 @@ enum class Port : u8
   UART2,
 };
 
+/// The DDR side of each Club generation joins the same session.
+inline constexpr const char* CLUB_1_SESSION = "iidx-ddr-club-1";
+inline constexpr const char* CLUB_2_SESSION = "iidx-ddr-club-2";
+
 /// Attaches the link when System Link is enabled.
 void Initialize(Port port);
 void Reset();

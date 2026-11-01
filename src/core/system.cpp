@@ -2428,6 +2428,9 @@ void System::FrameDone()
   if (SonyZN::IsActive())
     SonyZN::ProcessFrame();
 
+  if (KonamiSystem573::IsActive())
+    KonamiSystem573::ProcessFrame();
+
   if (KonamiTwinkle::IsActive() && KonamiTwinkle::ProcessFrame())
   {
     ResetSystem();

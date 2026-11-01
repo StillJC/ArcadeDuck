@@ -7,11 +7,13 @@
 #include "core/arcade/systems/konami/system573/konami_system573_cdda.h"
 #include "core/arcade/systems/konami/system573/konami_system573_dio.h"
 #include "core/arcade/systems/konami/system573/konami_system573_jvs.h"
+#include "core/arcade/systems/konami/system573/konami_system573_link.h"
 #include "core/arcade/systems/konami/system573/konami_system573_msu.h"
 #include "core/arcade/systems/konami/system573/konami_system573_punch.h"
 #include "core/arcade/systems/konami/system573/konami_system573_security.h"
 #include "core/arcade/systems/konami/system573/konami_system573_stage.h"
 #include "core/arcade/systems/konami/system573/konami_system573_storage.h"
+#include "core/arcade/systems/konami/twinkle/konami_twinkle_link.h"
 
 #include "core/arcade/arcade_database.h"
 #include "core/arcade/arcade_input.h"
@@ -1912,6 +1914,7 @@ struct RuntimeState
   // Last published value of each cabinet output, -1 before the first.
   std::array<s8, MAX_CABINET_OUTPUTS> output_values{};
   std::optional<MultisessionUnit> msu;
+  std::optional<ClubLink> club_link;
   JVSBus jvs;
   u64 input_sample_tick = 0;
   bool test_pressed = false;
@@ -3301,6 +3304,16 @@ std::optional<SetPeripherals> LoadPeripherals(std::string_view archive_path, std
     peripherals.reader_security_plate = true;
   }
 
+  if (const std::string* club = FindGameProperty(game, "clubLinkVersion"))
+  {
+    if (*club != "2")
+    {
+      Error::SetStringFmt(error, "Konami System 573 set '{}' has unsupported clubLinkVersion '{}'.", game.id, *club);
+      return std::nullopt;
+    }
+    peripherals.club_link_session = KonamiTwinkleLink::CLUB_2_SESSION;
+  }
+
   const auto locate_disc = [&](std::string_view role) {
     DiscImage disc;
     if (const Arcade::Database::MediaDefinition* media = Arcade::Database::GetMediaByRole(game, role))
@@ -3628,6 +3641,11 @@ bool Initialize(const BIOS::Image& bios, const H8Response& h8_response, LoadedSt
   s_runtime->cabinet_inputs = FindCabinetInputs(s_runtime->peripherals.input_profile);
   InitializeExpansionBoards(*s_runtime);
   InitializeJVS(*s_runtime);
+  if (!s_runtime->peripherals.club_link_session.empty() && !s_runtime->msu.has_value() &&
+      !s_runtime->club_link.emplace().Open(s_runtime->peripherals.club_link_session))
+  {
+    s_runtime->club_link.reset();
+  }
   s_runtime->atapi.SetMedia(std::move(media));
   s_atapi_trace_count = 0;
   s_storage_trace_count = 0;
@@ -3697,6 +3715,8 @@ void Reset()
   s_runtime->output_values.fill(-1);
   if (s_runtime->msu.has_value())
     s_runtime->msu->Reset();
+  if (s_runtime->club_link.has_value())
+    s_runtime->club_link->Reset();
   s_runtime->jvs.Reset();
   s_runtime->input_sample_tick = 0;
   s_runtime->test_pressed = false;
@@ -3721,6 +3741,12 @@ void Shutdown()
 bool IsActive()
 {
   return s_runtime.has_value();
+}
+
+void ProcessFrame()
+{
+  if (s_runtime.has_value() && s_runtime->club_link.has_value())
+    s_runtime->club_link->ProcessFrame();
 }
 
 void MixCDAudioFrame(s16 left, s16 right, s32* output_left, s32* output_right)

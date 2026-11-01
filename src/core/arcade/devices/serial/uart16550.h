@@ -44,6 +44,9 @@ public:
   // How long one character takes on the line with the programmed divisor and format.
   TickCount GetCharacterTicks() const;
 
+  // The line rate the divisor selects, in bit/s; 0 while the divisor is 0.
+  u32 GetBitRate() const { return (m_divisor != 0) ? (m_clock_hz / (16 * static_cast<u32>(m_divisor))) : 0; }
+
   bool IsInterruptPending() const;
 
 private:

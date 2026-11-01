@@ -19032,6 +19032,7 @@ games:
     status: "working"
     minPlayers: 1
     maxPlayers: 2
+    supportsSystemLink: true
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
     controls:
       ports:
@@ -19061,6 +19062,7 @@ games:
       gameCassette: "x76f041"
       subBoards: "analog_io,k573_mcr"
       readerSecurityPlate: "synthetic"
+      clubLinkVersion: "2"
       inputProfile: "ddr"
       stateClass: "ddr_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"

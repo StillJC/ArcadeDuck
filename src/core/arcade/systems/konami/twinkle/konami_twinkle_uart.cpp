@@ -126,4 +126,9 @@ TickCount GetCharacterTicks()
   return s_uart.GetCharacterTicks();
 }
 
+u32 GetBitRate()
+{
+  return s_uart.GetBitRate();
+}
+
 } // namespace KonamiTwinkleUART
