@@ -727,6 +727,12 @@ controlLayouts:
       - key: "Right"
         displayName: "Right Panel"
         kind: "button"
+      - key: "Button2"
+        displayName: "Select Left"
+        kind: "button"
+      - key: "Button3"
+        displayName: "Select Right"
+        kind: "button"
 
   driving_generic:
     displayName: "Generic Driving / Racing"
