@@ -13,7 +13,9 @@ namespace KonamiSystem573 {
 
 enum class JVSDeviceType : u8
 {
-  MemoryCardReader, // "White I/O" board of the memory card reader
+  // "White I/O" board of the memory card reader (GE885). Its boot ROM loads RAM and starts firmware that the game
+  // uploads; the firmware runs the memory card ports and the security plate.
+  MemoryCardReader,
 };
 
 // JVS bus behind the packet buffers of the main board.
@@ -61,6 +63,13 @@ private:
     u8 address = UNASSIGNED;
     u8 reset_count = 0;
     Reply last_reply;
+
+    // Memory card reader: RAM the host loads through the boot ROM, whether the uploaded firmware runs, and the
+    // firmware's status word.
+    std::vector<u8> ram;
+    bool firmware_running = false;
+    u16 status = 0;
+    std::array<std::array<u8, 8>, 2> plate_password{};
   };
 
   enum class CommandResult : u8
@@ -73,6 +82,9 @@ private:
   void ProcessPacket(u8 destination, std::span<const u8> commands);
   void ProcessNode(Node& node, std::span<const u8> commands, bool send_reply);
   [[nodiscard]] CommandResult ExecuteCommand(Node& node, std::span<const u8> command, u32& consumed, Reply& reply);
+  [[nodiscard]] CommandResult ExecuteReaderCommand(Node& node, std::span<const u8> command, u32& consumed,
+                                                   Reply& reply);
+  static void ResetReader(Node& node);
   void QueueReply(const Reply& reply);
   void ClearReply();
 

@@ -32,6 +32,55 @@ constexpr u8 STATUS_NORMAL = 0x01;
 constexpr u8 STATUS_UNKNOWN_COMMAND = 0x02;
 constexpr u8 STATUS_OVERFLOW = 0x04;
 constexpr u8 REPORT_NORMAL = 0x01;
+constexpr u8 REPORT_PARAMETER_ERROR = 0x02;
+constexpr u8 REPORT_BUSY = 0x04;
+
+// Memory card reader boot ROM (885A01) vendor command and the commands of the firmware the game uploads with it.
+constexpr u8 CMD_READER_RAM = 0x70;
+constexpr u8 RAM_SUB_READ = 0x00;
+constexpr u8 RAM_SUB_WRITE = 0x01;
+constexpr u8 RAM_SUB_EXECUTE = 0x02;
+constexpr u8 CMD_READER_STATUS = 0x71;
+constexpr u8 CMD_READER_PLATE = 0x72;
+constexpr u8 CMD_READER_CARD_START = 0x73;
+constexpr u8 CMD_READER_CARD_READ = 0x74;
+constexpr u8 CMD_READER_CARD_WRITE = 0x75;
+constexpr u8 CMD_READER_CARD_CLEAR = 0x76;
+constexpr u8 CMD_READER_PAD = 0x77;
+
+constexpr u32 READER_RAM_SIZE = 0x80000;
+constexpr u32 READER_TRANSFER_MAX = 0x80;
+constexpr u32 CARD_SECTOR_SIZE = 128;
+constexpr u32 CARD_SECTORS = 0x400;
+constexpr u32 PLATE_SIZE = 0x200;
+constexpr u32 PLATE_CONFIG_SIZE = 5;
+
+// Firmware status word (71). Error bits 0x001E are sticky until 76.
+constexpr u16 READER_NOT_STARTED = 0x0001;
+constexpr u16 READER_CARD_NO_RESPONSE = 0x0002;
+constexpr u16 READER_CARD_WRITE_FAILED = 0x0004;
+constexpr u16 READER_CARD_ERRORS = 0x001e;
+constexpr u16 READER_PLATE_NO_DEVICE = 0x0020;
+constexpr u16 READER_PLATE_ERRORS = 0x0060;
+constexpr u16 READER_STARTING = 0x0100;
+constexpr u16 READER_CARD_BUSY = 0x0600;
+constexpr u16 READER_PLATE_BUSY = 0x7800;
+constexpr u16 READER_PLATE_READ_WRITE_BUSY = 0x0800;
+constexpr u16 READER_PLATE_CONFIG_BUSY = 0x1000;
+constexpr u16 READER_PLATE_MASS_PROGRAM_BUSY = 0x2000;
+constexpr u16 READER_PLATE_PASSWORD_BUSY = 0x4000;
+// Completion of a card job keeps everything but the busy bits and 0x8000, then adds the result's bit.
+constexpr u16 READER_CARD_COMPLETION_KEEP = 0x79ff;
+
+[[nodiscard]] u32 ReadBE16(std::span<const u8> data, u32 offset)
+{
+  return (static_cast<u32>(data[offset]) << 8) | data[offset + 1];
+}
+
+[[nodiscard]] u32 ReadBE24(std::span<const u8> data, u32 offset)
+{
+  return (static_cast<u32>(data[offset]) << 16) | (static_cast<u32>(data[offset + 1]) << 8) | data[offset + 2];
+}
 
 struct DeviceProfile
 {
@@ -83,6 +132,11 @@ void JVSBus::Reset()
     node.address = UNASSIGNED;
     node.reset_count = 0;
     node.last_reply.size = 0;
+    if (node.type == JVSDeviceType::MemoryCardReader)
+    {
+      std::fill(node.ram.begin(), node.ram.end(), 0);
+      ResetReader(node);
+    }
   }
 
   m_tx_size = 0;
@@ -94,6 +148,19 @@ void JVSBus::AddDevice(JVSDeviceType type)
 {
   Node& node = m_nodes.emplace_back();
   node.type = type;
+  if (type == JVSDeviceType::MemoryCardReader)
+  {
+    node.ram.assign(READER_RAM_SIZE, 0);
+    ResetReader(node);
+  }
+}
+
+// The boot ROM runs; the uploaded firmware starts with the card subsystem not started.
+void JVSBus::ResetReader(Node& node)
+{
+  node.firmware_running = false;
+  node.status = READER_NOT_STARTED;
+  node.plate_password = {};
 }
 
 bool JVSBus::GetSense() const
@@ -205,11 +272,17 @@ void JVSBus::ProcessNode(Node& node, std::span<const u8> commands, bool send_rep
     if (commands.size() != 2 || commands[1] != CMD_RESET_ARGUMENT)
       return;
 
+    // The reader firmware ignores a reset while a card transfer runs; otherwise it restarts the boot ROM.
+    if (node.firmware_running && (node.status & READER_CARD_BUSY) != 0)
+      return;
+
     if (++node.reset_count >= 2)
     {
       node.address = UNASSIGNED;
       node.reset_count = 0;
       node.last_reply.size = 0;
+      if (node.type == JVSDeviceType::MemoryCardReader)
+        node.firmware_running = false;
     }
     return;
   }
@@ -277,6 +350,221 @@ JVSBus::CommandResult JVSBus::ExecuteCommand(Node& node, std::span<const u8> com
     case CMD_FEATURES:
       // The list of functions ends with 0.
       return (reply.Append(REPORT_NORMAL) && reply.Append(0)) ? CommandResult::Ok : CommandResult::Overflow;
+
+    default:
+      if (node.type == JVSDeviceType::MemoryCardReader)
+        return ExecuteReaderCommand(node, command, consumed, reply);
+      return CommandResult::Unknown;
+  }
+}
+
+// Vendor commands of the memory card reader. The boot ROM knows only 70 (RAM read, write and execute); 70 02 starts
+// the uploaded firmware, which keeps the node address and adds 71-77; its reset returns to the boot ROM without an
+// address. Firmware jobs complete at once.
+// No memory card is inserted and no security plate is fitted, so card jobs end with "no response" and plate jobs
+// with "no device".
+JVSBus::CommandResult JVSBus::ExecuteReaderCommand(Node& node, std::span<const u8> command, u32& consumed,
+                                                   Reply& reply)
+{
+  const auto report = [&reply](u8 value) {
+    return reply.Append(value) ? CommandResult::Ok : CommandResult::Overflow;
+  };
+  // A command cut short by the end of the packet is a parameter error that swallows the rest.
+  const auto need = [&](u32 size) {
+    if (command.size() >= size)
+    {
+      consumed = size;
+      return true;
+    }
+    consumed = static_cast<u32>(command.size());
+    return false;
+  };
+
+  if (command[0] == CMD_READER_RAM)
+  {
+    if (!need(2))
+      return report(REPORT_PARAMETER_ERROR);
+
+    switch (command[1])
+    {
+      case RAM_SUB_READ:
+      {
+        if (!need(6))
+          return report(REPORT_PARAMETER_ERROR);
+        const u32 address = ReadBE24(command, 2);
+        const u32 length = command[5];
+        if (length == 0 || length > READER_TRANSFER_MAX || address + length > READER_RAM_SIZE)
+          return report(REPORT_PARAMETER_ERROR);
+        return (reply.Append(REPORT_NORMAL) &&
+                reply.Append(std::span<const u8>(node.ram.data() + address, length))) ?
+                 CommandResult::Ok :
+                 CommandResult::Overflow;
+      }
+
+      case RAM_SUB_WRITE:
+      {
+        if (!need(6) || !need(6 + command[5]))
+          return report(REPORT_PARAMETER_ERROR);
+        const u32 address = ReadBE24(command, 2);
+        const u32 length = command[5];
+        if (length == 0 || length > READER_TRANSFER_MAX || address + length > READER_RAM_SIZE)
+          return report(REPORT_PARAMETER_ERROR);
+        std::copy_n(command.begin() + 6, length, node.ram.begin() + address);
+        return report(REPORT_NORMAL);
+      }
+
+      case RAM_SUB_EXECUTE:
+        if (!need(5))
+          return report(REPORT_PARAMETER_ERROR);
+        if (!node.firmware_running)
+        {
+          VERBOSE_LOG("[S573JVS] memory card reader starts its firmware at 0x{:06X}", ReadBE24(command, 2));
+          node.firmware_running = true;
+          node.status = READER_NOT_STARTED;
+        }
+        return report(REPORT_NORMAL);
+
+      default:
+        return CommandResult::Unknown;
+    }
+  }
+
+  if (!node.firmware_running)
+    return CommandResult::Unknown;
+
+  switch (command[0])
+  {
+    case CMD_READER_STATUS:
+      return (reply.Append(REPORT_NORMAL) && reply.Append(static_cast<u8>(node.status >> 8)) &&
+              reply.Append(static_cast<u8>(node.status))) ?
+               CommandResult::Ok :
+               CommandResult::Overflow;
+
+    case CMD_READER_PLATE:
+    {
+      if (!need(2))
+        return report(REPORT_PARAMETER_ERROR);
+
+      const u32 slot = command[1] & 1;
+      const u8 sub = static_cast<u8>(command[1] & ~1);
+      if (sub == 0x10)
+      {
+        // Password for the later jobs of this slot; taken at once.
+        if (!need(10))
+          return report(REPORT_PARAMETER_ERROR);
+        if ((node.status & READER_PLATE_BUSY) != 0)
+          return report(REPORT_BUSY);
+        std::copy_n(command.begin() + 2, 8, node.plate_password[slot].begin());
+        node.status &= static_cast<u16>(~0x0040);
+        return report(REPORT_NORMAL);
+      }
+
+      u16 busy;
+      bool valid = true;
+      switch (sub)
+      {
+        case 0x00:
+          // Reset and identify the plate.
+          if ((node.status & READER_PLATE_BUSY) != 0)
+            return report(REPORT_BUSY);
+          node.status = static_cast<u16>((node.status | READER_PLATE_BUSY) & ~READER_PLATE_ERRORS);
+          busy = READER_PLATE_BUSY;
+          break;
+
+        case 0x20:
+        case 0x30:
+        {
+          // Read the plate into RAM, or page-write it from RAM.
+          if (!need(9))
+            return report(REPORT_PARAMETER_ERROR);
+          const bool read = (sub == 0x20);
+          const u32 eeprom = ReadBE16(command, read ? 2 : 5);
+          const u32 ram = ReadBE24(command, read ? 4 : 2);
+          const u32 length = ReadBE16(command, 7);
+          valid = length > 0 && eeprom + length <= PLATE_SIZE && ram + length <= READER_RAM_SIZE &&
+                  (read || ((eeprom | length) & 7) == 0);
+          busy = READER_PLATE_READ_WRITE_BUSY;
+          break;
+        }
+
+        case 0x40:
+        case 0x50:
+          // Read or program the configuration registers.
+          if (!need(5))
+            return report(REPORT_PARAMETER_ERROR);
+          valid = ReadBE24(command, 2) + PLATE_CONFIG_SIZE <= READER_RAM_SIZE;
+          busy = READER_PLATE_CONFIG_BUSY;
+          break;
+
+        case 0x60:
+          busy = READER_PLATE_MASS_PROGRAM_BUSY;
+          break;
+
+        case 0x70:
+          // New configuration password.
+          if (!need(10))
+            return report(REPORT_PARAMETER_ERROR);
+          busy = READER_PLATE_PASSWORD_BUSY;
+          break;
+
+        default:
+          return CommandResult::Unknown;
+      }
+
+      if (sub != 0x00)
+      {
+        if ((node.status & (READER_PLATE_BUSY | READER_PLATE_ERRORS)) != 0)
+          return report(REPORT_BUSY);
+        if (!valid)
+          return report(REPORT_PARAMETER_ERROR);
+        node.status |= busy;
+      }
+
+      // No plate answers.
+      node.status = static_cast<u16>((node.status & ~READER_PLATE_BUSY) | READER_PLATE_NO_DEVICE);
+      return report(REPORT_NORMAL);
+    }
+
+    case CMD_READER_CARD_START:
+      if ((node.status & (READER_STARTING | READER_NOT_STARTED)) != READER_NOT_STARTED)
+        return report(REPORT_BUSY);
+      // The card task reports ready.
+      node.status &= static_cast<u16>(~(READER_STARTING | READER_NOT_STARTED));
+      return report(REPORT_NORMAL);
+
+    case CMD_READER_CARD_READ:
+    case CMD_READER_CARD_WRITE:
+    {
+      if (!need(8))
+        return report(REPORT_PARAMETER_ERROR);
+      if ((node.status & (READER_CARD_BUSY | READER_CARD_ERRORS | READER_NOT_STARTED)) != 0)
+        return report(REPORT_BUSY);
+
+      const bool read = (command[0] == CMD_READER_CARD_READ);
+      const u32 sector = ReadBE16(command, read ? 1 : 4) & 0x7fff;
+      const u32 ram = ReadBE24(command, read ? 3 : 1);
+      const u32 count = ReadBE16(command, 6);
+      if (count == 0 || sector + count > CARD_SECTORS || ram + count * CARD_SECTOR_SIZE > READER_RAM_SIZE)
+        return report(REPORT_PARAMETER_ERROR);
+
+      // No card answers: a read ends with "no response", a write with "write failed".
+      node.status = static_cast<u16>((node.status & READER_CARD_COMPLETION_KEEP) |
+                                     (read ? READER_CARD_NO_RESPONSE : READER_CARD_WRITE_FAILED));
+      return report(REPORT_NORMAL);
+    }
+
+    case CMD_READER_CARD_CLEAR:
+      if ((node.status & READER_CARD_BUSY) != 0)
+        return report(REPORT_BUSY);
+      node.status &= static_cast<u16>(~READER_CARD_ERRORS);
+      return report(REPORT_NORMAL);
+
+    case CMD_READER_PAD:
+      // Both controller ports are empty.
+      if ((node.status & (READER_CARD_BUSY | READER_NOT_STARTED)) != 0)
+        return report(REPORT_BUSY);
+      return (reply.Append(REPORT_NORMAL) && reply.Append(std::array<u8, 4>{})) ? CommandResult::Ok :
+                                                                                     CommandResult::Overflow;
 
     default:
       return CommandResult::Unknown;
