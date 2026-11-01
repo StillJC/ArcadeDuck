@@ -545,6 +545,24 @@ systems:
   # END ARCADEDUCK UNIVERSAL SYSTEM CATALOG 20260803
 
 controlLayouts:
+  ddr_stage:
+    displayName: "Dance Dance Revolution Stage"
+    controllerType: "arcade"
+    joystickMode: "none"
+    bindings:
+      - key: "Left"
+        displayName: "Left Panel"
+        kind: "button"
+      - key: "Down"
+        displayName: "Down Panel"
+        kind: "button"
+      - key: "Up"
+        displayName: "Up Panel"
+        kind: "button"
+      - key: "Right"
+        displayName: "Right Panel"
+        kind: "button"
+
   driving_generic:
     displayName: "Generic Driving / Racing"
     controllerType: "driving"
@@ -16967,6 +16985,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "ddr_stage" }
+        - { type: "arcade", joystick: "none", layout: "ddr_stage" }
     romRegions:
       - { id: "maincpu:rom", size: 0x80000, width: 32, endianness: "little" }
       - { id: "mcu", size: 0x8000, width: 8, endianness: "native" }
@@ -17012,6 +17034,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "ddr_stage" }
+        - { type: "arcade", joystick: "none", layout: "ddr_stage" }
     romRegions:
       - { id: "maincpu:rom", size: 0x80000, width: 32, endianness: "little" }
       - { id: "mcu", size: 0x8000, width: 8, endianness: "native" }
@@ -17055,6 +17081,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "ddr_stage" }
+        - { type: "arcade", joystick: "none", layout: "ddr_stage" }
     romRegions:
       - { id: "maincpu:rom", size: 0x80000, width: 32, endianness: "little" }
       - { id: "mcu", size: 0x8000, width: 8, endianness: "native" }
@@ -17098,6 +17128,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "ddr_stage" }
+        - { type: "arcade", joystick: "none", layout: "ddr_stage" }
     romRegions:
       - { id: "maincpu:rom", size: 0x80000, width: 32, endianness: "little" }
       - { id: "mcu", size: 0x8000, width: 8, endianness: "native" }
@@ -17141,6 +17175,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "ddr_stage" }
+        - { type: "arcade", joystick: "none", layout: "ddr_stage" }
     romRegions:
       - { id: "maincpu:rom", size: 0x80000, width: 32, endianness: "little" }
       - { id: "mcu", size: 0x8000, width: 8, endianness: "native" }
@@ -17202,6 +17240,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "ddr_stage" }
+        - { type: "arcade", joystick: "none", layout: "ddr_stage" }
     romRegions:
       - { id: "maincpu:rom", size: 0x80000, width: 32, endianness: "little" }
       - { id: "mcu", size: 0x8000, width: 8, endianness: "native" }
@@ -17265,6 +17307,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "ddr_stage" }
+        - { type: "arcade", joystick: "none", layout: "ddr_stage" }
     romRegions:
       - { id: "maincpu:rom", size: 0x80000, width: 32, endianness: "little" }
       - { id: "mcu", size: 0x8000, width: 8, endianness: "native" }
@@ -18464,6 +18510,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "ddr_stage" }
+        - { type: "arcade", joystick: "none", layout: "ddr_stage" }
     romRegions:
       - { id: "maincpu:rom", size: 0x80000, width: 32, endianness: "little" }
       - { id: "mcu", size: 0x8000, width: 8, endianness: "native" }
@@ -18507,6 +18557,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "ddr_stage" }
+        - { type: "arcade", joystick: "none", layout: "ddr_stage" }
     romRegions:
       - { id: "maincpu:rom", size: 0x80000, width: 32, endianness: "little" }
       - { id: "mcu", size: 0x8000, width: 8, endianness: "native" }
@@ -18551,6 +18605,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "ddr_stage" }
+        - { type: "arcade", joystick: "none", layout: "ddr_stage" }
     romRegions:
       - { id: "maincpu:rom", size: 0x80000, width: 32, endianness: "little" }
       - { id: "mcu", size: 0x8000, width: 8, endianness: "native" }
@@ -18596,6 +18654,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "ddr_stage" }
+        - { type: "arcade", joystick: "none", layout: "ddr_stage" }
     romRegions:
       - { id: "maincpu:rom", size: 0x80000, width: 32, endianness: "little" }
       - { id: "mcu", size: 0x8000, width: 8, endianness: "native" }
@@ -18640,6 +18702,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "ddr_stage" }
+        - { type: "arcade", joystick: "none", layout: "ddr_stage" }
     romRegions:
       - { id: "maincpu:rom", size: 0x80000, width: 32, endianness: "little" }
       - { id: "mcu", size: 0x8000, width: 8, endianness: "native" }
@@ -18685,6 +18751,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "ddr_stage" }
+        - { type: "arcade", joystick: "none", layout: "ddr_stage" }
     romRegions:
       - { id: "maincpu:rom", size: 0x80000, width: 32, endianness: "little" }
       - { id: "mcu", size: 0x8000, width: 8, endianness: "native" }
@@ -18729,6 +18799,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "ddr_stage" }
+        - { type: "arcade", joystick: "none", layout: "ddr_stage" }
     romRegions:
       - { id: "maincpu:rom", size: 0x80000, width: 32, endianness: "little" }
       - { id: "mcu", size: 0x8000, width: 8, endianness: "native" }
@@ -19433,6 +19507,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "ddr_stage" }
+        - { type: "arcade", joystick: "none", layout: "ddr_stage" }
     romRegions:
       - { id: "maincpu:rom", size: 0x80000, width: 32, endianness: "little" }
       - { id: "mcu", size: 0x8000, width: 8, endianness: "native" }
@@ -19553,6 +19631,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "ddr_stage" }
+        - { type: "arcade", joystick: "none", layout: "ddr_stage" }
     romRegions:
       - { id: "maincpu:rom", size: 0x80000, width: 32, endianness: "little" }
       - { id: "mcu", size: 0x8000, width: 8, endianness: "native" }
@@ -19604,6 +19686,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "ddr_stage" }
+        - { type: "arcade", joystick: "none", layout: "ddr_stage" }
     romRegions:
       - { id: "maincpu:rom", size: 0x80000, width: 32, endianness: "little" }
       - { id: "mcu", size: 0x8000, width: 8, endianness: "native" }
@@ -19655,6 +19741,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "ddr_stage" }
+        - { type: "arcade", joystick: "none", layout: "ddr_stage" }
     romRegions:
       - { id: "maincpu:rom", size: 0x80000, width: 32, endianness: "little" }
       - { id: "mcu", size: 0x8000, width: 8, endianness: "native" }
@@ -19706,6 +19796,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "ddr_stage" }
+        - { type: "arcade", joystick: "none", layout: "ddr_stage" }
     romRegions:
       - { id: "maincpu:rom", size: 0x80000, width: 32, endianness: "little" }
       - { id: "mcu", size: 0x8000, width: 8, endianness: "native" }
@@ -19990,6 +20084,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "ddr_stage" }
+        - { type: "arcade", joystick: "none", layout: "ddr_stage" }
     romRegions:
       - { id: "maincpu:rom", size: 0x80000, width: 32, endianness: "little" }
       - { id: "mcu", size: 0x8000, width: 8, endianness: "native" }
@@ -20041,6 +20139,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "ddr_stage" }
+        - { type: "arcade", joystick: "none", layout: "ddr_stage" }
     romRegions:
       - { id: "maincpu:rom", size: 0x80000, width: 32, endianness: "little" }
       - { id: "mcu", size: 0x8000, width: 8, endianness: "native" }
@@ -21099,6 +21201,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "ddr_stage" }
+        - { type: "arcade", joystick: "none", layout: "ddr_stage" }
     romRegions:
       - { id: "maincpu:rom", size: 0x80000, width: 32, endianness: "little" }
       - { id: "mcu", size: 0x8000, width: 8, endianness: "native" }
@@ -21721,6 +21827,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "ddr_stage" }
+        - { type: "arcade", joystick: "none", layout: "ddr_stage" }
     romRegions:
       - { id: "maincpu:rom", size: 0x80000, width: 32, endianness: "little" }
       - { id: "mcu", size: 0x8000, width: 8, endianness: "native" }
@@ -21970,6 +22080,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "ddr_stage" }
+        - { type: "arcade", joystick: "none", layout: "ddr_stage" }
     romRegions:
       - { id: "maincpu:rom", size: 0x80000, width: 32, endianness: "little" }
       - { id: "mcu", size: 0x8000, width: 8, endianness: "native" }
@@ -22021,6 +22135,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "ddr_stage" }
+        - { type: "arcade", joystick: "none", layout: "ddr_stage" }
     romRegions:
       - { id: "maincpu:rom", size: 0x80000, width: 32, endianness: "little" }
       - { id: "mcu", size: 0x8000, width: 8, endianness: "native" }
@@ -22172,6 +22290,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "ddr_stage" }
+        - { type: "arcade", joystick: "none", layout: "ddr_stage" }
     romRegions:
       - { id: "maincpu:rom", size: 0x80000, width: 32, endianness: "little" }
       - { id: "mcu", size: 0x8000, width: 8, endianness: "native" }
@@ -22221,6 +22343,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "ddr_stage" }
+        - { type: "arcade", joystick: "none", layout: "ddr_stage" }
     romRegions:
       - { id: "maincpu:rom", size: 0x80000, width: 32, endianness: "little" }
       - { id: "mcu", size: 0x8000, width: 8, endianness: "native" }
@@ -22265,6 +22391,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "ddr_stage" }
+        - { type: "arcade", joystick: "none", layout: "ddr_stage" }
     romRegions:
       - { id: "maincpu:rom", size: 0x80000, width: 32, endianness: "little" }
       - { id: "mcu", size: 0x8000, width: 8, endianness: "native" }
@@ -22656,6 +22786,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "ddr_stage" }
+        - { type: "arcade", joystick: "none", layout: "ddr_stage" }
     romRegions:
       - { id: "maincpu:rom", size: 0x80000, width: 32, endianness: "little" }
       - { id: "mcu", size: 0x8000, width: 8, endianness: "native" }
@@ -23223,6 +23357,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "ddr_stage" }
+        - { type: "arcade", joystick: "none", layout: "ddr_stage" }
     romRegions:
       - { id: "maincpu:rom", size: 0x80000, width: 32, endianness: "little" }
       - { id: "mcu", size: 0x8000, width: 8, endianness: "native" }
@@ -23268,6 +23406,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "ddr_stage" }
+        - { type: "arcade", joystick: "none", layout: "ddr_stage" }
     romRegions:
       - { id: "maincpu:rom", size: 0x80000, width: 32, endianness: "little" }
       - { id: "mcu", size: 0x8000, width: 8, endianness: "native" }
@@ -23937,6 +24079,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "ddr_stage" }
+        - { type: "arcade", joystick: "none", layout: "ddr_stage" }
     romRegions:
       - { id: "maincpu:rom", size: 0x80000, width: 32, endianness: "little" }
       - { id: "mcu", size: 0x8000, width: 8, endianness: "native" }
@@ -23983,6 +24129,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "ddr_stage" }
+        - { type: "arcade", joystick: "none", layout: "ddr_stage" }
     romRegions:
       - { id: "maincpu:rom", size: 0x80000, width: 32, endianness: "little" }
       - { id: "mcu", size: 0x8000, width: 8, endianness: "native" }
