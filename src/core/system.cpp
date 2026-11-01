@@ -2421,7 +2421,8 @@ void System::FrameDone()
     return;
   }
 
-  if (NamcoSystem10::IsActive() || SonyZN::IsMawasundaActive() || NamcoSystem11::IsFamilyBowlActive())
+  if (NamcoSystem10::IsActive() || SonyZN::IsMawasundaActive() || NamcoSystem11::IsFamilyBowlActive() ||
+      KonamiSystem573::IsActive())
     ArcadeInput::Update();
 
   if (SonyZN::IsActive())

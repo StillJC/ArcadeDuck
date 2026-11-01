@@ -130,12 +130,21 @@ struct OutputLine
   bool inverted;
 };
 
+// A relative dial read as a 2-bit position on two adjacent register bits, from the port's rotary counter.
+struct DialInput
+{
+  u8 reg;
+  u8 bit;
+  u8 port;
+};
+
 struct CabinetInputs
 {
   std::string_view input_profile;
   std::span<const InputBit> bits;
   std::span<const AnalogInput> analog = {};
   std::span<const OutputLine> outputs = {};
+  std::span<const DialInput> dials = {};
 };
 
 constexpr std::array<InputBit, 24> DEFAULT_INPUTS = {{
@@ -177,6 +186,15 @@ constexpr std::array<InputBit, 15> GTRFRKS_INPUTS = {{
   {BASE_IO_JAMMA, 2, 1, "Button4"},  {BASE_IO_JAMMA, 3, 1, "Button5"},  {BASE_IO_JAMMA, 7, 1, "Start"},
   {BASE_IO_EXTRA_P1, 8, OPERATOR_PORT, "Service"},
 }};
+
+// The effect knob of each guitar: a 2-bit position that counts down as the knob turns right.
+constexpr std::array<DialInput, 2> GTRFRKS_DIALS = {{
+  {BASE_IO_JAMMA, 8, 0},
+  {BASE_IO_JAMMA, 0, 1},
+}};
+
+// Rotary counter units per knob position.
+constexpr u32 DIAL_STEP_SHIFT = 4;
 
 // One drum kit: high tom, low tom, hi-hat, snare, cymbal and bass pedal, with select buttons on the second player's
 // left and right lines.
@@ -330,7 +348,7 @@ constexpr std::array<CabinetInputs, 12> CABINET_INPUTS = {{
   {"ddr", DEFAULT_INPUTS, {}, DDR_OUTPUTS}, // stage panels on the player directions, read through the stage boards
   {"ddrsolo", DDRSOLO_INPUTS, {}, DDRSOLO_OUTPUTS},
   {"drmn", DRMN_INPUTS, {}, DRMN_OUTPUTS},
-  {"gtrfrks", GTRFRKS_INPUTS, {}, GTRFRKS_OUTPUTS},
+  {"gtrfrks", GTRFRKS_INPUTS, {}, GTRFRKS_OUTPUTS, GTRFRKS_DIALS},
   {"hndlchmp", DEFAULT_INPUTS, HNDLCHMP_ANALOG},
   {"hyperbbc", HYPERBBC_INPUTS},
   {"hypbbc2p", HYPBBC2P_INPUTS},
@@ -2770,6 +2788,13 @@ static void SampleCabinetInputs(RuntimeState& runtime)
     const float position = std::clamp(ArcadeInput::GetAnalogValue(input.port, input.key), 0.0f, 1.0f);
     runtime.main_adc.SetChannel(
       input.channel, static_cast<u8>(input.minimum + position * static_cast<float>(input.maximum - input.minimum)));
+  }
+
+  for (const DialInput& dial : runtime.cabinet_inputs->dials)
+  {
+    // The lines carry the position itself, so the bits that are 0 in it read as pressed.
+    const u32 position = (0u - (ArcadeInput::GetRotaryCounter(dial.port) >> DIAL_STEP_SHIFT)) & 3;
+    runtime.player_pressed[(dial.reg - BASE_IO_MISC) / 2] |= static_cast<u16>((~position & 3) << dial.bit);
   }
 }
 
