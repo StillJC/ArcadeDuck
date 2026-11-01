@@ -640,6 +640,15 @@ controlLayouts:
       - key: "Button5"
         displayName: "Wailing"
         kind: "button"
+      - key: "TrackballX"
+        displayName: "Effect Knob"
+        kind: "axis"
+      - key: "TrackballLeft"
+        displayName: "Effect Knob Left"
+        kind: "button"
+      - key: "TrackballRight"
+        displayName: "Effect Knob Right"
+        kind: "button"
 
   drmn_drums:
     displayName: "DrumMania Drums"
