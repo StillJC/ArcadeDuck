@@ -1,0 +1,13 @@
+pl_mpeg - MPEG1 Video decoder, MP2 Audio decoder, MPEG-PS demuxer
+Dominic Szablewski - https://phoboslab.org
+
+Source:   https://github.com/phoboslab/pl_mpeg
+Commit:   c871f2be022ece7ef4f64230b4fb8e1fb9eb6023 (2025-12-30, "Fix corrupt slice check; close #64"),
+          the last commit that changed pl_mpeg.h
+SHA-256:  3a8cb30c83c2a1147719c30fe0c8b93da2987aa43140077c575b39aaa75fc2c9 (include/pl_mpeg.h, LF-normalized)
+License:  MIT (SPDX-License-Identifier: MIT in the header; the upstream README calls it a "single-file MIT licensed
+          library". Upstream ships no separate LICENSE file.)
+
+include/pl_mpeg.h contains the unmodified upstream content with repository line-ending normalization only; its
+LF-normalized content matches the SHA-256 above. ArcadeDuck uses its program stream demuxer and MPEG-1 video decoder
+for Konami Twinkle's external Video CD.

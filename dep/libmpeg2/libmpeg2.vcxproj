@@ -1,0 +1,37 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <Import Project="..\msvc\vsprops\Configurations.props" />
+
+  <ItemGroup>
+    <ClCompile Include="src\alloc.c" />
+    <ClCompile Include="src\cpu_accel.c" />
+    <ClCompile Include="src\cpu_state.c" />
+    <ClCompile Include="src\decode.c" />
+    <ClCompile Include="src\header.c" />
+    <ClCompile Include="src\idct.c" />
+    <ClCompile Include="src\motion_comp.c" />
+    <ClCompile Include="src\slice.c" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="include\attributes.h" />
+    <ClInclude Include="include\mpeg2.h" />
+    <ClInclude Include="src\config.h" />
+    <ClInclude Include="src\mpeg2_internal.h" />
+    <ClInclude Include="src\vlc.h" />
+  </ItemGroup>
+
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{7A3C6E52-91D4-4B38-8F20-5E6D1C9B4A07}</ProjectGuid>
+  </PropertyGroup>
+
+  <Import Project="..\msvc\vsprops\StaticLibrary.props" />
+
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <AdditionalIncludeDirectories>$(ProjectDir)\include;$(ProjectDir)\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
+  </ItemDefinitionGroup>
+
+  <Import Project="..\msvc\vsprops\Targets.props" />
+</Project>

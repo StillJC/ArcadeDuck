@@ -1,0 +1,14 @@
+libmpeg2 - MPEG-1 and MPEG-2 video decoder
+Michel Lespinasse and Aaron Holtzman - https://libmpeg2.sourceforge.net/
+
+Source:   libmpeg2-0.5.1.tar.gz (released 2008-07-09)
+SHA-256:  dee22e893cb5fc2b2b6ebd60b88478ab8556cb3b93f9a0d7ce8f3b61851871d4 (the release tarball)
+License:  GPL-2.0-or-later. Every source file imported here carries "either version 2 of the License, or (at your
+          option) any later version"; the full text is in COPYING. ArcadeDuck is distributed under GPL-3.0, which that
+          option allows.
+
+src/ holds the unmodified decoder core (alloc.c, cpu_accel.c, cpu_state.c, decode.c, header.c, idct.c, motion_comp.c,
+slice.c, mpeg2_internal.h, vlc.h) and include/ the unmodified public headers (mpeg2.h, attributes.h). src/config.h is
+ArcadeDuck's own replacement for the autoconf-generated one and selects the portable C code paths. The assembly, SIMD
+and colorspace-conversion files of the tarball are not imported. ArcadeDuck uses the decoder for the external DVD of
+Konami Twinkle.
