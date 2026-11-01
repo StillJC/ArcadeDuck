@@ -83,7 +83,7 @@ constexpr std::array<StreamCommand, 9> STREAM_COMMANDS = {{
   {0x62, 2, 0x63, false},
 }};
 
-// The completion message follows the replies of the commands before the audio routing one.
+// The completion message is sent between the replies of the commands 0x4C and 0x50.
 constexpr u32 COMPLETION_BEFORE_COMMAND = 5;
 static_assert(STREAM_COMMANDS[COMPLETION_BEFORE_COMMAND].opcode == OP_AUDIO_ROUTING);
 

@@ -37,6 +37,7 @@ public:
 private:
   static constexpr u32 MAX_NODES = 4;
   static constexpr u32 MAX_FRAME_SIZE = 0x3ee;
+  // A frame holds at most 0x40 bytes with its header and CRC.
   static constexpr u32 MAX_PAYLOAD_SIZE = 0x3c;
   static constexpr u32 RECORD_SIZE = 0x20;
   static constexpr u32 STREAM_BUFFER_SIZE = 0x800;
