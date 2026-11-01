@@ -91,7 +91,10 @@ constexpr u32 CASSETTE_GAME = 0;
 constexpr u32 CASSETTE_INSTALL = 1;
 
 // Player controls wired to the base I/O input registers, per MAME input profile (database "inputProfile"). The
-// inputs are active low. Profiles not listed here have no player controls on these registers yet.
+// inputs are active low. An entry without a key is a line the cabinet ties low; OPERATOR_PORT entries are operator
+// panel switches. Profiles not listed here have no player controls on these registers yet.
+constexpr u8 OPERATOR_PORT = 0xff;
+
 struct InputBit
 {
   u8 reg;
@@ -147,6 +150,39 @@ constexpr std::array<InputBit, 10> HYPBBC2P_INPUTS = {{
   {BASE_IO_JAMMA, 14, 0, "Button3"}, {BASE_IO_JAMMA, 15, 0, "Start"},
 }};
 
+// Two guitars: red, green and blue neck buttons, pick and wailing. Each side has its own service button on IN3.
+constexpr std::array<InputBit, 15> GTRFRKS_INPUTS = {{
+  {BASE_IO_MISC, 8, 0, "Coin"},      {BASE_IO_MISC, 9, 1, "Coin"},
+  {BASE_IO_JAMMA, 12, 0, "Button1"}, {BASE_IO_JAMMA, 13, 0, "Button2"}, {BASE_IO_JAMMA, 14, 0, "Button3"},
+  {BASE_IO_JAMMA, 10, 0, "Button4"}, {BASE_IO_JAMMA, 11, 0, "Button5"}, {BASE_IO_JAMMA, 15, 0, "Start"},
+  {BASE_IO_JAMMA, 4, 1, "Button1"},  {BASE_IO_JAMMA, 5, 1, "Button2"},  {BASE_IO_JAMMA, 6, 1, "Button3"},
+  {BASE_IO_JAMMA, 2, 1, "Button4"},  {BASE_IO_JAMMA, 3, 1, "Button5"},  {BASE_IO_JAMMA, 7, 1, "Start"},
+  {BASE_IO_EXTRA_P1, 8, OPERATOR_PORT, "Service"},
+}};
+
+// One drum kit: high tom, low tom, hi-hat, snare, cymbal and bass pedal, with select buttons on the second player's
+// left and right lines.
+constexpr std::array<InputBit, 10> DRMN_INPUTS = {{
+  {BASE_IO_MISC, 8, 0, "Coin"},
+  {BASE_IO_JAMMA, 8, 0, "Button1"},  {BASE_IO_JAMMA, 9, 0, "Button2"},  {BASE_IO_JAMMA, 10, 0, "Button3"},
+  {BASE_IO_JAMMA, 11, 0, "Button4"}, {BASE_IO_JAMMA, 12, 0, "Button5"}, {BASE_IO_JAMMA, 14, 0, "Button6"},
+  {BASE_IO_JAMMA, 15, 0, "Start"},   {BASE_IO_JAMMA, 0, 0, "SelectLeft"}, {BASE_IO_JAMMA, 1, 0, "SelectRight"},
+}};
+
+// One stage with six panels (left, up-left, down, up, up-right, right) of two sensors each. The second player's start
+// line is tied low on these cabinets.
+constexpr std::array<InputBit, 18> DDRSOLO_INPUTS = {{
+  {BASE_IO_MISC, 8, 0, "Coin"},      {BASE_IO_MISC, 9, 1, "Coin"},
+  {BASE_IO_JAMMA, 8, 0, "Left"},     {BASE_IO_JAMMA, 13, 0, "Left"},
+  {BASE_IO_JAMMA, 9, 0, "Right"},    {BASE_IO_JAMMA, 5, 0, "Right"},
+  {BASE_IO_JAMMA, 10, 0, "Up"},      {BASE_IO_JAMMA, 4, 0, "Up"},
+  {BASE_IO_JAMMA, 11, 0, "Down"},    {BASE_IO_JAMMA, 14, 0, "Down"},
+  {BASE_IO_JAMMA, 0, 0, "Button1"},  {BASE_IO_JAMMA, 12, 0, "Button1"},
+  {BASE_IO_JAMMA, 1, 0, "Button2"},  {BASE_IO_JAMMA, 6, 0, "Button2"},
+  {BASE_IO_JAMMA, 15, 0, "Start"},   {BASE_IO_JAMMA, 7, 0, ""},
+  {BASE_IO_EXTRA_P1, 9, 0, "SelectLeft"}, {BASE_IO_EXTRA_P2, 9, 0, "SelectRight"},
+}};
+
 // The pads are read through the cassette's analog interface, not these registers.
 constexpr std::array<InputBit, 4> PNCHMN_INPUTS = {{
   {BASE_IO_MISC, 8, 0, "Coin"}, {BASE_IO_JAMMA, 0, 0, "SelectLeft"}, {BASE_IO_JAMMA, 1, 0, "SelectRight"},
@@ -184,9 +220,12 @@ constexpr std::array<AnalogInput, 4> HNDLCHMP_ANALOG = {{
   {3, 0, "Steering", 0x48, 0xb7},
 }};
 
-constexpr std::array<CabinetInputs, 6> CABINET_INPUTS = {{
+constexpr std::array<CabinetInputs, 9> CABINET_INPUTS = {{
   {"konami573", DEFAULT_INPUTS},
   {"ddr", DEFAULT_INPUTS}, // stage panels on the player directions, read through the stage boards
+  {"ddrsolo", DDRSOLO_INPUTS},
+  {"drmn", DRMN_INPUTS},
+  {"gtrfrks", GTRFRKS_INPUTS},
   {"hndlchmp", DEFAULT_INPUTS, HNDLCHMP_ANALOG},
   {"hyperbbc", HYPERBBC_INPUTS},
   {"hypbbc2p", HYPBBC2P_INPUTS},
@@ -2611,7 +2650,10 @@ static void SampleCabinetInputs(RuntimeState& runtime)
 
   for (const InputBit& input : runtime.cabinet_inputs->bits)
   {
-    if (ArcadeInput::IsDigitalPressed(input.port, input.key))
+    const bool pressed = input.key.empty() ||
+                         ((input.port == OPERATOR_PORT) ? ArcadeInput::IsOperatorPressed(input.key) :
+                                                          ArcadeInput::IsDigitalPressed(input.port, input.key));
+    if (pressed)
       runtime.player_pressed[(input.reg - BASE_IO_MISC) / 2] |= static_cast<u16>(1u << input.bit);
   }
 
