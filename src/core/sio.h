@@ -42,4 +42,7 @@ void SetModemInputs(bool cts, bool dsr);
 /// A byte the attached device sends. It reaches the receive FIFO one character time per byte after it is queued.
 void QueueReceiveByte(u8 data);
 
+/// The number of bytes that can still be queued before QueueReceiveByte() drops them.
+u32 GetReceiveQueueSpace();
+
 } // namespace SIO

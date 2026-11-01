@@ -71,7 +71,7 @@ union SIO_MODE
 };
 
 constexpr u32 RX_FIFO_SIZE = 8;
-constexpr u32 LINE_QUEUE_SIZE = 64;
+constexpr u32 LINE_QUEUE_SIZE = 256;
 
 template<u32 SIZE>
 struct ByteQueue
@@ -203,6 +203,11 @@ void SIO::QueueReceiveByte(u8 data)
   ScheduleLineDelivery();
 }
 
+u32 SIO::GetReceiveQueueSpace()
+{
+  return LINE_QUEUE_SIZE - s_line_queue.count;
+}
+
 u32 SIO::ReadRegister(u32 offset)
 {
   switch (offset)
@@ -284,6 +289,14 @@ void SIO::WriteRegister(u32 offset, u32 value)
 
       if (s_SIO_CTRL.TXEN)
         TryStartTransmit();
+
+      if (s_device)
+      {
+        if (!previous.TXINTEN && s_SIO_CTRL.TXINTEN && !s_tx_pending)
+          RaiseInterrupt();
+        if (!previous.RXINTEN && s_SIO_CTRL.RXINTEN && s_rx_fifo.count >= (1u << s_SIO_CTRL.RXIMODE))
+          RaiseInterrupt();
+      }
 
       return;
     }
@@ -386,6 +399,8 @@ TickCount SIO::GetCharacterTicks()
   return static_cast<TickCount>(std::max<u64>(bit_ticks * half_bits / 2, 1));
 }
 
+// The transmit interrupt follows the data register: it is raised each time the register has been emptied into the
+// shifter, and once more when the shifter has gone idle.
 void SIO::TryStartTransmit()
 {
   // A byte written while the transmitter is disabled waits in the data register until it is enabled.
@@ -397,6 +412,9 @@ void SIO::TryStartTransmit()
   s_tx_shifting = true;
   s_SIO_STAT.TXRDY = true;
   s_tx_event->Schedule(GetCharacterTicks());
+
+  if (s_SIO_CTRL.TXINTEN)
+    RaiseInterrupt();
 }
 
 void SIO::TransmitEvent(void* param, TickCount ticks, TickCount ticks_late)
@@ -417,6 +435,9 @@ void SIO::FinishTransmit()
     TryStartTransmit();
   else
     s_SIO_STAT.TXDONE = true;
+
+  if (!s_tx_shifting && s_SIO_CTRL.TXINTEN)
+    RaiseInterrupt();
 
   if (s_device)
     s_device->OnByteTransmitted(data);
