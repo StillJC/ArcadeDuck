@@ -15,6 +15,7 @@
 
 #include "core/arcade/arcade_database.h"
 #include "core/arcade/arcade_input.h"
+#include "core/arcade/arcade_output.h"
 #include "core/bus.h"
 #include "core/dma.h"
 #include "core/interrupt_controller.h"
@@ -113,11 +114,28 @@ struct AnalogInput
   u8 maximum;
 };
 
+// A cabinet lamp or other output on an I/O board output line or a bit of the main board's lamp latch (0x1F600000),
+// published under its MAME output name. 'inverted' outputs are on while the line is low.
+enum class OutputSource : u8
+{
+  IOBoard,
+  LampLatch,
+};
+
+struct OutputLine
+{
+  OutputSource source;
+  u8 line;
+  std::string_view name;
+  bool inverted;
+};
+
 struct CabinetInputs
 {
   std::string_view input_profile;
   std::span<const InputBit> bits;
   std::span<const AnalogInput> analog = {};
+  std::span<const OutputLine> outputs = {};
 };
 
 constexpr std::array<InputBit, 24> DEFAULT_INPUTS = {{
@@ -220,16 +238,65 @@ constexpr std::array<AnalogInput, 4> HNDLCHMP_ANALOG = {{
   {3, 0, "Steering", 0x48, 0xb7},
 }};
 
+// Cabinet outputs per input profile, with the line wiring and names of MAME's output callbacks (ksys573.cpp).
+constexpr std::array<OutputLine, 16> DDR_OUTPUTS = {{
+  {OutputSource::IOBoard, 0, "foot 1p up", true},       {OutputSource::IOBoard, 1, "foot 1p left", true},
+  {OutputSource::IOBoard, 2, "foot 1p right", true},    {OutputSource::IOBoard, 3, "foot 1p down", true},
+  {OutputSource::IOBoard, 8, "foot 2p up", true},       {OutputSource::IOBoard, 9, "foot 2p left", true},
+  {OutputSource::IOBoard, 10, "foot 2p right", true},   {OutputSource::IOBoard, 11, "foot 2p down", true},
+  {OutputSource::IOBoard, 17, "lamp0", true},           {OutputSource::IOBoard, 18, "lamp1", true},
+  {OutputSource::IOBoard, 20, "body right low", true},  {OutputSource::IOBoard, 21, "body left low", true},
+  {OutputSource::IOBoard, 22, "body left high", true},  {OutputSource::IOBoard, 23, "body right high", true},
+  {OutputSource::IOBoard, 28, "speaker", true},         {OutputSource::IOBoard, 30, "speaker", true},
+}};
+
+constexpr std::array<OutputLine, 9> DDRSOLO_OUTPUTS = {{
+  {OutputSource::IOBoard, 8, "extra 4", true},      {OutputSource::IOBoard, 9, "extra 2", true},
+  {OutputSource::IOBoard, 10, "extra 1", true},     {OutputSource::IOBoard, 11, "extra 3", true},
+  {OutputSource::IOBoard, 16, "speaker", true},     {OutputSource::IOBoard, 20, "lamp0", true},
+  {OutputSource::IOBoard, 21, "body center", true}, {OutputSource::IOBoard, 22, "body right", true},
+  {OutputSource::IOBoard, 23, "body left", true},
+}};
+
+// The first DrumMania drives these from the analog I/O board (lines 16-31), the later mixes from the digital one.
+constexpr std::array<OutputLine, 20> DRMN_OUTPUTS = {{
+  {OutputSource::IOBoard, 0, "hi-hat", true},             {OutputSource::IOBoard, 16, "hi-hat", true},
+  {OutputSource::IOBoard, 1, "high tom", true},           {OutputSource::IOBoard, 17, "high tom", true},
+  {OutputSource::IOBoard, 2, "low tom", true},            {OutputSource::IOBoard, 18, "low tom", true},
+  {OutputSource::IOBoard, 3, "snare", true},              {OutputSource::IOBoard, 19, "snare", true},
+  {OutputSource::IOBoard, 8, "spot left & right", true},  {OutputSource::IOBoard, 30, "spot left & right", true},
+  {OutputSource::IOBoard, 9, "neon top", false},          {OutputSource::IOBoard, 31, "neon top", false},
+  {OutputSource::IOBoard, 11, "neon woofer", false},      {OutputSource::IOBoard, 27, "neon woofer", false},
+  {OutputSource::IOBoard, 12, "cymbal", true},            {OutputSource::IOBoard, 20, "cymbal", true},
+  {OutputSource::IOBoard, 13, "lamp0", false},            {OutputSource::IOBoard, 21, "lamp0", false},
+  {OutputSource::IOBoard, 14, "select button", false},    {OutputSource::IOBoard, 22, "select button", false},
+}};
+
+// Lamp latch bits are active low.
+constexpr std::array<OutputLine, 4> GTRFRKS_OUTPUTS = {{
+  {OutputSource::LampLatch, 7, "spot left", true}, {OutputSource::LampLatch, 6, "spot right", true},
+  {OutputSource::LampLatch, 5, "lamp0", true},     {OutputSource::LampLatch, 4, "lamp1", true},
+}};
+
+constexpr std::array<OutputLine, 8> PNCHMN_OUTPUTS = {{
+  {OutputSource::IOBoard, 8, "select left right", true},  {OutputSource::IOBoard, 9, "left bottom lamp", true},
+  {OutputSource::IOBoard, 10, "left middle lamp", true},  {OutputSource::IOBoard, 11, "start lamp", true},
+  {OutputSource::IOBoard, 12, "left top lamp", true},     {OutputSource::IOBoard, 13, "right middle lamp", true},
+  {OutputSource::IOBoard, 14, "right top lamp", true},    {OutputSource::IOBoard, 15, "right bottom lamp", true},
+}};
+
+constexpr u32 MAX_CABINET_OUTPUTS = 32;
+
 constexpr std::array<CabinetInputs, 9> CABINET_INPUTS = {{
   {"konami573", DEFAULT_INPUTS},
-  {"ddr", DEFAULT_INPUTS}, // stage panels on the player directions, read through the stage boards
-  {"ddrsolo", DDRSOLO_INPUTS},
-  {"drmn", DRMN_INPUTS},
-  {"gtrfrks", GTRFRKS_INPUTS},
+  {"ddr", DEFAULT_INPUTS, {}, DDR_OUTPUTS}, // stage panels on the player directions, read through the stage boards
+  {"ddrsolo", DDRSOLO_INPUTS, {}, DDRSOLO_OUTPUTS},
+  {"drmn", DRMN_INPUTS, {}, DRMN_OUTPUTS},
+  {"gtrfrks", GTRFRKS_INPUTS, {}, GTRFRKS_OUTPUTS},
   {"hndlchmp", DEFAULT_INPUTS, HNDLCHMP_ANALOG},
   {"hyperbbc", HYPERBBC_INPUTS},
   {"hypbbc2p", HYPBBC2P_INPUTS},
-  {"pnchmn", PNCHMN_INPUTS},
+  {"pnchmn", PNCHMN_INPUTS, {}, PNCHMN_OUTPUTS},
 }};
 
 [[nodiscard]] const CabinetInputs* FindCabinetInputs(std::string_view input_profile)
@@ -1785,6 +1852,9 @@ struct RuntimeState
   std::optional<DanceStageBoards> stage;
   std::optional<PunchPads> punch;
   u64 pad_sample_tick = 0;
+  u8 lamp_latch = 0;
+  // Last published value of each cabinet output, -1 before the first.
+  std::array<s8, MAX_CABINET_OUTPUTS> output_values{};
   std::optional<MultisessionUnit> msu;
   JVSBus jvs;
   u64 input_sample_tick = 0;
@@ -3547,6 +3617,8 @@ void Reset()
   if (s_runtime->punch.has_value())
     s_runtime->punch->Reset(static_cast<u64>(System::GetGlobalTickCounter()));
   s_runtime->pad_sample_tick = 0;
+  s_runtime->lamp_latch = 0;
+  s_runtime->output_values.fill(-1);
   if (s_runtime->msu.has_value())
     s_runtime->msu->Reset();
   s_runtime->jvs.Reset();
@@ -3615,6 +3687,35 @@ void MixCDAudioFrame(s16 left, s16 right, s32* output_left, s32* output_right)
   }
 }
 
+// Publishes the cabinet outputs whose state changed.
+static void PublishCabinetOutputs(RuntimeState& runtime)
+{
+  if (!runtime.cabinet_inputs)
+    return;
+
+  const std::span<const OutputLine> outputs = runtime.cabinet_inputs->outputs;
+  for (u32 index = 0; index < outputs.size() && index < MAX_CABINET_OUTPUTS; index++)
+  {
+    const OutputLine& output = outputs[index];
+    bool level;
+    if (output.source == OutputSource::LampLatch)
+      level = ((runtime.lamp_latch >> output.line) & 1) != 0;
+    else if (runtime.aio.has_value())
+      level = runtime.aio->GetOutputLine(output.line);
+    else if (runtime.dio.has_value())
+      level = runtime.dio->GetOutputLine(output.line);
+    else
+      continue;
+
+    const s8 value = static_cast<s8>(level != output.inverted);
+    if (runtime.output_values[index] == value)
+      continue;
+
+    runtime.output_values[index] = value;
+    Arcade::Output::SetValue(output.name, value, "Konami System 573");
+  }
+}
+
 // Passes the I/O board output lines to the cabinet devices on them. The first stage board is on lines 4 (data) and 7
 // (clock), the second on 12 and 15.
 static void UpdateOutputDevices(RuntimeState& runtime)
@@ -3638,6 +3739,8 @@ static void UpdateOutputDevices(RuntimeState& runtime)
       runtime.punch->SetMotor(pad, static_cast<s32>(line(motor.out)) - static_cast<s32>(line(motor.in)), now);
     }
   }
+
+  PublishCabinetOutputs(runtime);
 }
 
 static bool WriteExpansionWindow(u32 width, u32 byte_offset, u32 value)
@@ -3829,6 +3932,16 @@ bool WriteEXP1(u32 width, u32 offset, u32 value)
 
     case EXP1Target::Expansion:
       return WriteExpansionWindow(width, offset - EXPANSION_OFFSET, value);
+
+    case EXP1Target::DigitalOutput:
+      // The main board's lamp latch: the low 8 bits drive cabinet lamps.
+      s_runtime->lamp_latch = static_cast<u8>(value);
+      PublishCabinetOutputs(*s_runtime);
+      return true;
+
+    case EXP1Target::Watchdog:
+      // Writes refresh the watchdog, whose timeout is not modelled.
+      return true;
 
     default:
       return false;
