@@ -40,7 +40,7 @@ enum class PCCardType : u8
   KonamiDual64MB,
 };
 
-// Boards that plug into the main board in addition to the base I/O. AnalogIO has no
+// Boards that plug into the main board in addition to the base I/O. AnalogIO and FishingIO have no
 // firmware archive; the others are described by a device firmware entry in the database.
 enum class SubBoard : u8
 {
@@ -50,6 +50,7 @@ enum class SubBoard : u8
   MemoryCardReader,
   MultiSessionUnit,
   NetworkUnit,
+  FishingIO,
 };
 
 // The security connector holds one cassette at a time: the game's own or, to install from CD, the install one.

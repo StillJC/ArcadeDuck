@@ -342,9 +342,10 @@ constexpr std::array<OutputLine, 8> PNCHMN_OUTPUTS = {{
 
 constexpr u32 MAX_CABINET_OUTPUTS = 32;
 
-constexpr std::array<CabinetInputs, 12> CABINET_INPUTS = {{
+constexpr std::array<CabinetInputs, 13> CABINET_INPUTS = {{
   {"konami573", DEFAULT_INPUTS},
   {"dmx", DMX_INPUTS},
+  {"fbaitbc", DEFAULT_INPUTS},
   {"fbaitmc", DEFAULT_INPUTS, FBAITMC_ANALOG},
   {"mamboagg", MAMBOAGG_INPUTS},
   {"ddr", DEFAULT_INPUTS, {}, DDR_OUTPUTS}, // stage panels on the player directions, read through the stage boards
@@ -1818,6 +1819,64 @@ struct ATAPIState
 
 u32 s_security_latch_trace_count = 0;
 
+// GE765-PWB(B)A I/O board of the fishing games. A NEC uPD4701 counts the reel's encoder on its Y axis: each read
+// latches the 12-bit count, the low byte at 0x98 and the upper four bits at 0x9A, whose upper nibble holds the
+// chip's switch inputs; the reel button is on the second (bit 5). The game's I/O check shows the button only while
+// bit 7 stays clear. The game clears the count by writing 0xA0 after each read. The reel motor and brake drive
+// levels are written to 0x80 and 0x88.
+class FishingIOBoard
+{
+public:
+  static constexpr u32 WINDOW_SIZE = 0x100;
+
+  void Reset(u32 position)
+  {
+    m_start = position;
+    m_motor = 0;
+    m_brake = 0;
+  }
+
+  [[nodiscard]] u16 ReadRegister(u32 byte_offset, u32 position, bool reel_button) const
+  {
+    const u32 count = (position - m_start) & 0xfff;
+    switch (byte_offset)
+    {
+      case 0x98:
+        return static_cast<u16>(count & 0xff);
+      case 0x9a:
+        return static_cast<u16>((count >> 8) | (reel_button ? 0x20 : 0x00));
+      default:
+        return 0;
+    }
+  }
+
+  void WriteRegister(u32 byte_offset, u16 value, u32 position)
+  {
+    switch (byte_offset)
+    {
+      case 0x80:
+        m_motor = static_cast<u8>(value);
+        break;
+      case 0x88:
+        m_brake = static_cast<u8>(value);
+        break;
+      case 0xa0:
+        m_start = position;
+        break;
+      default:
+        break;
+    }
+  }
+
+  [[nodiscard]] u8 GetMotor() const { return m_motor; }
+  [[nodiscard]] u8 GetBrake() const { return m_brake; }
+
+private:
+  u32 m_start = 0;
+  u8 m_motor = 0;
+  u8 m_brake = 0;
+};
+
 struct RuntimeState
 {
   RuntimeState()
@@ -1909,6 +1968,7 @@ struct RuntimeState
   std::optional<DigitalIOBoard> dio;
   std::optional<DanceStageBoards> stage;
   std::optional<PunchPads> punch;
+  std::optional<FishingIOBoard> fishing;
   u64 pad_sample_tick = 0;
   u8 lamp_latch = 0;
   // Last published value of each cabinet output, -1 before the first.
@@ -2268,8 +2328,9 @@ struct SubBoardDescriptor
 };
 
 // The token is also the firmware id of the board's archive in the system definition.
-constexpr std::array<SubBoardDescriptor, 6> SUB_BOARDS = {{
+constexpr std::array<SubBoardDescriptor, 7> SUB_BOARDS = {{
   {"analog_io", SubBoard::AnalogIO, false},
+  {"ge765_io", SubBoard::FishingIO, false},
   {"k573_dio", SubBoard::DigitalIO, true},
   {"k573_kara", SubBoard::Karaoke, true},
   {"k573_mcr", SubBoard::MemoryCardReader, true},
@@ -3679,6 +3740,12 @@ static void InitializeExpansionBoards(RuntimeState& runtime)
       continue;
     }
 
+    if (board.board == SubBoard::FishingIO)
+    {
+      runtime.fishing.emplace();
+      continue;
+    }
+
     if (board.board != SubBoard::DigitalIO)
       continue;
 
@@ -3801,6 +3868,8 @@ void Reset()
     s_runtime->stage->Reset();
   if (s_runtime->punch.has_value())
     s_runtime->punch->Reset(static_cast<u64>(System::GetGlobalTickCounter()));
+  if (s_runtime->fishing.has_value())
+    s_runtime->fishing->Reset(ArcadeInput::GetRotaryCounter(0));
   s_runtime->pad_sample_tick = 0;
   s_runtime->lamp_latch = 0;
   s_runtime->output_values.fill(-1);
@@ -3854,6 +3923,31 @@ void MixCDAudioFrame(s16 left, s16 right, s32* output_left, s32* output_right)
 
 [[nodiscard]] static u32 ReadExpansionWindow(u32 width, u32 byte_offset)
 {
+  if (s_runtime->fishing.has_value())
+  {
+    if (byte_offset >= FishingIOBoard::WINDOW_SIZE || width > (FishingIOBoard::WINDOW_SIZE - byte_offset))
+      return UINT32_C(0xFFFFFFFF);
+
+    const FishingIOBoard& board = *s_runtime->fishing;
+    const u32 position = ArcadeInput::GetRotaryCounter(0);
+    const bool reel_button = ArcadeInput::IsDigitalPressed(0, "Button7");
+    switch (width)
+    {
+      case 1:
+        return (board.ReadRegister(byte_offset & ~UINT32_C(1), position, reel_button) >> ((byte_offset & 1) * 8)) &
+               0xff;
+
+      case 2:
+        return (byte_offset & 1) ? UINT32_C(0xFFFFFFFF) : board.ReadRegister(byte_offset, position, reel_button);
+
+      default:
+        if ((byte_offset & 3) != 0)
+          return UINT32_C(0xFFFFFFFF);
+        return board.ReadRegister(byte_offset, position, reel_button) |
+               (static_cast<u32>(board.ReadRegister(byte_offset + 2, position, reel_button)) << 16);
+    }
+  }
+
   if (s_runtime->aio.has_value())
     return (byte_offset < AnalogIOBoard::WINDOW_SIZE) ? 0 : UINT32_C(0xFFFFFFFF);
 
@@ -3938,6 +4032,30 @@ static void UpdateOutputDevices(RuntimeState& runtime)
 
 static bool WriteExpansionWindow(u32 width, u32 byte_offset, u32 value)
 {
+  // The fishing board's registers also take byte writes: the game clears the reel count with one.
+  if (s_runtime->fishing.has_value())
+  {
+    if (byte_offset >= FishingIOBoard::WINDOW_SIZE || width > (FishingIOBoard::WINDOW_SIZE - byte_offset) ||
+        (width == 2 && (byte_offset & 1) != 0) || (width == 4 && (byte_offset & 3) != 0))
+    {
+      return false;
+    }
+
+    FishingIOBoard& board = *s_runtime->fishing;
+    const u8 motor = board.GetMotor();
+    const u8 brake = board.GetBrake();
+    const u32 position = ArcadeInput::GetRotaryCounter(0);
+    const u32 register_offset = byte_offset & ~UINT32_C(1);
+    board.WriteRegister(register_offset, static_cast<u16>(value << ((byte_offset & 1) * 8)), position);
+    if (width == 4)
+      board.WriteRegister(byte_offset + 2, static_cast<u16>(value >> 16), position);
+    if (board.GetMotor() != motor)
+      Arcade::Output::SetValue("motor", board.GetMotor(), "Konami System 573");
+    if (board.GetBrake() != brake)
+      Arcade::Output::SetValue("brake", board.GetBrake(), "Konami System 573");
+    return true;
+  }
+
   if ((byte_offset & 1) != 0 || width == 1)
     return false;
 
