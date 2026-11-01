@@ -8,6 +8,7 @@
 #include "core/arcade/systems/konami/system573/konami_system573_dio.h"
 #include "core/arcade/systems/konami/system573/konami_system573_jvs.h"
 #include "core/arcade/systems/konami/system573/konami_system573_msu.h"
+#include "core/arcade/systems/konami/system573/konami_system573_punch.h"
 #include "core/arcade/systems/konami/system573/konami_system573_security.h"
 #include "core/arcade/systems/konami/system573/konami_system573_stage.h"
 #include "core/arcade/systems/konami/system573/konami_system573_storage.h"
@@ -151,6 +152,28 @@ constexpr std::array<InputBit, 4> PNCHMN_INPUTS = {{
   {BASE_IO_MISC, 8, 0, "Coin"}, {BASE_IO_JAMMA, 0, 0, "SelectLeft"}, {BASE_IO_JAMMA, 1, 0, "SelectRight"},
   {BASE_IO_JAMMA, 15, 0, "Start"},
 }};
+
+// Punch Mania pads in ADC channel order (left top, middle, bottom, right top, middle, bottom) and the layout buttons
+// that punch them.
+constexpr std::array<std::string_view, PunchPads::NUM_PADS> PUNCH_PAD_KEYS = {{
+  "Button1", "Button3", "Button5", "Button2", "Button4", "Button6",
+}};
+
+// Analog I/O board output lines that drive each pad's motor out and in.
+struct PadMotorLines
+{
+  u8 out;
+  u8 in;
+};
+constexpr std::array<PadMotorLines, PunchPads::NUM_PADS> PUNCH_PAD_MOTOR_LINES = {{
+  {16, 19}, {17, 18}, {20, 23}, {22, 21}, {27, 30}, {26, 31},
+}};
+
+constexpr u16 LATCH_ADC_CS = UINT16_C(0x0001);
+constexpr u16 LATCH_ADC_CLK = UINT16_C(0x0002);
+constexpr u16 LATCH_ADC_DI = UINT16_C(0x0020);
+constexpr u16 BASE_IO_STATUS_ADC_DO = UINT16_C(0x0100);
+constexpr u16 BASE_IO_STATUS_ADC_SARS = UINT16_C(0x0200);
 
 // Two wheels and two accelerator pedals. The wheels are absolute: 0x48 full left, 0xB7 full right; the pedals read
 // 0xC0 released and 0xF0 fully pressed.
@@ -1721,6 +1744,8 @@ struct RuntimeState
   std::optional<AnalogIOBoard> aio;
   std::optional<DigitalIOBoard> dio;
   std::optional<DanceStageBoards> stage;
+  std::optional<PunchPads> punch;
+  u64 pad_sample_tick = 0;
   std::optional<MultisessionUnit> msu;
   JVSBus jvs;
   u64 input_sample_tick = 0;
@@ -2545,10 +2570,26 @@ bool WriteSecurityLatch(u32 width, u32 byte_offset, u32 value)
   s_security_latch_trace_count++;
 
   s_runtime->security_latch = latch;
+  const u64 now = static_cast<u64>(System::GetGlobalTickCounter());
   Cassette& cassette = s_runtime->GetInsertedCassette();
-  cassette.WriteLatch(latch, static_cast<u64>(System::GetGlobalTickCounter()));
+  cassette.WriteLatch(latch, now);
   if (cassette.IsDirty())
     s_runtime->NotifyStorageWrite();
+
+  // The Punch Mania cassette's ADC0838 shares D0 (CS) and D1 (CLK) with the security chip; DI is D5.
+  if (s_runtime->punch.has_value())
+  {
+    if ((now - s_runtime->pad_sample_tick) >= INPUT_SAMPLE_INTERVAL)
+    {
+      s_runtime->pad_sample_tick = now;
+      std::array<bool, PunchPads::NUM_PADS> punched;
+      for (u32 pad = 0; pad < PunchPads::NUM_PADS; pad++)
+        punched[pad] = ArcadeInput::IsDigitalPressed(0, PUNCH_PAD_KEYS[pad]);
+      s_runtime->punch->Update(punched, now);
+    }
+    s_runtime->punch->GetADC().SetLines((latch & LATCH_ADC_CS) != 0, (latch & LATCH_ADC_CLK) != 0,
+                                        (latch & LATCH_ADC_DI) != 0);
+  }
   return true;
 }
 
@@ -2606,6 +2647,15 @@ static void DriveMainADC(RuntimeState& runtime)
       value = static_cast<u16>(value & ~BASE_IO_STATUS_SERIAL_LINE);
       if (cassette.ReadSerialLine(static_cast<u64>(System::GetGlobalTickCounter())))
         value = static_cast<u16>(value | BASE_IO_STATUS_SERIAL_LINE);
+      if (s_runtime->punch.has_value())
+      {
+        SerialADC& adc = s_runtime->punch->GetADC();
+        value = static_cast<u16>(value & ~(BASE_IO_STATUS_ADC_DO | BASE_IO_STATUS_ADC_SARS));
+        if (adc.GetData())
+          value = static_cast<u16>(value | BASE_IO_STATUS_ADC_DO);
+        if (adc.GetSARS())
+          value = static_cast<u16>(value | BASE_IO_STATUS_ADC_SARS);
+      }
     }
     else if (register_offset == 0x06)
     {
@@ -3358,6 +3408,10 @@ static void InitializeExpansionBoards(RuntimeState& runtime)
   // Dance Dance Revolution cabinets carry a stage board per player on the I/O board's outputs.
   if (runtime.peripherals.input_profile == "ddr" && (runtime.aio.has_value() || runtime.dio.has_value()))
     runtime.stage.emplace();
+
+  // Punch Mania cabinets read their pads through the cassette ADC; the pad motors hang on the analog I/O board.
+  if (runtime.peripherals.input_profile == "pnchmn" && runtime.aio.has_value())
+    runtime.punch.emplace(static_cast<u64>(System::GetTicksPerSecond()));
 }
 
 bool Initialize(const BIOS::Image& bios, const H8Response& h8_response, LoadedStorage&& storage,
@@ -3448,6 +3502,9 @@ void Reset()
     s_runtime->dio->Reset();
   if (s_runtime->stage.has_value())
     s_runtime->stage->Reset();
+  if (s_runtime->punch.has_value())
+    s_runtime->punch->Reset(static_cast<u64>(System::GetGlobalTickCounter()));
+  s_runtime->pad_sample_tick = 0;
   if (s_runtime->msu.has_value())
     s_runtime->msu->Reset();
   s_runtime->jvs.Reset();
@@ -3516,17 +3573,29 @@ void MixCDAudioFrame(s16 left, s16 right, s32* output_left, s32* output_right)
   }
 }
 
-// The first stage board is on output lines 4 (data) and 7 (clock) of the I/O board, the second on 12 and 15.
-static void UpdateStageLines(RuntimeState& runtime)
+// Passes the I/O board output lines to the cabinet devices on them. The first stage board is on lines 4 (data) and 7
+// (clock), the second on 12 and 15.
+static void UpdateOutputDevices(RuntimeState& runtime)
 {
-  if (!runtime.stage.has_value())
-    return;
-
   const auto line = [&](u32 index) {
     return runtime.aio.has_value() ? runtime.aio->GetOutputLine(index) : runtime.dio->GetOutputLine(index);
   };
-  runtime.stage->SetLines(0, line(4), line(7));
-  runtime.stage->SetLines(1, line(12), line(15));
+
+  if (runtime.stage.has_value())
+  {
+    runtime.stage->SetLines(0, line(4), line(7));
+    runtime.stage->SetLines(1, line(12), line(15));
+  }
+
+  if (runtime.punch.has_value())
+  {
+    const u64 now = static_cast<u64>(System::GetGlobalTickCounter());
+    for (u32 pad = 0; pad < PunchPads::NUM_PADS; pad++)
+    {
+      const PadMotorLines& motor = PUNCH_PAD_MOTOR_LINES[pad];
+      runtime.punch->SetMotor(pad, static_cast<s32>(line(motor.out)) - static_cast<s32>(line(motor.in)), now);
+    }
+  }
 }
 
 static bool WriteExpansionWindow(u32 width, u32 byte_offset, u32 value)
@@ -3542,7 +3611,7 @@ static bool WriteExpansionWindow(u32 width, u32 byte_offset, u32 value)
     s_runtime->aio->WriteRegister(byte_offset, static_cast<u16>(value));
     if (width == 4)
       s_runtime->aio->WriteRegister(byte_offset + 2, static_cast<u16>(value >> 16));
-    UpdateStageLines(*s_runtime);
+    UpdateOutputDevices(*s_runtime);
     return true;
   }
 
@@ -3557,7 +3626,7 @@ static bool WriteExpansionWindow(u32 width, u32 byte_offset, u32 value)
   board.WriteRegister(byte_offset, static_cast<u16>(value), now);
   if (width == 4)
     board.WriteRegister(byte_offset + 2, static_cast<u16>(value >> 16), now);
-  UpdateStageLines(*s_runtime);
+  UpdateOutputDevices(*s_runtime);
   return true;
 }
 

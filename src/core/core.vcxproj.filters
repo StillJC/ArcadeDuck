@@ -100,6 +100,7 @@
       <ClCompile Include="arcade\systems\konami\system573\konami_system573_dio.cpp" />
       <ClCompile Include="arcade\systems\konami\system573\konami_system573_jvs.cpp" />
       <ClCompile Include="arcade\systems\konami\system573\konami_system573_msu.cpp" />
+      <ClCompile Include="arcade\systems\konami\system573\konami_system573_punch.cpp" />
       <ClCompile Include="arcade\systems\konami\system573\konami_system573_security.cpp" />
       <ClCompile Include="arcade\systems\konami\system573\konami_system573_stage.cpp" />
       <ClCompile Include="arcade\systems\konami\system573\konami_system573_storage.cpp" />
@@ -275,6 +276,7 @@
       <ClInclude Include="arcade\systems\konami\system573\konami_system573_dio.h" />
       <ClInclude Include="arcade\systems\konami\system573\konami_system573_jvs.h" />
       <ClInclude Include="arcade\systems\konami\system573\konami_system573_msu.h" />
+      <ClInclude Include="arcade\systems\konami\system573\konami_system573_punch.h" />
       <ClInclude Include="arcade\systems\konami\system573\konami_system573_security.h" />
       <ClInclude Include="arcade\systems\konami\system573\konami_system573_stage.h" />
       <ClInclude Include="arcade\systems\konami\system573\konami_system573_storage.h" />
