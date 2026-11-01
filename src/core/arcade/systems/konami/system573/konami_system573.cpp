@@ -3290,6 +3290,17 @@ std::optional<SetPeripherals> LoadPeripherals(std::string_view archive_path, std
   if (const std::string* input_profile = FindGameProperty(game, "inputProfile"))
     peripherals.input_profile = *input_profile;
 
+  // The plate contents are undumped; "synthetic" is the only plate the reader can be given.
+  if (const std::string* plate = FindGameProperty(game, "readerSecurityPlate"))
+  {
+    if (*plate != "synthetic")
+    {
+      Error::SetStringFmt(error, "Konami System 573 set '{}' has unknown readerSecurityPlate '{}'.", game.id, *plate);
+      return std::nullopt;
+    }
+    peripherals.reader_security_plate = true;
+  }
+
   const auto locate_disc = [&](std::string_view role) {
     DiscImage disc;
     if (const Arcade::Database::MediaDefinition* media = Arcade::Database::GetMediaByRole(game, role))
@@ -3396,6 +3407,8 @@ void LogSetContent(const LoadedStorage& storage, const SetPeripherals& periphera
     boards += GetSubBoardToken(board.board);
     if (!board.firmware_id.empty())
       boards += board.firmware_available ? "(firmware)" : "(no firmware)";
+    if (board.board == SubBoard::MemoryCardReader && peripherals.reader_security_plate)
+      boards += "(synthetic plate)";
   }
 
   INFO_LOG("System 573 set content: game_cassette=[{}] install_cassette=[{}] pccard1={}/{}B pccard2={}/{}B "
@@ -3526,7 +3539,7 @@ static void InitializeJVS(RuntimeState& runtime)
   for (const SubBoardContent& board : runtime.peripherals.sub_boards)
   {
     if (board.board == SubBoard::MemoryCardReader)
-      runtime.jvs.AddDevice(JVSDeviceType::MemoryCardReader);
+      runtime.jvs.AddDevice(JVSDeviceType::MemoryCardReader, runtime.peripherals.reader_security_plate);
   }
 }
 

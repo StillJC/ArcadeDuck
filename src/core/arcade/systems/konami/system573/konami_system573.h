@@ -120,6 +120,8 @@ struct SetPeripherals
   // MAME input profile of the cabinet wiring (database "inputProfile").
   std::string input_profile;
   std::vector<SubBoardContent> sub_boards;
+  // Link kits fit a security plate to the memory card reader (database "readerSecurityPlate").
+  bool reader_security_plate = false;
   DiscImage install_disc;
   DiscImage multisession_disc;
 };

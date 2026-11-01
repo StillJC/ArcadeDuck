@@ -6,6 +6,7 @@
 #include "core/types.h"
 
 #include <array>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -35,8 +36,9 @@ public:
   static constexpr u32 PACKET_SIZE_MAX = 3 + PAYLOAD_SIZE_MAX;
 
   void Reset();
-  // Adds a node to the end of the chain. Nodes come up unassigned.
-  void AddDevice(JVSDeviceType type);
+  // Adds a node to the end of the chain. Nodes come up unassigned. A memory card reader can have a security plate
+  // fitted to its first plate connector (CN63).
+  void AddDevice(JVSDeviceType type, bool security_plate = false);
 
   void WriteWord(u16 value);
   // Takes the next word of the reply; 0 when there is none.
@@ -57,6 +59,13 @@ private:
     bool Append(std::span<const u8> values);
   };
 
+  // X76F041 security plate: 512-byte array and 5 configuration register bytes.
+  struct SecurityPlate
+  {
+    std::array<u8, 0x200> data{};
+    std::array<u8, 5> config{};
+  };
+
   struct Node
   {
     JVSDeviceType type = JVSDeviceType::MemoryCardReader;
@@ -70,6 +79,7 @@ private:
     bool firmware_running = false;
     u16 status = 0;
     std::array<std::array<u8, 8>, 2> plate_password{};
+    std::optional<SecurityPlate> plate;
   };
 
   enum class CommandResult : u8

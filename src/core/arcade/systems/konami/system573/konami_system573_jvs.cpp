@@ -54,6 +54,7 @@ constexpr u32 CARD_SECTOR_SIZE = 128;
 constexpr u32 CARD_SECTORS = 0x400;
 constexpr u32 PLATE_SIZE = 0x200;
 constexpr u32 PLATE_CONFIG_SIZE = 5;
+constexpr u8 PLATE_SLOT_CN63 = 0;
 
 // Firmware status word (71). Error bits 0x001E are sticky until 76.
 constexpr u16 READER_NOT_STARTED = 0x0001;
@@ -144,7 +145,7 @@ void JVSBus::Reset()
   m_rx_read = 0;
 }
 
-void JVSBus::AddDevice(JVSDeviceType type)
+void JVSBus::AddDevice(JVSDeviceType type, bool security_plate)
 {
   Node& node = m_nodes.emplace_back();
   node.type = type;
@@ -152,6 +153,17 @@ void JVSBus::AddDevice(JVSDeviceType type)
   {
     node.ram.assign(READER_RAM_SIZE, 0);
     ResetReader(node);
+    if (security_plate)
+    {
+      // The genuine security plate contents are undumped. These bytes are a synthetic stand-in that follows current
+      // MAME behaviour and must not be taken for plate data: "JB", two zero bytes and the complement of the sum of
+      // the first two, which is the checksum the games verify, and MAME's configuration register value.
+      SecurityPlate& plate = node.plate.emplace();
+      plate.data[0] = 'J';
+      plate.data[1] = 'B';
+      plate.data[4] = static_cast<u8>(~(plate.data[0] + plate.data[1]));
+      plate.config = {0xff, 0xff, 0xac, 0x09, 0x00};
+    }
   }
 }
 
@@ -361,8 +373,8 @@ JVSBus::CommandResult JVSBus::ExecuteCommand(Node& node, std::span<const u8> com
 // Vendor commands of the memory card reader. The boot ROM knows only 70 (RAM read, write and execute); 70 02 starts
 // the uploaded firmware, which keeps the node address and adds 71-77; its reset returns to the boot ROM without an
 // address. Firmware jobs complete at once.
-// No memory card is inserted and no security plate is fitted, so card jobs end with "no response" and plate jobs
-// with "no device".
+// No memory card is inserted, so card jobs end with "no response". Plate jobs end with "no device" unless the set
+// fits a plate to CN63.
 JVSBus::CommandResult JVSBus::ExecuteReaderCommand(Node& node, std::span<const u8> command, u32& consumed,
                                                    Reply& reply)
 {
@@ -461,6 +473,9 @@ JVSBus::CommandResult JVSBus::ExecuteReaderCommand(Node& node, std::span<const u
 
       u16 busy;
       bool valid = true;
+      u32 eeprom = 0;
+      u32 ram = 0;
+      u32 length = 0;
       switch (sub)
       {
         case 0x00:
@@ -478,9 +493,9 @@ JVSBus::CommandResult JVSBus::ExecuteReaderCommand(Node& node, std::span<const u
           if (!need(9))
             return report(REPORT_PARAMETER_ERROR);
           const bool read = (sub == 0x20);
-          const u32 eeprom = ReadBE16(command, read ? 2 : 5);
-          const u32 ram = ReadBE24(command, read ? 4 : 2);
-          const u32 length = ReadBE16(command, 7);
+          eeprom = ReadBE16(command, read ? 2 : 5);
+          ram = ReadBE24(command, read ? 4 : 2);
+          length = ReadBE16(command, 7);
           valid = length > 0 && eeprom + length <= PLATE_SIZE && ram + length <= READER_RAM_SIZE &&
                   (read || ((eeprom | length) & 7) == 0);
           busy = READER_PLATE_READ_WRITE_BUSY;
@@ -492,7 +507,8 @@ JVSBus::CommandResult JVSBus::ExecuteReaderCommand(Node& node, std::span<const u
           // Read or program the configuration registers.
           if (!need(5))
             return report(REPORT_PARAMETER_ERROR);
-          valid = ReadBE24(command, 2) + PLATE_CONFIG_SIZE <= READER_RAM_SIZE;
+          ram = ReadBE24(command, 2);
+          valid = ram + PLATE_CONFIG_SIZE <= READER_RAM_SIZE;
           busy = READER_PLATE_CONFIG_BUSY;
           break;
 
@@ -520,8 +536,33 @@ JVSBus::CommandResult JVSBus::ExecuteReaderCommand(Node& node, std::span<const u
         node.status |= busy;
       }
 
-      // No plate answers.
-      node.status = static_cast<u16>((node.status & ~READER_PLATE_BUSY) | READER_PLATE_NO_DEVICE);
+      if (slot != PLATE_SLOT_CN63 || !node.plate.has_value())
+      {
+        node.status = static_cast<u16>((node.status & ~READER_PLATE_BUSY) | READER_PLATE_NO_DEVICE);
+        return report(REPORT_NORMAL);
+      }
+
+      // The fitted plate accepts every password. Mass programming and the password change leave its contents as
+      // they are.
+      SecurityPlate& plate = node.plate.value();
+      switch (sub)
+      {
+        case 0x20:
+          std::copy_n(plate.data.begin() + eeprom, length, node.ram.begin() + ram);
+          break;
+        case 0x30:
+          std::copy_n(node.ram.begin() + ram, length, plate.data.begin() + eeprom);
+          break;
+        case 0x40:
+          std::copy_n(plate.config.begin(), PLATE_CONFIG_SIZE, node.ram.begin() + ram);
+          break;
+        case 0x50:
+          std::copy_n(node.ram.begin() + ram, PLATE_CONFIG_SIZE, plate.config.begin());
+          break;
+        default:
+          break;
+      }
+      node.status &= static_cast<u16>(~READER_PLATE_BUSY);
       return report(REPORT_NORMAL);
     }
 
