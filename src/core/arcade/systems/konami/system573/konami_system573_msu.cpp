@@ -255,7 +255,7 @@ void MultisessionUnit::Reset()
 }
 
 // Characters of a frame arrive one at a time; a frame ends at an END character that follows at least one byte.
-void MultisessionUnit::OnTransmit(u8 value)
+void MultisessionUnit::OnByteTransmitted(u8 value)
 {
   if (m_discard && value != SLIP_END)
     return;
@@ -773,20 +773,20 @@ void MultisessionUnit::SendFrame(u32 node, std::span<const u8> payload)
     return;
   }
 
-  SIO::QueueReceive(SLIP_END);
+  SIO::QueueReceiveByte(SLIP_END);
   for (u32 i = 0; i < length; i++)
   {
     if (frame[i] == SLIP_END || frame[i] == SLIP_ESC)
     {
-      SIO::QueueReceive(SLIP_ESC);
-      SIO::QueueReceive((frame[i] == SLIP_END) ? SLIP_ESC_END : SLIP_ESC_ESC);
+      SIO::QueueReceiveByte(SLIP_ESC);
+      SIO::QueueReceiveByte((frame[i] == SLIP_END) ? SLIP_ESC_END : SLIP_ESC_ESC);
     }
     else
     {
-      SIO::QueueReceive(frame[i]);
+      SIO::QueueReceiveByte(frame[i]);
     }
   }
-  SIO::QueueReceive(SLIP_END);
+  SIO::QueueReceiveByte(SLIP_END);
 }
 
 bool MultisessionUnit::HasPendingWork() const

@@ -3170,7 +3170,9 @@ static void InitializeExpansionBoards(RuntimeState& runtime)
         else
           WARNING_LOG("System 573 multisession disc '{}' cannot be opened: {}", disc.name, error.GetDescription());
       }
-      SIO::SetDevice(&*runtime.msu);
+      // NOTE: How the unit drives CTS and DSR is unknown; keep them asserted as on an open port.
+      SIO::AttachDevice(&*runtime.msu);
+      SIO::SetModemInputs(true, true);
       continue;
     }
 
@@ -3293,7 +3295,7 @@ void Shutdown()
     s_runtime->atapi.ClearIRQ();
     s_runtime->FlushStorage();
   }
-  SIO::SetDevice(nullptr);
+  SIO::AttachDevice(nullptr);
   s_runtime.reset();
 }
 

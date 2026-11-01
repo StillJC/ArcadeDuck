@@ -32,7 +32,7 @@ public:
 
   void Reset();
 
-  void OnTransmit(u8 value) override;
+  void OnByteTransmitted(u8 value) override;
 
 private:
   static constexpr u32 MAX_NODES = 4;
