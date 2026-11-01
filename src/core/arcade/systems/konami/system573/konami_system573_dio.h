@@ -75,6 +75,9 @@ public:
   [[nodiscard]] u16 ReadRegister(u32 offset, u64 now);
   void WriteRegister(u32 offset, u16 value, u64 now);
 
+  // Output line n is a bit of output register n / 4, in the cabinet wiring order of its bits 12-15.
+  [[nodiscard]] bool GetOutputLine(u32 line) const;
+
   [[nodiscard]] bool IsConfigured() const { return m_state == ConfigState::Configured; }
   // CRC-32 of the configuration stream received so far, for diagnostics.
   [[nodiscard]] u32 GetUploadCRC() const;

@@ -61,6 +61,9 @@ constexpr u32 REG_OUTPUT_4 = 0xfa;
 constexpr u32 REG_OUTPUT_5 = 0xfc;
 constexpr u32 REG_OUTPUT_7 = 0xe6;
 
+// Bit of the latched nibble behind each output line within its register, as MAME's k573dio output numbering.
+constexpr std::array<u8, 4> OUTPUT_LINE_BITS = {{0, 2, 3, 1}};
+
 constexpr u16 DS2401_BIT = 0x1000;
 constexpr u32 RAM_ADDRESS_MASK = 0x01ffffff;
 constexpr u32 UNSUPPORTED_LOG_LIMIT = 64;
@@ -255,6 +258,11 @@ void DigitalIOBoard::Reset()
   m_ram_read_address = 0;
   std::fill(m_ram.begin(), m_ram.end(), 0);
   s_unsupported_count = 0;
+}
+
+bool DigitalIOBoard::GetOutputLine(u32 line) const
+{
+  return ((m_outputs[(line / 4) % OUTPUT_COUNT] >> OUTPUT_LINE_BITS[line % 4]) & 1) != 0;
 }
 
 u32 DigitalIOBoard::GetUploadCRC() const

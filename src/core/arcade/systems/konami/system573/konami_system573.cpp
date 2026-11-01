@@ -2,11 +2,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "core/arcade/systems/konami/system573/konami_system573.h"
+#include "core/arcade/systems/konami/system573/konami_system573_analog_io.h"
 #include "core/arcade/systems/konami/system573/konami_system573_cdda.h"
 #include "core/arcade/systems/konami/system573/konami_system573_dio.h"
 #include "core/arcade/systems/konami/system573/konami_system573_jvs.h"
 #include "core/arcade/systems/konami/system573/konami_system573_msu.h"
 #include "core/arcade/systems/konami/system573/konami_system573_security.h"
+#include "core/arcade/systems/konami/system573/konami_system573_stage.h"
 #include "core/arcade/systems/konami/system573/konami_system573_storage.h"
 
 #include "core/arcade/arcade_database.h"
@@ -137,8 +139,10 @@ constexpr std::array<InputBit, 4> PNCHMN_INPUTS = {{
   {BASE_IO_JAMMA, 15, 0, "Start"},
 }};
 
-constexpr std::array<CabinetInputs, 4> CABINET_INPUTS = {{
+// The dance stage panels are on the player directions, read through the stage boards.
+constexpr std::array<CabinetInputs, 5> CABINET_INPUTS = {{
   {"konami573", DEFAULT_INPUTS},
+  {"ddr", DEFAULT_INPUTS},
   {"hyperbbc", HYPERBBC_INPUTS},
   {"hypbbc2p", HYPBBC2P_INPUTS},
   {"pnchmn", PNCHMN_INPUTS},
@@ -1692,7 +1696,9 @@ struct RuntimeState
   ATAPIState atapi;
   std::array<Cassette, CASSETTE_SLOT_COUNT> cassettes;
   std::array<std::string, CASSETTE_SLOT_COUNT> cassette_paths;
+  std::optional<AnalogIOBoard> aio;
   std::optional<DigitalIOBoard> dio;
+  std::optional<DanceStageBoards> stage;
   std::optional<MultisessionUnit> msu;
   JVSBus jvs;
   u64 input_sample_tick = 0;
@@ -2593,6 +2599,8 @@ static void SampleCabinetInputs(RuntimeState& runtime)
 
     if (register_offset >= BASE_IO_MISC && register_offset <= BASE_IO_EXTRA_P2)
       value = static_cast<u16>(value & ~s_runtime->player_pressed[(register_offset - BASE_IO_MISC) / 2]);
+    if (register_offset == BASE_IO_JAMMA && s_runtime->stage.has_value())
+      value = s_runtime->stage->ReadPanels(value);
     return value;
   };
 
@@ -3269,6 +3277,12 @@ static void InitializeExpansionBoards(RuntimeState& runtime)
       continue;
     }
 
+    if (board.board == SubBoard::AnalogIO)
+    {
+      runtime.aio.emplace();
+      continue;
+    }
+
     if (board.board != SubBoard::DigitalIO)
       continue;
 
@@ -3286,6 +3300,10 @@ static void InitializeExpansionBoards(RuntimeState& runtime)
 
     runtime.dio.emplace().Initialize(identity, static_cast<u64>(System::GetTicksPerSecond()));
   }
+
+  // Dance Dance Revolution cabinets carry a stage board per player on the I/O board's outputs.
+  if (runtime.peripherals.input_profile == "ddr" && (runtime.aio.has_value() || runtime.dio.has_value()))
+    runtime.stage.emplace();
 }
 
 bool Initialize(const BIOS::Image& bios, const H8Response& h8_response, LoadedStorage&& storage,
@@ -3370,8 +3388,12 @@ void Reset()
   s_runtime->security_latch = 0;
   for (Cassette& cassette : s_runtime->cassettes)
     cassette.Reset();
+  if (s_runtime->aio.has_value())
+    s_runtime->aio->Reset();
   if (s_runtime->dio.has_value())
     s_runtime->dio->Reset();
+  if (s_runtime->stage.has_value())
+    s_runtime->stage->Reset();
   if (s_runtime->msu.has_value())
     s_runtime->msu->Reset();
   s_runtime->jvs.Reset();
@@ -3413,6 +3435,9 @@ void MixCDAudioFrame(s16 left, s16 right, s32* output_left, s32* output_right)
 
 [[nodiscard]] static u32 ReadExpansionWindow(u32 width, u32 byte_offset)
 {
+  if (s_runtime->aio.has_value())
+    return (byte_offset < AnalogIOBoard::WINDOW_SIZE) ? 0 : UINT32_C(0xFFFFFFFF);
+
   if (!s_runtime->dio.has_value() || byte_offset >= DigitalIOBoard::WINDOW_SIZE ||
       width > (DigitalIOBoard::WINDOW_SIZE - byte_offset))
   {
@@ -3436,10 +3461,38 @@ void MixCDAudioFrame(s16 left, s16 right, s32* output_left, s32* output_right)
   }
 }
 
+// The first stage board is on output lines 4 (data) and 7 (clock) of the I/O board, the second on 12 and 15.
+static void UpdateStageLines(RuntimeState& runtime)
+{
+  if (!runtime.stage.has_value())
+    return;
+
+  const auto line = [&](u32 index) {
+    return runtime.aio.has_value() ? runtime.aio->GetOutputLine(index) : runtime.dio->GetOutputLine(index);
+  };
+  runtime.stage->SetLines(0, line(4), line(7));
+  runtime.stage->SetLines(1, line(12), line(15));
+}
+
 static bool WriteExpansionWindow(u32 width, u32 byte_offset, u32 value)
 {
-  if (!s_runtime->dio.has_value() || (byte_offset & 1) != 0 || byte_offset >= DigitalIOBoard::WINDOW_SIZE ||
-      width > (DigitalIOBoard::WINDOW_SIZE - byte_offset) || width == 1)
+  if ((byte_offset & 1) != 0 || width == 1)
+    return false;
+
+  if (s_runtime->aio.has_value())
+  {
+    if (byte_offset >= AnalogIOBoard::WINDOW_SIZE)
+      return false;
+
+    s_runtime->aio->WriteRegister(byte_offset, static_cast<u16>(value));
+    if (width == 4)
+      s_runtime->aio->WriteRegister(byte_offset + 2, static_cast<u16>(value >> 16));
+    UpdateStageLines(*s_runtime);
+    return true;
+  }
+
+  if (!s_runtime->dio.has_value() || byte_offset >= DigitalIOBoard::WINDOW_SIZE ||
+      width > (DigitalIOBoard::WINDOW_SIZE - byte_offset))
   {
     return false;
   }
@@ -3449,6 +3502,7 @@ static bool WriteExpansionWindow(u32 width, u32 byte_offset, u32 value)
   board.WriteRegister(byte_offset, static_cast<u16>(value), now);
   if (width == 4)
     board.WriteRegister(byte_offset + 2, static_cast<u16>(value >> 16), now);
+  UpdateStageLines(*s_runtime);
   return true;
 }
 

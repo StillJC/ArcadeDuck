@@ -298,6 +298,8 @@ add_library(core
   arcade/systems/konami/twinkle/konami_twinkle_video.cpp
   arcade/systems/konami/twinkle/konami_twinkle_video.h
   arcade/systems/konami/system573/konami_system573.cpp
+  arcade/systems/konami/system573/konami_system573_analog_io.cpp
+  arcade/systems/konami/system573/konami_system573_analog_io.h
   arcade/systems/konami/system573/konami_system573_cdda.cpp
   arcade/systems/konami/system573/konami_system573.h
   arcade/systems/konami/system573/konami_system573_cdda.h
@@ -309,6 +311,8 @@ add_library(core
   arcade/systems/konami/system573/konami_system573_msu.h
   arcade/systems/konami/system573/konami_system573_security.cpp
   arcade/systems/konami/system573/konami_system573_security.h
+  arcade/systems/konami/system573/konami_system573_stage.cpp
+  arcade/systems/konami/system573/konami_system573_stage.h
   arcade/systems/konami/system573/konami_system573_storage.cpp
   arcade/systems/konami/system573/konami_system573_storage.h
   arcade/systems/namco/system11/namco_system11.cpp
