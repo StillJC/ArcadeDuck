@@ -139,10 +139,9 @@ constexpr std::array<InputBit, 4> PNCHMN_INPUTS = {{
   {BASE_IO_JAMMA, 15, 0, "Start"},
 }};
 
-// The dance stage panels are on the player directions, read through the stage boards.
 constexpr std::array<CabinetInputs, 5> CABINET_INPUTS = {{
   {"konami573", DEFAULT_INPUTS},
-  {"ddr", DEFAULT_INPUTS},
+  {"ddr", DEFAULT_INPUTS}, // stage panels on the player directions, read through the stage boards
   {"hyperbbc", HYPERBBC_INPUTS},
   {"hypbbc2p", HYPBBC2P_INPUTS},
   {"pnchmn", PNCHMN_INPUTS},
