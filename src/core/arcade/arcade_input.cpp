@@ -122,6 +122,8 @@ struct PortState
   std::array<TrackballButtonAxis, 2> trackball_button_axes{};
   std::array<float, static_cast<size_t>(StickAxis::Count)> stick_axes = {0.5f, 0.5f, 0.5f, 0.5f};
   u32 rotary_counter = 0;
+  // An arcade port whose layout has a TrackballX axis: a relative dial that turns the rotary counter.
+  bool has_dial = false;
   std::vector<SliderState> sliders;
   float steering = 0.5f;
   float steering_axis = 0.5f;
@@ -911,6 +913,17 @@ void RegisterBindings(SettingsInterface& si, SettingsInterface& operator_si, std
       AddStickAxisBindings(si, section, port, "LeftStickY", StickAxis::LeftY);
       AddStickAxisBindings(si, section, port, "RightStickX", StickAxis::RightX);
       AddStickAxisBindings(si, section, port, "RightStickY", StickAxis::RightY);
+
+      if (const Arcade::ArcadeControlLayoutInfo* layout = Arcade::GetArcadeControlLayoutInfo(state.layout))
+      {
+        state.has_dial = std::any_of(layout->bindings.begin(), layout->bindings.end(),
+                                     [](const Arcade::ArcadeControlLayoutBindingInfo& binding) {
+                                       return binding.kind == Arcade::ArcadeControlBindingKind::Axis &&
+                                              binding.binding_key == "TrackballX";
+                                     });
+      }
+      if (state.has_dial)
+        AddAxisBindings(si, section, port, "TrackballX", true);
     }
     if (state.type == Arcade::ArcadeControllerType::Trackball)
     {
@@ -1111,6 +1124,19 @@ void Update()
                                  (state.invert_x ? -ROTARY_AXIS_SCALE : ROTARY_AXIS_SCALE));
       }
       state.rotary_counter += static_cast<u32>(delta);
+    }
+
+    if (state.has_dial)
+    {
+      // Arcade dials turn with the bound axis or the TrackballLeft/Right buttons.
+      const s32 direction = static_cast<s32>(IsPressed(state, Control::TrackballRight)) -
+                            static_cast<s32>(IsPressed(state, Control::TrackballLeft));
+      const s32 button_delta =
+        GetTrackballButtonDelta(state.trackball_button_axes[0], direction, state.x_sensitivity, state.invert_x,
+                                frame_seconds, ROTARY_BUTTON_MIN_SPEED, ROTARY_AXIS_SCALE);
+      const s32 axis_delta = static_cast<s32>(state.axis_x * state.x_sensitivity *
+                                              (state.invert_x ? -ROTARY_AXIS_SCALE : ROTARY_AXIS_SCALE));
+      state.rotary_counter += static_cast<u32>(button_delta + axis_delta);
     }
 
     if (state.type == Arcade::ArcadeControllerType::Trackball && state.input_mode != "NativeRawInputDevice")
