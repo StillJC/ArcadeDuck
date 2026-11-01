@@ -3306,12 +3306,13 @@ std::optional<SetPeripherals> LoadPeripherals(std::string_view archive_path, std
 
   if (const std::string* club = FindGameProperty(game, "clubLinkVersion"))
   {
-    if (*club != "2")
+    if (*club != "1" && *club != "2")
     {
       Error::SetStringFmt(error, "Konami System 573 set '{}' has unsupported clubLinkVersion '{}'.", game.id, *club);
       return std::nullopt;
     }
-    peripherals.club_link_session = KonamiTwinkleLink::CLUB_2_SESSION;
+    peripherals.club_link_session =
+      (*club == "1") ? KonamiTwinkleLink::CLUB_1_SESSION : KonamiTwinkleLink::CLUB_2_SESSION;
   }
 
   const auto locate_disc = [&](std::string_view role) {
