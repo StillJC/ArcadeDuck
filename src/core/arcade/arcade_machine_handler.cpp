@@ -415,27 +415,47 @@ public:
       return false;
     }
 
-    m_media.reset();
-    const Database::MediaDefinition* const runtime_media =
-      Database::GetMediaByRole(*context.game_definition, "runtime");
-
-    if (runtime_media)
+    // The drive holds one disc. Sets released with a separate installation disc write their flash from it when it
+    // is in the drive and the system starts from the CD-ROM drive; the runtime disc is used to play.
+    std::string_view disc_role = "runtime";
+    const std::string disc_setting = Host::GetBaseStringSettingValue("ArcadeSystem573", "Disc", "runtime");
+    if (StringUtil::EqualNoCase(disc_setting, "install"))
     {
-      if (runtime_media->type != Database::MediaType::CHDCDROM)
+      if (!Database::GetMediaByRole(*context.game_definition, "install"))
       {
-        Error::SetStringFmt(error, "System 573 runtime media '{}' is not a CHD CD-ROM.",
-                            runtime_media->name);
+        Error::SetStringFmt(error, "System 573 set '{}' has no install disc.", context.canonical_game_id);
+        return false;
+      }
+      disc_role = "install";
+    }
+    else if (!StringUtil::EqualNoCase(disc_setting, "runtime"))
+    {
+      Error::SetStringFmt(error, "Unknown System 573 disc selection '{}' (expected 'runtime' or 'install').",
+                          disc_setting);
+      return false;
+    }
+
+    m_media.reset();
+    const Database::MediaDefinition* const disc_media =
+      Database::GetMediaByRole(*context.game_definition, disc_role);
+
+    if (disc_media)
+    {
+      if (disc_media->type != Database::MediaType::CHDCDROM)
+      {
+        Error::SetStringFmt(error, "System 573 {} media '{}' is not a CHD CD-ROM.", disc_role,
+                            disc_media->name);
         return false;
       }
 
       const std::string media_path =
-        Database::GetCompanionMediaPath(context.archive_path, *context.game_definition, *runtime_media);
+        Database::GetCompanionMediaPath(context.archive_path, *context.game_definition, *disc_media);
 
       if (!FileSystem::FileExists(media_path.c_str()))
       {
-        if (runtime_media->required)
+        if (disc_media->required)
         {
-          Error::SetStringFmt(error, "System 573 runtime CD for '{}' was not found:\n{}",
+          Error::SetStringFmt(error, "System 573 {} CD for '{}' was not found:\n{}", disc_role,
                               context.canonical_game_id, media_path);
           return false;
         }
@@ -446,25 +466,24 @@ public:
         if (!media)
           return false;
 
-        if (!runtime_media->sha1.empty())
+        if (!disc_media->sha1.empty())
         {
           std::array<u8, SHA1Digest::DIGEST_SIZE> digest{};
           if (!CDImage::GetCHDImageSHA1(media_path.c_str(), &digest, error))
             return false;
 
           const std::string digest_string = SHA1Digest::DigestToString(digest);
-          if (!StringUtil::EqualNoCase(digest_string, runtime_media->sha1))
+          if (!StringUtil::EqualNoCase(digest_string, disc_media->sha1))
           {
-            Error::SetStringFmt(error,
-                                "System 573 runtime CD '{}' SHA-1 mismatch.\nGot: {}\nExpected: {}",
-                                media_path, digest_string, runtime_media->sha1);
+            Error::SetStringFmt(error, "System 573 {} CD '{}' SHA-1 mismatch.\nGot: {}\nExpected: {}",
+                                disc_role, media_path, digest_string, disc_media->sha1);
             return false;
           }
         }
 
         m_media = std::move(media);
-        VERBOSE_LOG("KonamiSystem573.Content runtime_cd canonical_set='{}' path='{}' sha1='{}'",
-                    context.canonical_game_id, media_path, runtime_media->sha1);
+        VERBOSE_LOG("KonamiSystem573.Content {}_cd canonical_set='{}' path='{}' sha1='{}'", disc_role,
+                    context.canonical_game_id, media_path, disc_media->sha1);
       }
     }
 
