@@ -20733,6 +20733,7 @@ games:
       machineConfig: "drmn2m"
       gameCassette: "zs01"
       installCassette: "x76f041"
+      installKit: "fe6000:0000ff00"
       subBoards: "k573_dio"
       inputProfile: "drmn"
       stateClass: "ksys573_state"

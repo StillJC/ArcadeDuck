@@ -384,11 +384,13 @@ public:
 
     // The drive holds one disc. Sets released with a separate installation disc are installed from it before they
     // are played: with the install cassette where the set has one and the system starting from the CD-ROM drive, the
-    // game's own installer writes the flash, then the runtime disc is played from flash. With Disc = auto the
-    // installed software decides which of the two the machine is set up for; Disc = runtime or install leave the
-    // cassette and the startup device to their own settings.
+    // game's own installer writes the flash, then the runtime disc is played from flash. An install disc that is an
+    // upgrade kit goes on with the game cassette, over the base software the runtime disc installs with the install
+    // cassette. With Disc = auto the installed software decides how the machine is set up; Disc = runtime or install
+    // leave the cassette and the startup device to their own settings.
     std::string_view disc_role = "runtime";
     bool automatic = false;
+    KonamiSystem573::PendingInstall pending = KonamiSystem573::PendingInstall::None;
     const bool has_install_disc = (Database::GetMediaByRole(*context.game_definition, "install") != nullptr);
     const std::string disc_setting = Host::GetBaseStringSettingValue("ArcadeSystem573", "Disc", "auto");
     if (StringUtil::EqualNoCase(disc_setting, "auto"))
@@ -396,15 +398,17 @@ public:
       automatic = has_install_disc;
       if (automatic)
       {
-        const std::optional<bool> installed = KonamiSystem573::HasInstalledSoftware(
+        const std::optional<KonamiSystem573::PendingInstall> install = KonamiSystem573::GetPendingInstall(
           *context.game_definition, *m_storage, GetContextPersistenceDirectory(context), error);
-        if (!installed.has_value())
+        if (!install.has_value())
           return false;
 
-        if (!*installed)
+        pending = *install;
+        if (pending != KonamiSystem573::PendingInstall::None)
         {
-          disc_role = "install";
-          INFO_LOG("System 573 set '{}' is not installed; starting its installation disc.", context.canonical_game_id);
+          disc_role = (pending == KonamiSystem573::PendingInstall::BaseSoftware) ? "runtime" : "install";
+          INFO_LOG("System 573 set '{}' is not installed; starting the installer on its {} disc.",
+                   context.canonical_game_id, disc_role);
           Host::AddOSDMessage("The game is not installed yet: starting its installer. Start the game again once the "
                               "installer has finished.",
                               Host::OSD_INFO_DURATION);
@@ -434,10 +438,10 @@ public:
     m_startup_device = KonamiSystem573::StartupDevice::Flash;
     if (automatic)
     {
-      if (disc_role == "install")
+      if (pending != KonamiSystem573::PendingInstall::None)
       {
         m_startup_device = KonamiSystem573::StartupDevice::CDROM;
-        if (has_install_cassette)
+        if (has_install_cassette && pending != KonamiSystem573::PendingInstall::Kit)
           m_inserted_cassette = KonamiSystem573::InsertedCassette::Install;
       }
     }

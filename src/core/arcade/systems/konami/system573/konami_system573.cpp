@@ -3467,8 +3467,9 @@ constexpr u32 INSTALL_HEADER_PRODUCT_SIZE = 8;
 constexpr u32 INSTALL_HEADER_VERSION_OFFSET = 10;
 constexpr u32 INSTALL_HEADER_VERSION_SIZE = 4;
 
-std::optional<bool> HasInstalledSoftware(const Arcade::Database::GameDefinition& game, const LoadedStorage& storage,
-                                         std::string_view persistence_directory, Error* error)
+std::optional<PendingInstall> GetPendingInstall(const Arcade::Database::GameDefinition& game,
+                                                const LoadedStorage& storage, std::string_view persistence_directory,
+                                                Error* error)
 {
   // "GE949 VER. JAC"
   constexpr std::string_view VERSION_SEPARATOR = " VER. ";
@@ -3512,13 +3513,34 @@ std::optional<bool> HasInstalledSoftware(const Arcade::Database::GameDefinition&
   INFO_LOG("System 573 set '{}' expects {} {}; the flash holds '{}' version '{}'.", game.id, product, version,
            printable(std::span<const u8>(image.data(), INSTALL_HEADER_PRODUCT_SIZE)),
            printable(std::span<const u8>(image.data() + INSTALL_HEADER_VERSION_OFFSET, INSTALL_HEADER_VERSION_SIZE)));
+  // An install disc that is an upgrade kit goes on the base software, installed from the runtime disc. Database
+  // "installKit" holds the onboard flash offset and the bytes the runtime checks for the kit ("fe6000:0000ff00").
+  const std::string* kit = FindGameProperty(game, "installKit");
   if (!installed)
-    return false;
+    return kit ? PendingInstall::BaseSoftware : PendingInstall::Software;
+
+  bool kit_installed = true;
+  if (kit)
+  {
+    const std::vector<std::string_view> fields = StringUtil::SplitString(*kit, ':', false);
+    const std::optional<u32> offset = (fields.size() == 2) ? StringUtil::FromChars<u32>(fields[0], 16) : std::nullopt;
+    const std::optional<std::vector<u8>> bytes =
+      (fields.size() == 2) ? StringUtil::DecodeHex(fields[1]) : std::nullopt;
+    if (!offset.has_value() || !bytes.has_value() || bytes->empty() || *offset > image.size() ||
+        bytes->size() > (image.size() - *offset))
+    {
+      Error::SetStringFmt(error, "Konami System 573 set '{}' has an unusable install kit '{}'.", game.id, *kit);
+      return std::nullopt;
+    }
+
+    kit_installed = std::equal(bytes->begin(), bytes->end(), image.begin() + *offset);
+    INFO_LOG("System 573 set '{}': the install kit is {}.", game.id, kit_installed ? "installed" : "not installed");
+  }
 
   // PC cards the installer writes as well (database "installTargets") must not be left erased.
   const std::string* targets = FindGameProperty(game, "installTargets");
   if (!targets)
-    return true;
+    return kit_installed ? PendingInstall::None : PendingInstall::Kit;
 
   for (const std::string_view target : StringUtil::SplitString(*targets, ',', true))
   {
@@ -3543,11 +3565,11 @@ std::optional<bool> HasInstalledSoftware(const Arcade::Database::GameDefinition&
     if (std::all_of(image.begin(), image.end(), [](u8 value) { return value == UINT8_C(0xff); }))
     {
       INFO_LOG("System 573 set '{}': {} is erased.", game.id, target);
-      return false;
+      return kit ? PendingInstall::BaseSoftware : PendingInstall::Software;
     }
   }
 
-  return true;
+  return kit_installed ? PendingInstall::None : PendingInstall::Kit;
 }
 
 void LogSetContent(const LoadedStorage& storage, const SetPeripherals& peripherals)
