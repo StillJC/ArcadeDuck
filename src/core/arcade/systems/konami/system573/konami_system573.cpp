@@ -8,6 +8,7 @@
 #include "core/arcade/systems/konami/system573/konami_system573_dio.h"
 #include "core/arcade/systems/konami/system573/konami_system573_jvs.h"
 #include "core/arcade/systems/konami/system573/konami_system573_link.h"
+#include "core/arcade/systems/konami/system573/konami_system573_martial.h"
 #include "core/arcade/systems/konami/system573/konami_system573_msu.h"
 #include "core/arcade/systems/konami/system573/konami_system573_punch.h"
 #include "core/arcade/systems/konami/system573/konami_system573_security.h"
@@ -221,6 +222,12 @@ constexpr std::array<InputBit, 18> DDRSOLO_INPUTS = {{
   {BASE_IO_EXTRA_P1, 9, 0, "SelectLeft"}, {BASE_IO_EXTRA_P2, 9, 0, "SelectRight"},
 }};
 
+// The beam sensors are read through the I/O on SIO1. Start, the select buttons and cancel are on IN2.
+constexpr std::array<InputBit, 5> MRTLBEAT_INPUTS = {{
+  {BASE_IO_MISC, 8, 0, "Coin"},          {BASE_IO_JAMMA, 15, 0, "Start"}, {BASE_IO_JAMMA, 13, 0, "SelectLeft"},
+  {BASE_IO_JAMMA, 14, 0, "SelectRight"}, {BASE_IO_JAMMA, 7, 0, "Select"},
+}};
+
 // The pads are read through the cassette's analog interface, not these registers.
 constexpr std::array<InputBit, 4> PNCHMN_INPUTS = {{
   {BASE_IO_MISC, 8, 0, "Coin"}, {BASE_IO_JAMMA, 0, 0, "SelectLeft"}, {BASE_IO_JAMMA, 1, 0, "SelectRight"},
@@ -342,7 +349,7 @@ constexpr std::array<OutputLine, 8> PNCHMN_OUTPUTS = {{
 
 constexpr u32 MAX_CABINET_OUTPUTS = 32;
 
-constexpr std::array<CabinetInputs, 13> CABINET_INPUTS = {{
+constexpr std::array<CabinetInputs, 14> CABINET_INPUTS = {{
   {"konami573", DEFAULT_INPUTS},
   {"dmx", DMX_INPUTS},
   {"fbaitbc", DEFAULT_INPUTS},
@@ -355,6 +362,7 @@ constexpr std::array<CabinetInputs, 13> CABINET_INPUTS = {{
   {"hndlchmp", DEFAULT_INPUTS, HNDLCHMP_ANALOG},
   {"hyperbbc", HYPERBBC_INPUTS},
   {"hypbbc2p", HYPBBC2P_INPUTS},
+  {"mrtlbeat", MRTLBEAT_INPUTS},
   {"pnchmn", PNCHMN_INPUTS, {}, PNCHMN_OUTPUTS},
 }};
 
@@ -1975,6 +1983,7 @@ struct RuntimeState
   std::array<s8, MAX_CABINET_OUTPUTS> output_values{};
   std::optional<MultisessionUnit> msu;
   std::optional<ClubLink> club_link;
+  std::optional<MartialBeatIO> martial;
   JVSBus jvs;
   u64 input_sample_tick = 0;
   bool test_pressed = false;
@@ -2328,9 +2337,10 @@ struct SubBoardDescriptor
 };
 
 // The token is also the firmware id of the board's archive in the system definition.
-constexpr std::array<SubBoardDescriptor, 7> SUB_BOARDS = {{
+constexpr std::array<SubBoardDescriptor, 8> SUB_BOARDS = {{
   {"analog_io", SubBoard::AnalogIO, false},
   {"ge765_io", SubBoard::FishingIO, false},
+  {"martial_io", SubBoard::MartialBeatIO, false},
   {"k573_dio", SubBoard::DigitalIO, true},
   {"k573_kara", SubBoard::Karaoke, true},
   {"k573_mcr", SubBoard::MemoryCardReader, true},
@@ -3768,6 +3778,14 @@ static void InitializeExpansionBoards(RuntimeState& runtime)
       continue;
     }
 
+    if (board.board == SubBoard::MartialBeatIO)
+    {
+      runtime.martial.emplace();
+      SIO::AttachDevice(&*runtime.martial);
+      SIO::SetModemInputs(true, true);
+      continue;
+    }
+
     if (board.board != SubBoard::DigitalIO)
       continue;
 
@@ -3899,6 +3917,8 @@ void Reset()
     s_runtime->msu->Reset();
   if (s_runtime->club_link.has_value())
     s_runtime->club_link->Reset();
+  if (s_runtime->martial.has_value())
+    s_runtime->martial->Reset();
   s_runtime->jvs.Reset();
   s_runtime->input_sample_tick = 0;
   s_runtime->test_pressed = false;
@@ -3927,8 +3947,13 @@ bool IsActive()
 
 void ProcessFrame()
 {
-  if (s_runtime.has_value() && s_runtime->club_link.has_value())
+  if (!s_runtime.has_value())
+    return;
+
+  if (s_runtime->club_link.has_value())
     s_runtime->club_link->ProcessFrame();
+  if (s_runtime->martial.has_value())
+    s_runtime->martial->ProcessFrame();
 }
 
 void MixCDAudioFrame(s16 left, s16 right, s32* output_left, s32* output_right)

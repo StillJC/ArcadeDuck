@@ -680,6 +680,57 @@ controlLayouts:
         displayName: "Effect Knob Right"
         kind: "button"
 
+  mrtlbeat_left:
+    displayName: "Martial Beat (left side)"
+    controllerType: "arcade"
+    joystickMode: "none"
+    bindings:
+      - key: "Button1"
+        displayName: "Top Left, Top"
+        kind: "button"
+      - key: "Button2"
+        displayName: "Top Left, Middle"
+        kind: "button"
+      - key: "Button3"
+        displayName: "Top Left, Bottom"
+        kind: "button"
+      - key: "Button4"
+        displayName: "Left Punch"
+        kind: "button"
+      - key: "Button5"
+        displayName: "Left Kick"
+        kind: "button"
+      - key: "SelectLeft"
+        displayName: "Select Left"
+        kind: "button"
+      - key: "SelectRight"
+        displayName: "Select Right"
+        kind: "button"
+      - key: "Select"
+        displayName: "Cancel"
+        kind: "button"
+
+  mrtlbeat_right:
+    displayName: "Martial Beat (right side)"
+    controllerType: "arcade"
+    joystickMode: "none"
+    bindings:
+      - key: "Button1"
+        displayName: "Top Right, Top"
+        kind: "button"
+      - key: "Button2"
+        displayName: "Top Right, Middle"
+        kind: "button"
+      - key: "Button3"
+        displayName: "Top Right, Bottom"
+        kind: "button"
+      - key: "Button4"
+        displayName: "Right Punch"
+        kind: "button"
+      - key: "Button5"
+        displayName: "Right Kick"
+        kind: "button"
+
   drmn_drums:
     displayName: "DrumMania Drums"
     controllerType: "arcade"
@@ -23918,6 +23969,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "mrtlbeat_left" }
+        - { type: "arcade", joystick: "none", layout: "mrtlbeat_right" }
     romRegions:
       - { id: "maincpu:rom", size: 0x80000, width: 32, endianness: "little" }
       - { id: "mcu", size: 0x8000, width: 8, endianness: "native" }
@@ -23942,8 +23997,8 @@ games:
       machineConfig: "ddr5m"
       gameCassette: "zs01"
       pcCard2: "flash32"
-      subBoards: "k573_dio,k573_mcr"
-      inputProfile: "ddr"
+      subBoards: "k573_dio,k573_mcr,martial_io"
+      inputProfile: "mrtlbeat"
       stateClass: "ddr_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
       mameDescription: "Martial Beat (G*B47 VER. JBA)"
@@ -23964,6 +24019,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "mrtlbeat_left" }
+        - { type: "arcade", joystick: "none", layout: "mrtlbeat_right" }
     romRegions:
       - { id: "maincpu:rom", size: 0x80000, width: 32, endianness: "little" }
       - { id: "mcu", size: 0x8000, width: 8, endianness: "native" }
@@ -23988,8 +24047,8 @@ games:
       machineConfig: "ddr5m"
       gameCassette: "zs01"
       pcCard2: "flash32"
-      subBoards: "k573_dio,k573_mcr"
-      inputProfile: "ddr"
+      subBoards: "k573_dio,k573_mcr,martial_io"
+      inputProfile: "mrtlbeat"
       stateClass: "ddr_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
       mameDescription: "Martial Beat (G*B47 VER. JAB)"

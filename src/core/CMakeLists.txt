@@ -313,6 +313,8 @@ add_library(core
   arcade/systems/konami/system573/konami_system573_jvs.h
   arcade/systems/konami/system573/konami_system573_link.cpp
   arcade/systems/konami/system573/konami_system573_link.h
+  arcade/systems/konami/system573/konami_system573_martial.cpp
+  arcade/systems/konami/system573/konami_system573_martial.h
   arcade/systems/konami/system573/konami_system573_msu.cpp
   arcade/systems/konami/system573/konami_system573_msu.h
   arcade/systems/konami/system573/konami_system573_punch.cpp
