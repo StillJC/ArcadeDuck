@@ -78,6 +78,7 @@
     <ClCompile Include="arcade\devices\audio\k054539.cpp" />
     <ClCompile Include="arcade\devices\audio\lc82310.cpp" />
     <ClCompile Include="arcade\devices\audio\m65851.cpp" />
+    <ClCompile Include="arcade\devices\audio\mas3507d.cpp" />
     <ClCompile Include="arcade\devices\audio\rf5c400.cpp" />
     <ClCompile Include="arcade\devices\serial\delayed_sender.cpp" />
     <ClCompile Include="arcade\devices\serial\uart16550.cpp" />
@@ -431,6 +432,7 @@
     <ClInclude Include="arcade\devices\audio\k054539.h" />
     <ClInclude Include="arcade\devices\audio\lc82310.h" />
     <ClInclude Include="arcade\devices\audio\m65851.h" />
+    <ClInclude Include="arcade\devices\audio\mas3507d.h" />
     <ClInclude Include="arcade\devices\audio\rf5c400.h" />
     <ClInclude Include="arcade\devices\serial\delayed_sender.h" />
     <ClInclude Include="arcade\devices\serial\uart16550.h" />

@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "core/arcade/devices/audio/mas3507d.h"
 #include "core/arcade/systems/konami/system573/konami_system573_security.h"
 #include "core/types.h"
 
@@ -13,7 +14,8 @@
 namespace KonamiSystem573 {
 
 // The control port of the MAS3507D MPEG decoder: an I2C slave on two open-drain lines. Only the bus protocol is
-// modelled (address acknowledge, byte acknowledge and read data); no audio is decoded.
+// modelled (address acknowledge, byte acknowledge and read data).
+// NOTE: The volume and mute settings written through the port are not applied; the decoder plays at unity gain.
 class MPEGDecoderControl
 {
 public:
@@ -60,6 +62,11 @@ private:
 // configured FPGA. The model consumes the upload instead of executing it and reproduces the host-visible
 // behaviour of the configured board.
 //
+// The game stores the encrypted MP3 stream of a song in the DRAM and gives the FPGA its start and end addresses and
+// three keys. While streaming is enabled the FPGA decrypts the stream into the decoder as the decoder asks for data.
+// From the decoder's first frame sync a play counter runs at 44.1 kHz; the game times the chart from it.
+// NOTE: DDR Solo Bass Mix's FPGA program decrypts the stream and runs the counter differently; it is not modelled.
+//
 // All registers are 16 bits wide and sit on even offsets of the 256-byte window.
 class DigitalIOBoard
 {
@@ -74,6 +81,9 @@ public:
 
   [[nodiscard]] u16 ReadRegister(u32 offset, u64 now);
   void WriteRegister(u32 offset, u16 value, u64 now);
+
+  // One output frame of the decoder at 44.1 kHz.
+  void GenerateAudioFrame(s32* left, s32* right, u64 now);
 
   // Output line n is a bit of output register n / 4, in the cabinet wiring order of its bits 12-15.
   [[nodiscard]] bool GetOutputLine(u32 line) const;
@@ -105,6 +115,14 @@ private:
   [[nodiscard]] u16 ReadRAM();
   void WriteRAM(u16 value);
 
+  void RestartStream();
+  void SetStreamControl(u16 value);
+  void FeedDecoder();
+  [[nodiscard]] u16 DecryptStreamWord(u16 data);
+  [[nodiscard]] bool IsStreaming() const;
+  void UpdatePlayCounter(u64 now);
+  [[nodiscard]] u32 GetPlayCounter(u64 now);
+
   MPEGDecoderControl m_mpeg_control;
   DS2401 m_identity;
   bool m_has_identity = false;
@@ -127,6 +145,26 @@ private:
   u32 m_mpeg_start = 0;
   u32 m_mpeg_end = 0;
   u16 m_fpga_control = 0;
+
+  // Stream being decrypted into the decoder: its addresses and the keys as they advance per 16-bit word.
+  Arcade::MAS3507D m_decoder;
+  u32 m_stream_address = 0;
+  u32 m_stream_start = 0;
+  u32 m_stream_end = 0;
+  u16 m_stream_key1 = 0;
+  u16 m_stream_key2 = 0;
+  u8 m_stream_key3 = 0;
+  u16 m_stream_word = 0;
+  u32 m_stream_word_bytes = 0;
+  u16 m_mpeg_status = 0;
+  u32 m_frame_counter = 0;
+
+  // Play counter: emulated ticks played since the decoder's first frame sync, latched when its low half is read.
+  u64 m_ticks_per_second = 1;
+  bool m_counter_synced = false;
+  u64 m_counter_ticks = 0;
+  u64 m_counter_updated = 0;
+  u32 m_counter_latch = 0;
 
   u32 m_ram_write_address = 0;
   u32 m_ram_read_address = 0;

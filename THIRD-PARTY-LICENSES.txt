@@ -1,6 +1,19 @@
 ArcadeDuck Third-Party Software Notices
 ========================================
 
+MAME - Konami System 573 digital audio reference-derived portions
+-----------------------------------------------------------------
+Upstream: MAME (src/mame/konami/k573fpga.cpp, src/mame/konami/k573dio.cpp,
+          src/devices/sound/mas3507d.cpp)
+License: BSD-3-Clause (text as for the Namco System 10 portions below)
+
+Copyright windyfairy
+Copyright Olivier Galibert
+
+ArcadeDuck's System 573 digital I/O board MP3 stream decryption, stream control,
+play counter and MAS3507D buffer behavior follow the corresponding MAME devices.
+
+
 MAME - Namco System 10 reference-derived portions
 --------------------------------------------------
 Upstream: MAME (src/mame/namco/namcos10.cpp, src/mame/namco/ns10crypt.cpp,

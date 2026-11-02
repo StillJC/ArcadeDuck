@@ -109,6 +109,8 @@ add_library(core
   arcade/devices/audio/lc82310.h
   arcade/devices/audio/m65851.cpp
   arcade/devices/audio/m65851.h
+  arcade/devices/audio/mas3507d.cpp
+  arcade/devices/audio/mas3507d.h
   arcade/devices/audio/rf5c400.cpp
   arcade/devices/audio/rf5c400.h
   arcade/devices/serial/delayed_sender.cpp

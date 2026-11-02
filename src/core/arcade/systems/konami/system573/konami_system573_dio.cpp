@@ -64,6 +64,15 @@ constexpr u32 REG_OUTPUT_7 = 0xe6;
 // Bit of the latched nibble behind each output line within its register, as MAME's k573dio output numbering.
 constexpr std::array<u8, 4> OUTPUT_LINE_BITS = {{0, 2, 3, 1}};
 
+// FPGA stream control (0xAE) and decoder status (0xAA) bits.
+constexpr u16 CONTROL_MP3_ENABLE = 0x2000;
+constexpr u16 CONTROL_STREAMING_ENABLE = 0x4000;
+constexpr u16 CONTROL_FRAME_COUNTER_ENABLE = 0x8000;
+constexpr u16 CONTROL_STREAMING = 0x1000; // read: data is being streamed
+constexpr u16 STATUS_DEMAND = 0x1000;
+constexpr u16 STATUS_IDLE = 0x2000;
+constexpr u16 STATUS_PLAYING = 0x4000;
+
 constexpr u16 DS2401_BIT = 0x1000;
 constexpr u32 RAM_ADDRESS_MASK = 0x01ffffff;
 constexpr u32 UNSUPPORTED_LOG_LIMIT = 64;
@@ -83,6 +92,31 @@ u8 ReverseBits(u8 value)
 }
 
 u32 s_unsupported_count = 0;
+
+// The bit pairs of 'data' selected by the odd bits of 'key' are swapped, then the data bits selected by its even
+// bits are inverted.
+u16 DecryptCommon(u16 data, u16 key)
+{
+  for (u32 pair = 0; pair < 16; pair += 2)
+  {
+    if ((key >> (pair + 1)) & 1)
+    {
+      const u16 low = (data >> pair) & 1;
+      const u16 high = (data >> (pair + 1)) & 1;
+      data = static_cast<u16>((data & ~(3u << pair)) | (low << (pair + 1)) | (high << pair));
+    }
+  }
+  return static_cast<u16>(data ^ (key & 0x5555));
+}
+
+// Bit i of the result is bit order[15 - i] of 'value'.
+u16 SwapBits(u16 value, const std::array<u8, 16>& order)
+{
+  u16 result = 0;
+  for (u32 i = 0; i < 16; i++)
+    result |= static_cast<u16>(((value >> order[15 - i]) & 1) << i);
+  return result;
+}
 
 } // namespace
 
@@ -223,6 +257,7 @@ void MPEGDecoderControl::ClockFalling()
 
 void DigitalIOBoard::Initialize(const std::optional<DS2401Serial>& identity, u64 ticks_per_second)
 {
+  m_ticks_per_second = std::max<u64>(ticks_per_second, 1);
   m_has_identity = identity.has_value();
   if (identity.has_value())
   {
@@ -254,6 +289,8 @@ void DigitalIOBoard::Reset()
   m_mpeg_end = 0;
   m_fpga_control = 0;
   m_mpeg_control.Reset();
+  RestartStream();
+  m_mpeg_status = 0;
   m_ram_write_address = 0;
   m_ram_read_address = 0;
   std::fill(m_ram.begin(), m_ram.end(), 0);
@@ -364,6 +401,124 @@ void DigitalIOBoard::WriteRAM(u16 value)
   m_ram_write_address = (m_ram_write_address + 2) & RAM_ADDRESS_MASK;
 }
 
+void DigitalIOBoard::RestartStream()
+{
+  m_stream_address = m_mpeg_start;
+  m_stream_start = m_mpeg_start;
+  m_stream_end = m_mpeg_end;
+  m_stream_key1 = m_mpeg_keys[0];
+  m_stream_key2 = m_mpeg_keys[1];
+  m_stream_key3 = static_cast<u8>(m_mpeg_keys[2]);
+  m_stream_word_bytes = 0;
+  m_frame_counter = 0;
+  m_counter_synced = false;
+  m_counter_ticks = 0;
+  m_decoder.ResetPlayback();
+}
+
+bool DigitalIOBoard::IsStreaming() const
+{
+  return (m_fpga_control & CONTROL_STREAMING_ENABLE) != 0 && m_stream_address >= m_stream_start &&
+         m_stream_address < m_stream_end;
+}
+
+void DigitalIOBoard::SetStreamControl(u16 value)
+{
+  if ((m_fpga_control & CONTROL_FRAME_COUNTER_ENABLE) && !(value & CONTROL_FRAME_COUNTER_ENABLE))
+    m_frame_counter = 0;
+  if (((m_fpga_control ^ value) & (CONTROL_MP3_ENABLE | CONTROL_STREAMING_ENABLE)) != 0)
+    m_decoder.ResetPlayback();
+  m_fpga_control = value;
+  FeedDecoder();
+}
+
+u16 DigitalIOBoard::DecryptStreamWord(u16 data)
+{
+  static constexpr std::array<u8, 16> KEY_ORDER = {{15, 13, 14, 12, 11, 10, 9, 7, 8, 6, 5, 4, 3, 1, 2, 0}};
+  static constexpr std::array<u8, 16> KEY3_ORDER = {{7, 0, 6, 1, 5, 2, 4, 3, 3, 4, 2, 5, 1, 6, 0, 7}};
+
+  data = DecryptCommon(data, SwapBits(m_stream_key1 ^ m_stream_key2, KEY_ORDER));
+  data ^= SwapBits(m_stream_key3, KEY3_ORDER);
+
+  if (((m_stream_key1 >> 14) ^ (m_stream_key1 >> 15)) & 1)
+    m_stream_key2 = static_cast<u16>((m_stream_key2 << 1) | (m_stream_key2 >> 15));
+  m_stream_key1 =
+    static_cast<u16>((m_stream_key1 & 0x8000) | ((m_stream_key1 << 1) & 0x7ffe) | ((m_stream_key1 >> 14) & 1));
+  m_stream_key3++;
+  return data;
+}
+
+// The FPGA hands the decoder the decrypted stream, high byte of each word first, while the decoder asks for data.
+void DigitalIOBoard::FeedDecoder()
+{
+  if (!(m_fpga_control & CONTROL_MP3_ENABLE))
+    return;
+
+  while (m_decoder.GetDemand() && (m_stream_word_bytes != 0 || IsStreaming()))
+  {
+    if (m_stream_word_bytes == 0)
+    {
+      const u16 word = (m_stream_address + 1 < RAM_SIZE) ?
+                         static_cast<u16>(m_ram[m_stream_address] | (m_ram[m_stream_address + 1] << 8)) :
+                         0;
+      const u16 data = DecryptStreamWord(word);
+      m_stream_word = static_cast<u16>((data >> 8) | (data << 8));
+      m_stream_address += 2;
+      m_stream_word_bytes = 2;
+    }
+    m_decoder.WriteData(static_cast<u8>(m_stream_word));
+    m_stream_word >>= 8;
+    m_stream_word_bytes--;
+  }
+}
+
+void DigitalIOBoard::GenerateAudioFrame(s32* left, s32* right, u64 now)
+{
+  if (m_state != ConfigState::Configured)
+  {
+    *left = 0;
+    *right = 0;
+    return;
+  }
+
+  FeedDecoder();
+  switch (m_decoder.GenerateFrame(left, right))
+  {
+    case Arcade::MAS3507D::FrameEvent::Decoded:
+      m_mpeg_status = static_cast<u16>((m_mpeg_status & ~STATUS_IDLE) | STATUS_PLAYING);
+      if (!m_counter_synced)
+      {
+        m_counter_synced = true;
+        m_counter_ticks = 0;
+        m_counter_updated = now;
+      }
+      if (m_fpga_control & CONTROL_FRAME_COUNTER_ENABLE)
+        m_frame_counter++;
+      break;
+
+    case Arcade::MAS3507D::FrameEvent::Starved:
+      m_mpeg_status = static_cast<u16>((m_mpeg_status & ~STATUS_PLAYING) | STATUS_IDLE);
+      break;
+
+    default:
+      break;
+  }
+}
+
+void DigitalIOBoard::UpdatePlayCounter(u64 now)
+{
+  if (!m_counter_synced)
+    return;
+  m_counter_ticks += now - m_counter_updated;
+  m_counter_updated = now;
+}
+
+u32 DigitalIOBoard::GetPlayCounter(u64 now)
+{
+  UpdatePlayCounter(now);
+  return static_cast<u32>(m_counter_ticks * Arcade::MAS3507D::OUTPUT_RATE / m_ticks_per_second);
+}
+
 u16 DigitalIOBoard::ReadRegister(u32 offset, u64 now)
 {
   switch (offset)
@@ -415,15 +570,29 @@ u16 DigitalIOBoard::ReadRegister(u32 offset, u64 now)
     case REG_MPEG_END_LOW:
       return static_cast<u16>(m_mpeg_end);
     case REG_MPEG_FRAMES_OR_KEY1:
+      return static_cast<u16>(m_frame_counter);
     case REG_MPEG_STATUS:
+      return static_cast<u16>(m_mpeg_status | (m_decoder.GetDemand() ? STATUS_DEMAND : 0));
     case REG_STREAM_CONTROL:
+      return IsStreaming() ? CONTROL_STREAMING : 0;
+    case REG_PLAY_COUNTER_HIGH:
+      return static_cast<u16>(m_counter_latch >> 16);
+    case REG_PLAY_COUNTER_LOW:
+      m_counter_latch = GetPlayCounter(now);
+      return static_cast<u16>(m_counter_latch);
+    case REG_PLAY_COUNTER_DELTA:
+    {
+      // The time played since the last update; the counter itself keeps its previous value.
+      const u64 previous = m_counter_ticks;
+      UpdatePlayCounter(now);
+      const u64 delta = m_counter_ticks - previous;
+      m_counter_ticks = previous;
+      return static_cast<u16>(delta * Arcade::MAS3507D::OUTPUT_RATE / m_ticks_per_second);
+    }
     case REG_NETWORK_DATA:
     case REG_NETWORK_OUT_SIZE:
     case REG_NETWORK_IN_SIZE:
-    case REG_PLAY_COUNTER_HIGH:
-    case REG_PLAY_COUNTER_LOW:
-    case REG_PLAY_COUNTER_DELTA:
-      return 0x0000; // no MPEG stream is running
+      return 0x0000;
     case REG_MPEG_I2C:
       return static_cast<u16>((m_mpeg_control.GetSCL() ? 0x2000 : 0) | (m_mpeg_control.GetSDA() ? 0x1000 : 0));
     case REG_RAM_DATA:
@@ -518,26 +687,34 @@ void DigitalIOBoard::WriteRegister(u32 offset, u16 value, u64 now)
     case REG_NETWORK_ID:
       m_network_id = value;
       return;
+    // Changing a stream address or key restarts the stream from its start with the new keys.
     case REG_MPEG_START_HIGH:
       m_mpeg_start = (m_mpeg_start & 0x0000ffff) | (static_cast<u32>(value) << 16);
+      RestartStream();
       return;
     case REG_MPEG_START_LOW:
       m_mpeg_start = (m_mpeg_start & 0xffff0000) | value;
+      RestartStream();
       return;
     case REG_MPEG_END_HIGH:
       m_mpeg_end = (m_mpeg_end & 0x0000ffff) | (static_cast<u32>(value) << 16);
+      RestartStream();
       return;
     case REG_MPEG_END_LOW:
       m_mpeg_end = (m_mpeg_end & 0xffff0000) | value;
+      RestartStream();
       return;
     case REG_MPEG_FRAMES_OR_KEY1:
       m_mpeg_keys[0] = value;
+      RestartStream();
       return;
     case REG_MPEG_KEY2:
       m_mpeg_keys[1] = value;
+      RestartStream();
       return;
     case REG_MPEG_KEY3:
-      m_mpeg_keys[2] = value;
+      m_mpeg_keys[2] = static_cast<u8>(value);
+      RestartStream();
       return;
     case REG_MPEG_I2C:
       m_mpeg_control.SetLines((value & 0x2000) != 0, (value & 0x1000) != 0);
@@ -548,10 +725,13 @@ void DigitalIOBoard::WriteRegister(u32 offset, u16 value, u64 now)
         m_mpeg_control.Reset();
       return;
     case REG_STREAM_CONTROL:
-      m_fpga_control = value;
+      SetStreamControl(value);
       return;
     case REG_PLAY_COUNTER_LOW:
-      return; // restarts the play counter, which is not running
+      // Stops the counter at zero until the decoder's next frame sync.
+      m_counter_synced = false;
+      m_counter_ticks = 0;
+      return;
     case REG_RAM_WRITE_ADDRESS_HIGH:
       m_ram_write_address = (m_ram_write_address & 0x0000ffff) | ((static_cast<u32>(value) << 16) & RAM_ADDRESS_MASK);
       return;

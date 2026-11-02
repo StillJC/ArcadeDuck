@@ -3979,6 +3979,18 @@ void MixCDAudioFrame(s16 left, s16 right, s32* output_left, s32* output_right)
   s_runtime->atapi.cdda.MixFrame(left, right, output_left, output_right);
 }
 
+void GenerateAudioFrame(s32* left, s32* right)
+{
+  if (!s_runtime.has_value() || !s_runtime->dio.has_value())
+  {
+    *left = 0;
+    *right = 0;
+    return;
+  }
+
+  s_runtime->dio->GenerateAudioFrame(left, right, System::GetGlobalTickCounter());
+}
+
 [[nodiscard]] static u32 ReadExpansionWindow(u32 width, u32 byte_offset)
 {
   if (s_runtime->fishing.has_value())

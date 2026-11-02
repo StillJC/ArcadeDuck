@@ -2678,6 +2678,12 @@ void SPU::Execute(void* param, TickCount ticks, TickCount ticks_late)
       output_left += twinkle_left;
       output_right += twinkle_right;
 
+      s32 system573_left = 0;
+      s32 system573_right = 0;
+      KonamiSystem573::GenerateAudioFrame(&system573_left, &system573_right);
+      output_left += system573_left;
+      output_right += system573_right;
+
       s32 system11_left = 0;
       s32 system11_right = 0;
       NamcoSystem11::GenerateAudioFrame(&system11_left, &system11_right);
