@@ -1982,7 +1982,7 @@ struct RuntimeState
   // Last published value of each cabinet output, -1 before the first.
   std::array<s8, MAX_CABINET_OUTPUTS> output_values{};
   std::optional<MultisessionUnit> msu;
-  std::optional<ClubLink> club_link;
+  std::optional<CabinetLink> link;
   std::optional<MartialBeatIO> martial;
   JVSBus jvs;
   u64 input_sample_tick = 0;
@@ -3382,8 +3382,19 @@ std::optional<SetPeripherals> LoadPeripherals(std::string_view archive_path, std
       Error::SetStringFmt(error, "Konami System 573 set '{}' has unsupported clubLinkVersion '{}'.", game.id, *club);
       return std::nullopt;
     }
-    peripherals.club_link_session =
+    peripherals.link_session =
       (*club == "1") ? KonamiTwinkleLink::CLUB_1_SESSION : KonamiTwinkleLink::CLUB_2_SESSION;
+  }
+
+  // Guitar Freaks and DrumMania of the same generation play sessions over a cable between their cabinets.
+  if (const std::string* session = FindGameProperty(game, "sessionLink"))
+  {
+    if (session->empty() || !peripherals.link_session.empty())
+    {
+      Error::SetStringFmt(error, "Konami System 573 set '{}' has an unusable sessionLink '{}'.", game.id, *session);
+      return std::nullopt;
+    }
+    peripherals.link_session = "gfdm-" + *session;
   }
 
   const auto locate_disc = [&](std::string_view role) {
@@ -3839,10 +3850,10 @@ bool Initialize(const BIOS::Image& bios, const H8Response& h8_response, LoadedSt
   s_runtime->cabinet_inputs = FindCabinetInputs(s_runtime->peripherals.input_profile);
   InitializeExpansionBoards(*s_runtime);
   InitializeJVS(*s_runtime);
-  if (!s_runtime->peripherals.club_link_session.empty() && !s_runtime->msu.has_value() &&
-      !s_runtime->club_link.emplace().Open(s_runtime->peripherals.club_link_session))
+  if (!s_runtime->peripherals.link_session.empty() && !s_runtime->msu.has_value() &&
+      !s_runtime->link.emplace().Open(s_runtime->peripherals.link_session))
   {
-    s_runtime->club_link.reset();
+    s_runtime->link.reset();
   }
   s_runtime->atapi.SetMedia(std::move(media));
   s_atapi_trace_count = 0;
@@ -3915,8 +3926,8 @@ void Reset()
   s_runtime->output_values.fill(-1);
   if (s_runtime->msu.has_value())
     s_runtime->msu->Reset();
-  if (s_runtime->club_link.has_value())
-    s_runtime->club_link->Reset();
+  if (s_runtime->link.has_value())
+    s_runtime->link->Reset();
   if (s_runtime->martial.has_value())
     s_runtime->martial->Reset();
   s_runtime->jvs.Reset();
@@ -3950,8 +3961,8 @@ void ProcessFrame()
   if (!s_runtime.has_value())
     return;
 
-  if (s_runtime->club_link.has_value())
-    s_runtime->club_link->ProcessFrame();
+  if (s_runtime->link.has_value())
+    s_runtime->link->ProcessFrame();
   if (s_runtime->martial.has_value())
     s_runtime->martial->ProcessFrame();
 }

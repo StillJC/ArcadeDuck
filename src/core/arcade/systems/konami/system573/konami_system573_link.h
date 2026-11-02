@@ -11,12 +11,14 @@
 
 namespace KonamiSystem573 {
 
-// DDR side of the beatmania IIDX Club link: SIO1 through the security cassette's network port.
+// Cabinet link on SIO1, joined to a System Link session: the DDR side of the beatmania IIDX Club link, through the
+// security cassette's network port, and the session link between Guitar Freaks and DrumMania cabinets.
 //
-// The cassette ties RTS back to CTS, so CTS follows the cabinet's own RTS. DSR keeps the asserted level of an open
-// port. Which of the IIDX cabinet's lines the cable carries to this side is not known, so the peer's DTR/RTS drive
-// nothing here; the cabinet's own DTR/RTS are still sent for the IIDX side.
-class ClubLink final : public SIO::SerialDevice, public Arcade::Link::SerialBridge::Port
+// The Club cassette ties RTS back to CTS, so CTS follows the cabinet's own RTS. DSR keeps the asserted level of an
+// open port. Which of the other cabinet's lines the cable carries is not known, so the peer's DTR/RTS drive nothing
+// here; the cabinet's own DTR/RTS are still sent.
+// NOTE: The Guitar Freaks / DrumMania cable is not documented; its sessions run with the same line levels.
+class CabinetLink final : public SIO::SerialDevice, public Arcade::Link::SerialBridge::Port
 {
 public:
   // Joins the session and takes SIO1 when System Link is enabled. Returns false when linking is disabled.

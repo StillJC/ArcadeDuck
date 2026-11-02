@@ -19185,6 +19185,7 @@ games:
     status: "not_working"
     minPlayers: 1
     maxPlayers: 2
+    supportsSystemLink: true
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
     controls:
       ports:
@@ -19214,6 +19215,7 @@ games:
       - { role: "runtime", type: "chd_cdrom", name: "881xxb02", sha1: "9252ff1841584c06506f58c9a9cefbc82b32187d", required: true, readOnly: true, companion: true, badDump: true }
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
+      sessionLink: "gf2-dm1"
       machineConfig: "drmn"
       gameCassette: "x76f041"
       subBoards: "analog_io"
@@ -19237,6 +19239,7 @@ games:
     status: "not_working"
     minPlayers: 1
     maxPlayers: 2
+    supportsSystemLink: true
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
     controls:
       ports:
@@ -19266,6 +19269,7 @@ games:
       - { role: "runtime", type: "chd_cdrom", name: "881xxb02", sha1: "9252ff1841584c06506f58c9a9cefbc82b32187d", required: true, readOnly: true, companion: true, badDump: true }
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
+      sessionLink: "gf2-dm1"
       machineConfig: "drmn"
       gameCassette: "x76f041"
       subBoards: "analog_io"
@@ -19289,6 +19293,7 @@ games:
     status: "not_working"
     minPlayers: 1
     maxPlayers: 2
+    supportsSystemLink: true
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
     controls:
       ports:
@@ -19318,6 +19323,7 @@ games:
       - { role: "runtime", type: "chd_cdrom", name: "881xxb02", sha1: "9252ff1841584c06506f58c9a9cefbc82b32187d", required: true, readOnly: true, companion: true, badDump: true }
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
+      sessionLink: "gf2-dm1"
       machineConfig: "drmn"
       gameCassette: "x76f041"
       subBoards: "analog_io"
@@ -19341,6 +19347,7 @@ games:
     status: "not_working"
     minPlayers: 1
     maxPlayers: 2
+    supportsSystemLink: true
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
     controls:
       ports:
@@ -19370,6 +19377,7 @@ games:
       - { role: "runtime", type: "chd_cdrom", name: "881xxb02", sha1: "9252ff1841584c06506f58c9a9cefbc82b32187d", required: true, readOnly: true, companion: true, badDump: true }
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
+      sessionLink: "gf2-dm1"
       machineConfig: "drmn"
       gameCassette: "x76f041"
       subBoards: "analog_io"
@@ -19393,6 +19401,7 @@ games:
     status: "not_working"
     minPlayers: 1
     maxPlayers: 2
+    supportsSystemLink: true
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
     controls:
       ports:
@@ -19422,6 +19431,7 @@ games:
       - { role: "runtime", type: "chd_cdrom", name: "881xxb02", sha1: "9252ff1841584c06506f58c9a9cefbc82b32187d", required: true, readOnly: true, companion: true, badDump: true }
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
+      sessionLink: "gf2-dm1"
       machineConfig: "drmn"
       gameCassette: "x76f041"
       subBoards: "analog_io"
@@ -19445,6 +19455,7 @@ games:
     status: "not_working"
     minPlayers: 1
     maxPlayers: 2
+    supportsSystemLink: true
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
     controls:
       ports:
@@ -19475,6 +19486,7 @@ games:
       - { role: "runtime", type: "chd_cdrom", name: "881jaa02", sha1: "dad3eab14bb4535dd52885fef022720caf280e2b", required: true, readOnly: true, companion: true }
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
+      sessionLink: "gf2-dm1"
       machineConfig: "drmn"
       gameCassette: "x76f041"
       subBoards: "analog_io"
@@ -19497,6 +19509,7 @@ games:
     status: "working"
     minPlayers: 1
     maxPlayers: 2
+    supportsSystemLink: true
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
     controls:
       ports:
@@ -19523,6 +19536,7 @@ games:
       - { role: "runtime", type: "chd_cdrom", name: "929jbb02", sha1: "4f6bb0150ad6ed574dd7583ccd60604028663b2a", required: true, readOnly: true, companion: true, badDump: true }
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
+      sessionLink: "gf2-dm1"
       machineConfig: "gtrfrk2m"
       gameCassette: "x76f100"
       pcCard1: "flash32"
@@ -19547,6 +19561,7 @@ games:
     status: "working"
     minPlayers: 1
     maxPlayers: 2
+    supportsSystemLink: true
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
     controls:
       ports:
@@ -19573,6 +19588,7 @@ games:
       - { role: "runtime", type: "chd_cdrom", name: "883__a01", sha1: "913c55a41d313e6197e0a176a2fba1461cda17f2", required: true, readOnly: true, companion: true, badDump: true }
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
+      sessionLink: "gf2-dm1"
       machineConfig: "gtrfrk2m"
       gameCassette: "x76f100"
       pcCard1: "flash32"
@@ -19597,6 +19613,7 @@ games:
     status: "working"
     minPlayers: 1
     maxPlayers: 2
+    supportsSystemLink: true
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
     controls:
       ports:
@@ -19623,6 +19640,7 @@ games:
       - { role: "runtime", type: "chd_cdrom", name: "883__a01", sha1: "913c55a41d313e6197e0a176a2fba1461cda17f2", required: true, readOnly: true, companion: true, badDump: true }
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
+      sessionLink: "gf2-dm1"
       machineConfig: "gtrfrk2m"
       gameCassette: "x76f100"
       pcCard1: "flash32"
@@ -19647,6 +19665,7 @@ games:
     status: "working"
     minPlayers: 1
     maxPlayers: 2
+    supportsSystemLink: true
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
     controls:
       ports:
@@ -19673,6 +19692,7 @@ games:
       - { role: "runtime", type: "chd_cdrom", name: "883__a01", sha1: "913c55a41d313e6197e0a176a2fba1461cda17f2", required: true, readOnly: true, companion: true, badDump: true }
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
+      sessionLink: "gf2-dm1"
       machineConfig: "gtrfrk2m"
       gameCassette: "x76f100"
       pcCard1: "flash32"
@@ -19697,6 +19717,7 @@ games:
     status: "working"
     minPlayers: 1
     maxPlayers: 2
+    supportsSystemLink: true
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
     controls:
       ports:
@@ -19723,6 +19744,7 @@ games:
       - { role: "runtime", type: "chd_cdrom", name: "883__a01", sha1: "913c55a41d313e6197e0a176a2fba1461cda17f2", required: true, readOnly: true, companion: true, badDump: true }
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
+      sessionLink: "gf2-dm1"
       machineConfig: "gtrfrk2m"
       gameCassette: "x76f100"
       pcCard1: "flash32"
@@ -19747,6 +19769,7 @@ games:
     status: "working"
     minPlayers: 1
     maxPlayers: 2
+    supportsSystemLink: true
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
     controls:
       ports:
@@ -19773,6 +19796,7 @@ games:
       - { role: "runtime", type: "chd_cdrom", name: "883__a01", sha1: "913c55a41d313e6197e0a176a2fba1461cda17f2", required: true, readOnly: true, companion: true, badDump: true }
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
+      sessionLink: "gf2-dm1"
       machineConfig: "gtrfrk2m"
       gameCassette: "x76f100"
       pcCard1: "flash32"
@@ -19797,6 +19821,7 @@ games:
     status: "working"
     minPlayers: 1
     maxPlayers: 2
+    supportsSystemLink: true
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
     controls:
       ports:
@@ -19823,6 +19848,7 @@ games:
       - { role: "runtime", type: "chd_cdrom", name: "929jaa02", sha1: "7667f6d8eee055a12ed032ab2087db10f1d21bd4", required: true, readOnly: true, companion: true, badDump: true }
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
+      sessionLink: "gf2-dm1"
       machineConfig: "gtrfrk2ml"
       gameCassette: "x76f100"
       pcCard1: "flash32"
@@ -19848,6 +19874,7 @@ games:
     status: "working"
     minPlayers: 1
     maxPlayers: 2
+    supportsSystemLink: true
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
     controls:
       ports:
@@ -19874,6 +19901,7 @@ games:
       - { role: "runtime", type: "chd_cdrom", name: "929jbb02", sha1: "4f6bb0150ad6ed574dd7583ccd60604028663b2a", required: true, readOnly: true, companion: true, badDump: true }
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
+      sessionLink: "gf2-dm1"
       machineConfig: "gtrfrk2ml"
       gameCassette: "x76f100"
       pcCard1: "flash32"
@@ -20592,6 +20620,7 @@ games:
     status: "not_working"
     minPlayers: 1
     maxPlayers: 2
+    supportsSystemLink: true
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
     controls:
       ports:
@@ -20621,6 +20650,7 @@ games:
       - { role: "runtime", type: "chd_cdrom", name: "912aaa02", sha1: "0abc1c32c71c535ee2deb3e1fa574f1e723b97b0", required: true, readOnly: true, companion: true, badDump: true }
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
+      sessionLink: "gf3-dm2"
       machineConfig: "drmn2m"
       gameCassette: "zs01"
       installCassette: "x76f041"
@@ -20645,6 +20675,7 @@ games:
     status: "not_working"
     minPlayers: 1
     maxPlayers: 2
+    supportsSystemLink: true
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
     controls:
       ports:
@@ -20674,6 +20705,7 @@ games:
       - { role: "runtime", type: "chd_cdrom", name: "912kaa02", sha1: "f817054453b7d66260813fe823f348280b4e9902", required: true, readOnly: true, companion: true, badDump: true }
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
+      sessionLink: "gf3-dm2"
       machineConfig: "drmn2m"
       gameCassette: "zs01"
       installCassette: "x76f041"
@@ -20698,6 +20730,7 @@ games:
     status: "not_working"
     minPlayers: 1
     maxPlayers: 2
+    supportsSystemLink: true
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
     controls:
       ports:
@@ -20727,6 +20760,7 @@ games:
       - { role: "runtime", type: "chd_cdrom", name: "912jab02", sha1: "19dfae94b63468d3e16d3cc4a3eeae60d5dff1d7", required: true, readOnly: true, companion: true, badDump: true }
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
+      sessionLink: "gf3-dm2"
       machineConfig: "drmn2m"
       gameCassette: "zs01"
       installCassette: "x76f041"
@@ -20751,6 +20785,7 @@ games:
     status: "not_working"
     minPlayers: 1
     maxPlayers: 2
+    supportsSystemLink: true
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
     controls:
       ports:
@@ -20781,6 +20816,7 @@ games:
       - { role: "install", type: "chd_cdrom", name: "912za01", sha1: "033a310006efe164cc6a8276de42a5d555f9fea9", required: true, readOnly: true, companion: true, badDump: true }
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
+      sessionLink: "gf3-dm2"
       machineConfig: "drmn2m"
       gameCassette: "zs01"
       installCassette: "x76f041"
@@ -21717,6 +21753,7 @@ games:
     status: "not_working"
     minPlayers: 1
     maxPlayers: 2
+    supportsSystemLink: true
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
     controls:
       ports:
@@ -21748,6 +21785,7 @@ games:
       - { role: "runtime", type: "chd_cdrom", name: "949jab02", sha1: "ad629c9bafbdc4bf6c679918a5fae2bcfdb39332", required: true, readOnly: true, companion: true, badDump: true }
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
+      sessionLink: "gf3-dm2"
       machineConfig: "gtrfrk3m"
       gameCassette: "zs01"
       installCassette: "x76f041"
@@ -21774,6 +21812,7 @@ games:
     status: "not_working"
     minPlayers: 1
     maxPlayers: 2
+    supportsSystemLink: true
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
     controls:
       ports:
@@ -21804,6 +21843,7 @@ games:
       - { role: "runtime", type: "chd_cdrom", name: "949jab02", sha1: "ad629c9bafbdc4bf6c679918a5fae2bcfdb39332", required: true, readOnly: true, companion: true, badDump: true }
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
+      sessionLink: "gf3-dm2"
       machineConfig: "gtrfrk3m"
       gameCassette: "zs01"
       installCassette: "x76f041"
@@ -22318,6 +22358,7 @@ games:
     status: "not_working"
     minPlayers: 1
     maxPlayers: 2
+    supportsSystemLink: true
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
     controls:
       ports:
@@ -22347,6 +22388,7 @@ games:
       - { role: "runtime", type: "chd_cdrom", name: "a23aaa02", sha1: "aab3b2e1167f0b4ab101d77fa3bb25db8ab01437", required: true, readOnly: true, companion: true, badDump: true }
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
+      sessionLink: "gf4-dm3"
       machineConfig: "drmn2m"
       gameCassette: "zs01"
       installCassette: "x76f041"
@@ -22371,6 +22413,7 @@ games:
     status: "not_working"
     minPlayers: 1
     maxPlayers: 2
+    supportsSystemLink: true
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
     controls:
       ports:
@@ -22400,6 +22443,7 @@ games:
       - { role: "runtime", type: "chd_cdrom", name: "a23kaa02", sha1: "5b853cc25eb583ed36d8cd402235b4f5c9ce065a", required: true, readOnly: true, companion: true, badDump: true }
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
+      sessionLink: "gf4-dm3"
       machineConfig: "drmn2m"
       gameCassette: "zs01"
       installCassette: "x76f041"
@@ -22424,6 +22468,7 @@ games:
     status: "not_working"
     minPlayers: 1
     maxPlayers: 2
+    supportsSystemLink: true
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
     controls:
       ports:
@@ -22453,6 +22498,7 @@ games:
       - { role: "runtime", type: "chd_cdrom", name: "a23jaa02", sha1: "89e365f61a4db889621d7d9d9917bcfa2c09704e", required: true, readOnly: true, companion: true, badDump: true }
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
+      sessionLink: "gf4-dm3"
       machineConfig: "drmn2m"
       gameCassette: "zs01"
       installCassette: "x76f041"
@@ -22476,6 +22522,7 @@ games:
     status: "not_working"
     minPlayers: 1
     maxPlayers: 2
+    supportsSystemLink: true
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
     controls:
       ports:
@@ -22506,6 +22553,7 @@ games:
       - { role: "runtime", type: "chd_cdrom", name: "a24jaa02", sha1: "bc0303f5a6a19484cd35890cc9934ee0bcabb2ad", required: true, readOnly: true, companion: true, badDump: true }
     properties:
       sourceDriver: "ksys573_master_20260803.cpp"
+      sessionLink: "gf4-dm3"
       machineConfig: "gtrfrk3m"
       gameCassette: "zs01"
       installCassette: "x76f041"

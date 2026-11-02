@@ -124,8 +124,9 @@ struct SetPeripherals
   std::vector<SubBoardContent> sub_boards;
   // Link kits fit a security plate to the memory card reader (database "readerSecurityPlate").
   bool reader_security_plate = false;
-  // System Link session of the beatmania IIDX Club link on SIO1 (database "clubLinkVersion"); empty without one.
-  std::string club_link_session;
+  // System Link session of the cabinet link on SIO1 (database "clubLinkVersion" for the beatmania IIDX Club link,
+  // "sessionLink" for the Guitar Freaks / DrumMania sessions); empty without one.
+  std::string link_session;
   DiscImage install_disc;
   DiscImage multisession_disc;
 };
