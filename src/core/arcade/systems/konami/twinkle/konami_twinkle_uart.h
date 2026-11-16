@@ -8,6 +8,8 @@
 
 /// UART2 of the FDC37C665GT Super I/O. From substream on it is wired to the external disc player's serial control
 /// link; on 1st Style, whose player is on SIO1, it is the network port.
+class StateWrapper;
+
 namespace KonamiTwinkleUART {
 
 enum class Role : u8
@@ -31,5 +33,7 @@ void ReceiveNetworkByte(u8 data);
 void SetNetworkModemInputs(bool cts, bool dsr, bool dcd);
 TickCount GetCharacterTicks();
 u32 GetBitRate();
+
+bool DoState(StateWrapper& sw);
 
 } // namespace KonamiTwinkleUART

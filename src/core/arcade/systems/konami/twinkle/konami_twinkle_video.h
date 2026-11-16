@@ -9,6 +9,8 @@
 class Error;
 
 /// External video-disc playback driven by the player's chapter and transport state.
+class StateWrapper;
+
 namespace KonamiTwinkleVideo {
 
 struct Frame
@@ -33,5 +35,9 @@ void SetPlayerState(const DiscPlayer::State& state);
 
 /// Brings the picture up to the current emulated time. Returns false if there is none.
 bool UpdateFrame(Frame* frame);
+
+/// Chapter and playback position. The picture is decoded again from the start of the chapter after a load, so no
+/// decoder state is saved.
+bool DoState(StateWrapper& sw);
 
 } // namespace KonamiTwinkleVideo

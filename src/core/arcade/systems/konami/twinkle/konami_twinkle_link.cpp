@@ -144,6 +144,11 @@ void Shutdown()
   s_active = false;
 }
 
+bool IsActive()
+{
+  return s_active;
+}
+
 void ProcessFrame()
 {
   if (s_active)

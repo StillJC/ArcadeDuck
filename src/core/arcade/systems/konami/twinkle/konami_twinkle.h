@@ -14,9 +14,14 @@
 #include <vector>
 
 class Error;
+class StateWrapper;
 
 namespace Arcade::Database {
 struct GameDefinition;
+}
+
+namespace Arcade::SaveState {
+struct NVRAMComponent;
 }
 
 namespace KonamiTwinkle {
@@ -70,5 +75,12 @@ bool GetExternalVideoPlane(ExternalVideoPlane* plane);
 
 u32 ReadEXP1(u32 width, u32 offset);
 void WriteEXP1(u32 width, u32 offset, u32 value);
+
+/// Save states. NVRAM is the RTC's backup RAM and settings; the hard disk and discs are read-only.
+void GetNVRAMComponents(std::vector<Arcade::SaveState::NVRAMComponent>* components);
+bool CanSaveState(Error* error);
+bool CanLoadState(Error* error);
+size_t GetExtraStateSize();
+bool DoState(StateWrapper& sw);
 
 } // namespace KonamiTwinkle

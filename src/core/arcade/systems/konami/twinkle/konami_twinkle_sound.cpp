@@ -11,6 +11,8 @@
 #include "core/system.h"
 #include "core/timing_event.h"
 
+#include "util/state_wrapper.h"
+
 #include "common/error.h"
 #include "common/log.h"
 
@@ -479,6 +481,57 @@ void WriteATADMAWord(u16 word)
 {
   WriteWaveRam(s_wave_bank + s_ata_dma_address, word);
   s_ata_dma_address++;
+}
+
+bool DoState(StateWrapper& sw)
+{
+  if (!s_active || s_executing)
+    return false;
+
+  sw.DoArray(s_ram.data(), s_ram.size());
+  sw.DoArray(s_dpram.data(), s_dpram.size());
+  if (sw.IsReading())
+    s_wave_ram.resize(WAVE_RAM_WORDS);
+  sw.DoArray(s_wave_ram.data(), WAVE_RAM_WORDS);
+  sw.Do(&s_wave_bank);
+  sw.Do(&s_ata_dma_address);
+  sw.Do(&s_control);
+  sw.Do(&s_irq1_pending);
+  sw.Do(&s_irq4_pending);
+  sw.Do(&s_irq6_pending);
+  sw.Do(&s_cycle_fraction);
+  sw.Do(&s_cycle_balance);
+  sw.Do(&s_irq1_countdown);
+
+  bool event_active = s_timing_event->IsActive();
+  sw.Do(&event_active);
+
+  if (!sw.DoMarker("TwinkleRF5C400") || !s_rf5c400.DoState(sw) || !s_m65851.DoState(sw))
+    return false;
+  if (!sw.DoMarker("TwinkleATA") || !KonamiTwinkleATA::DoState(sw))
+    return false;
+  if (!sw.DoMarker("Twinkle68000") || !MusashiBus::DoCPUState(sw))
+    return false;
+
+  if (sw.IsReading())
+  {
+    if (sw.HasError() || s_irq1_countdown <= 0 || s_irq1_countdown > IRQ1_PERIOD_CYCLES ||
+        s_cycle_fraction >= static_cast<u64>(System::GetTicksPerSecond()))
+    {
+      return false;
+    }
+
+    if (event_active)
+      s_timing_event->Schedule(SCHEDULER_INTERVAL_TICKS);
+    else
+      s_timing_event->Deactivate();
+  }
+  return !sw.HasError();
+}
+
+size_t GetStateSize()
+{
+  return ROM_SIZE + RAM_SIZE + DPRAM_SIZE + static_cast<size_t>(WAVE_RAM_WORDS) * sizeof(u16) + 0x10000;
 }
 
 } // namespace KonamiTwinkleSound

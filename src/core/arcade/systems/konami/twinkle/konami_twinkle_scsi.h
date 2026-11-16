@@ -7,6 +7,8 @@
 
 class Error;
 
+class StateWrapper;
+
 namespace KonamiTwinkleScsi {
 
 using DeferredStopReason = NCR53CF96::DeferredStopReason;
@@ -27,5 +29,7 @@ u8 GetTargetCommandOpcode();
 
 /// DMA channel 5 transfer from the NCR53CF96 Data In path.
 void DMARead(u32* data, u32 word_count);
+
+bool DoState(StateWrapper& sw);
 
 } // namespace KonamiTwinkleScsi

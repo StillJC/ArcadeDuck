@@ -6,6 +6,7 @@
 #include "core/dma.h"
 #include "core/interrupt_controller.h"
 #include "util/cd_image.h"
+#include "util/state_wrapper.h"
 
 #include "common/error.h"
 #include "common/log.h"
@@ -79,6 +80,19 @@ struct ControllerPolicy
   static void ExecuteCDB(u32 pc) { KonamiTwinkleScsi::ExecuteCDB(pc); }
   static bool ReadSector(ControllerState&) { return LoadReadSector(); }
   static void OnTargetDisconnect(ControllerState&) {}
+
+  // The program disc is read a sector at a time from the restored LBA, so the target has nothing of its own to save.
+  template<typename Wrapper>
+  static void DoStateExtraPrefix(Wrapper&, ControllerState&)
+  {
+  }
+
+  template<typename Wrapper>
+  static void DoStateExtraSuffix(Wrapper&, ControllerState&)
+  {
+  }
+
+  static bool ValidateExtraState(const ControllerState&) { return true; }
 };
 
 using SharedController = NCR53CF96::ControllerAdapter<ControllerState, ControllerPolicy>;
@@ -423,6 +437,11 @@ u8 GetTargetCommandOpcode()
 void DMARead(u32* data, u32 word_count)
 {
   s_controller.DMARead(data, word_count);
+}
+
+bool DoState(StateWrapper& sw)
+{
+  return s_controller.DoState(sw);
 }
 
 } // namespace KonamiTwinkleScsi

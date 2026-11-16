@@ -326,6 +326,23 @@ public:
     return KonamiTwinkle::Initialize(*m_bios, *m_content, GetContextPersistenceDirectory(context), error);
   }
 
+  bool SupportsSaveStates(const Database::GameDefinition& game) const override { return true; }
+
+  u32 GetStateVersion() const override { return 1; }
+
+  void GetNVRAMComponents(std::vector<SaveState::NVRAMComponent>* components) const override
+  {
+    KonamiTwinkle::GetNVRAMComponents(components);
+  }
+
+  bool CanSaveState(Error* error) const override { return KonamiTwinkle::CanSaveState(error); }
+
+  bool CanLoadState(Error* error) const override { return KonamiTwinkle::CanLoadState(error); }
+
+  size_t GetExtraStateSize() const override { return KonamiTwinkle::GetExtraStateSize(); }
+
+  bool DoState(StateWrapper& sw) override { return KonamiTwinkle::DoState(sw); }
+
   const BIOS::Image* GetBIOSImageForSystemIdentity() const override
   {
     return m_bios.has_value() ? &m_bios.value() : nullptr;

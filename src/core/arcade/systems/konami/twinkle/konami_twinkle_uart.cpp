@@ -9,6 +9,8 @@
 #include "core/arcade/systems/konami/twinkle/konami_twinkle_link.h"
 #include "core/arcade/systems/konami/twinkle/konami_twinkle_video.h"
 
+#include "util/state_wrapper.h"
+
 #include "common/log.h"
 
 Log_SetChannel(KonamiTwinkleUART);
@@ -129,6 +131,19 @@ TickCount GetCharacterTicks()
 u32 GetBitRate()
 {
   return s_uart.GetBitRate();
+}
+
+bool DoState(StateWrapper& sw)
+{
+  if (!s_uart.DoState(sw) || !s_player.DoState(sw) || !s_ascii_player.DoState(sw))
+    return false;
+
+  // The picture follows whichever protocol last changed the player.
+  bool ascii_active = (s_active_state == &s_ascii_player.GetState());
+  sw.Do(&ascii_active);
+  if (sw.IsReading())
+    s_active_state = ascii_active ? &s_ascii_player.GetState() : &s_player.GetState();
+  return !sw.HasError();
 }
 
 } // namespace KonamiTwinkleUART

@@ -5,6 +5,8 @@
 
 #include "core/arcade/devices/security/x76f041.h"
 
+#include "util/state_wrapper.h"
+
 #include "common/log.h"
 
 #include <array>
@@ -239,6 +241,33 @@ u32 ReadInput()
     return (!s_present || s_x76f041.GetDataOutLine()) ? INPUT_SDA : 0;
 
   return (s_sda && s_eeprom_sda) ? INPUT_SDA : 0;
+}
+
+bool DoState(StateWrapper& sw)
+{
+  sw.DoArray(s_memory.data(), s_memory.size());
+  sw.Do(&s_scl);
+  sw.Do(&s_sda);
+  sw.Do(&s_eeprom_sda);
+  u8 state = static_cast<u8>(s_state);
+  u8 next_state = static_cast<u8>(s_next_state);
+  sw.Do(&state);
+  sw.Do(&next_state);
+  sw.Do(&s_bit_count);
+  sw.Do(&s_shift);
+  sw.Do(&s_address);
+  sw.Do(&s_master_ack);
+  if (sw.IsReading())
+  {
+    if (sw.HasError() || state > static_cast<u8>(State::ReadData) || next_state > static_cast<u8>(State::ReadData))
+      return false;
+    s_state = static_cast<State>(state);
+    s_next_state = static_cast<State>(next_state);
+  }
+
+  if (s_present && s_chip == Chip::X76F041 && !s_x76f041.DoState(sw))
+    return false;
+  return !sw.HasError();
 }
 
 } // namespace KonamiTwinkleSecurity

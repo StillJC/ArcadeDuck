@@ -9,6 +9,8 @@
 
 /// The security cartridge, reached through two GPIO ports. 1st Style and the substream releases carry an X76F041 secure
 /// flash (clock, data and chip select); 2nd Style and later carry an M24C02 I2C EEPROM (clock and data).
+class StateWrapper;
+
 namespace KonamiTwinkleSecurity {
 
 enum class Chip
@@ -32,5 +34,8 @@ void Reset();
 
 void WriteOutput(u32 value);
 u32 ReadInput();
+
+/// Bus state and the cartridge contents, which come from the set and may change while the game runs.
+bool DoState(StateWrapper& sw);
 
 } // namespace KonamiTwinkleSecurity

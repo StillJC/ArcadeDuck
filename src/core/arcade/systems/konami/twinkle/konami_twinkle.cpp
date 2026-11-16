@@ -14,10 +14,12 @@
 #include "core/arcade/systems/konami/twinkle/konami_twinkle_sound.h"
 #include "core/arcade/systems/konami/twinkle/konami_twinkle_uart.h"
 #include "core/arcade/systems/konami/twinkle/konami_twinkle_video.h"
+#include "core/arcade/arcade_save_state.h"
 #include "core/bus.h"
 #include "core/cpu_core.h"
 #include "core/host.h"
 #include "core/settings.h"
+#include "core/sio.h"
 #include "core/system.h"
 
 #include "common/error.h"
@@ -26,6 +28,8 @@
 #include "common/md5_digest.h"
 #include "common/path.h"
 #include "common/string_util.h"
+
+#include "util/state_wrapper.h"
 
 #include <algorithm>
 #include <array>
@@ -587,6 +591,72 @@ void WriteEXP1(u32 width, u32 offset, u32 value)
     return;
 
   ReportFirstAccess(true, width, offset, value);
+}
+
+void GetNVRAMComponents(std::vector<Arcade::SaveState::NVRAMComponent>* components)
+{
+  KonamiTwinkleRTC::GetNVRAMComponents(components);
+}
+
+bool CanSaveState(Error* error)
+{
+  if (KonamiTwinkleLink::IsActive())
+  {
+    Error::SetStringView(error, TRANSLATE_SV("System", "Save states are not available while System Link is enabled "
+                                                       "for this game. Turn System Link off in the game's properties "
+                                                       "to save or load."));
+    return false;
+  }
+  return true;
+}
+
+bool CanLoadState(Error* error)
+{
+  return CanSaveState(error);
+}
+
+size_t GetExtraStateSize()
+{
+  return KonamiTwinkleSound::GetStateSize() + DPRAM_SIZE + 0x10000;
+}
+
+bool DoState(StateWrapper& sw)
+{
+  if (!s_active)
+    return false;
+
+  sw.Do(&s_cabinet_io_index);
+  sw.Do(&s_watchdog_strobe_ticks);
+  sw.Do(&s_external_video_enabled);
+  bool player_on_sio1 = s_player_on_sio1;
+  sw.Do(&player_on_sio1);
+  if (sw.HasError() || player_on_sio1 != s_player_on_sio1)
+    return false;
+
+  if (sw.IsReading())
+  {
+    // The turntables take their origin from the next host reading, as they do after a reset.
+    s_turntable_origin_set.fill(false);
+  }
+
+  if (!sw.DoMarker("TwinkleRTC") || !KonamiTwinkleRTC::DoState(sw))
+    return false;
+  if (!sw.DoMarker("TwinkleSCSI") || !KonamiTwinkleScsi::DoState(sw))
+    return false;
+  if (!sw.DoMarker("TwinkleSound") || !KonamiTwinkleSound::DoState(sw))
+    return false;
+  if (!sw.DoMarker("TwinkleVideo") || !KonamiTwinkleVideo::DoState(sw))
+    return false;
+  if (!sw.DoMarker("TwinkleUART") || !KonamiTwinkleUART::DoState(sw))
+    return false;
+  if (s_player_on_sio1 && (!sw.DoMarker("TwinkleSIO1") || !KonamiTwinkleSIO1::DoState(sw)))
+    return false;
+  if (!sw.DoMarker("TwinkleSIOLine") || !SIO::DoLineState(sw))
+    return false;
+  if (!sw.DoMarker("TwinkleSecurity") || !KonamiTwinkleSecurity::DoState(sw))
+    return false;
+
+  return !sw.HasError();
 }
 
 } // namespace KonamiTwinkle

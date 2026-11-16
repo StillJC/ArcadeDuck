@@ -6,8 +6,14 @@
 #include "core/types.h"
 
 #include <string_view>
+#include <vector>
 
 class Error;
+class StateWrapper;
+
+namespace Arcade::SaveState {
+struct NVRAMComponent;
+}
 
 /// RTC-65271 real-time clock with its 4 KB of battery-backed extended RAM.
 namespace KonamiTwinkleRTC {
@@ -22,5 +28,12 @@ void WriteClock(u32 address, u32 value);
 /// Chip address pins A0-A5: addresses 0x00-0x1F are the data window, 0x20 the page register.
 u32 ReadXRAM(u32 address);
 void WriteXRAM(u32 address, u32 value);
+
+/// The backup RAM and the persisted chip settings (A, B, the alarms and the user RAM). The time itself is not
+/// persistent: it is set from the host clock at power-on.
+void GetNVRAMComponents(std::vector<Arcade::SaveState::NVRAMComponent>* components);
+
+/// Clock registers and timing. Backup RAM contents are matched by fingerprint instead.
+bool DoState(StateWrapper& sw);
 
 } // namespace KonamiTwinkleRTC

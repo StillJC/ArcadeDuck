@@ -12,6 +12,7 @@
 #include "core/system.h"
 
 #include "util/cd_image.h"
+#include "util/state_wrapper.h"
 
 #include "common/error.h"
 #include "common/log.h"
@@ -286,6 +287,28 @@ bool UpdateFrame(Frame* frame)
   frame->height = s_source->GetHeight();
   frame->serial = s_serial;
   return true;
+}
+
+bool DoState(StateWrapper& sw)
+{
+  sw.Do(&s_chapter);
+  sw.Do(&s_playing);
+  sw.Do(&s_position_ticks);
+  sw.Do(&s_play_start_ticks);
+  if (sw.IsReading())
+  {
+    if (sw.HasError())
+      return false;
+
+    // The next picture request decodes from the start of the chapter up to the restored position.
+    if (s_source)
+      s_source->CloseChapter();
+    s_pixels.clear();
+    s_open_pending = (s_chapter != 0);
+    s_stream_ended = false;
+    s_frames_decoded = 0;
+  }
+  return !sw.HasError();
 }
 
 } // namespace KonamiTwinkleVideo

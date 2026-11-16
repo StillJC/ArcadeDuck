@@ -27,6 +27,10 @@ void Shutdown();
 /// Exchanges what both sides sent since the last frame.
 void ProcessFrame();
 
+/// True while System Link is enabled for this cabinet. The link's peer cannot be saved or restored, so save states
+/// are refused meanwhile.
+bool IsActive();
+
 /// UART2 side: what the guest sends, and its modem outputs.
 void OnUART2Transmit(u8 data);
 void OnUART2ModemOutputs(bool dtr, bool rts);
