@@ -188,6 +188,14 @@ struct CHDHardDisk::Impl
     return taken;
   }
 
+  void ResetReadAhead()
+  {
+    std::lock_guard lock(read_ahead_mutex);
+    claim_end = next_claim;
+    sequential_hunks = 0;
+    current_hunk = UINT32_MAX;
+  }
+
   bool LoadHunk(u32 hunk)
   {
     if (!chd || hunk >= hunk_count)
@@ -439,6 +447,12 @@ void CHDHardDisk::ClearWriteOverlay()
   if (!m_impl->write_overlay.empty())
     VERBOSE_LOG("Arcade CHD hard-disk overlay cleared sectors={}", m_impl->write_overlay.size());
   m_impl->write_overlay.clear();
+}
+
+void CHDHardDisk::ResetReadAhead()
+{
+  if (m_impl)
+    m_impl->ResetReadAhead();
 }
 
 bool CHDHardDisk::DoWriteOverlayState(StateWrapper& sw)

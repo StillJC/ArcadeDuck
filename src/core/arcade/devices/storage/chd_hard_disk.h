@@ -53,6 +53,10 @@ public:
   // The overlay holds sectors written this session; the CHD itself is never modified.
   bool DoWriteOverlayState(StateWrapper& sw);
 
+  // Forgets the read position after the guest's drive state is restored. Hunks already decoded ahead stay usable,
+  // since the image never changes; work queued for the old position is dropped.
+  void ResetReadAhead();
+
 private:
   struct Impl;
   std::unique_ptr<Impl> m_impl;
