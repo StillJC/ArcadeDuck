@@ -3382,19 +3382,29 @@ std::optional<PendingInstall> GetPendingInstall(const Arcade::Database::GameDefi
                                                 const LoadedStorage& storage, std::string_view persistence_directory,
                                                 Error* error)
 {
-  // "GE949 VER. JAC"
   constexpr std::string_view VERSION_SEPARATOR = " VER. ";
   const std::string_view revision = game.revision;
   const size_t separator = revision.find(VERSION_SEPARATOR);
-  if (separator == std::string_view::npos || separator > INSTALL_HEADER_PRODUCT_SIZE ||
-      revision.size() < separator + VERSION_SEPARATOR.size() + 3)
+  std::string_view product;
+  std::string_view version;
+  if (separator != std::string_view::npos && separator > 0 && separator <= INSTALL_HEADER_PRODUCT_SIZE &&
+      revision.size() >= separator + VERSION_SEPARATOR.size() + 3)
+  {
+    product = revision.substr(0, separator);
+    version = revision.substr(separator + VERSION_SEPARATOR.size(), 3);
+  }
+  else if (separator == std::string_view::npos && revision.size() == 8 && revision.front() == 'G')
+  {
+    // Compact board revisions such as GCA37JAA contain a five-character product and a three-character version.
+    product = revision.substr(0, 5);
+    version = revision.substr(5, 3);
+  }
+  else
   {
     Error::SetStringFmt(error, "Konami System 573 set '{}' has no revision to check its installation against.",
                         game.id);
     return std::nullopt;
   }
-  const std::string_view product = revision.substr(0, separator);
-  const std::string_view version = revision.substr(separator + VERSION_SEPARATOR.size(), 3);
 
   std::vector<u8> image;
   if (!ReadPersistentImage(Path::Combine(persistence_directory, "flash"), INTERNAL_FLASH_SIZE, storage.internal_flash,

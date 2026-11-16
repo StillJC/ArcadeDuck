@@ -265,7 +265,7 @@ std::optional<SetPeripherals> LoadPeripherals(std::string_view archive_path, std
 enum class PendingInstall : u8
 {
   None,
-  Software,     // the install disc installs the software of the set's revision
+  Software,     // the runtime or install disc installs the software of the set's revision
   BaseSoftware, // the runtime disc installs the base software the install disc's upgrade kit goes on
   Kit,          // the install disc's upgrade kit goes on the installed base software
 };
