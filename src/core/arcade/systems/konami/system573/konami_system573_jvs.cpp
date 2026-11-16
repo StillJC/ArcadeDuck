@@ -3,6 +3,8 @@
 
 #include "core/arcade/systems/konami/system573/konami_system573_jvs.h"
 
+#include "util/state_wrapper.h"
+
 #include "common/log.h"
 
 #include <algorithm>
@@ -632,6 +634,55 @@ void JVSBus::QueueReply(const Reply& reply)
 
   m_rx_size = size;
   m_rx_read = 0;
+}
+
+bool JVSBus::DoState(StateWrapper& sw)
+{
+  u32 node_count = static_cast<u32>(m_nodes.size());
+  sw.Do(&node_count);
+  if (sw.HasError() || node_count != m_nodes.size())
+    return false;
+
+  for (Node& node : m_nodes)
+  {
+    u8 type = static_cast<u8>(node.type);
+    u32 ram_size = static_cast<u32>(node.ram.size());
+    bool has_plate = node.plate.has_value();
+    sw.Do(&type);
+    sw.Do(&ram_size);
+    sw.Do(&has_plate);
+    if (sw.HasError() || type != static_cast<u8>(node.type) || ram_size != node.ram.size() ||
+        has_plate != node.plate.has_value())
+    {
+      return false;
+    }
+
+    sw.Do(&node.address);
+    sw.Do(&node.reset_count);
+    sw.DoArray(node.last_reply.data.data(), node.last_reply.data.size());
+    sw.Do(&node.last_reply.size);
+    sw.DoBytes(node.ram.data(), node.ram.size());
+    sw.Do(&node.firmware_running);
+    sw.Do(&node.status);
+    for (auto& password : node.plate_password)
+      sw.DoArray(password.data(), password.size());
+    if (node.plate.has_value())
+    {
+      sw.DoArray(node.plate->data.data(), node.plate->data.size());
+      sw.DoArray(node.plate->config.data(), node.plate->config.size());
+    }
+    if (sw.IsReading() && node.last_reply.size > node.last_reply.data.size())
+      return false;
+  }
+
+  sw.DoArray(m_tx.data(), m_tx.size());
+  sw.Do(&m_tx_size);
+  sw.DoArray(m_rx.data(), m_rx.size());
+  sw.Do(&m_rx_size);
+  sw.Do(&m_rx_read);
+  if (sw.IsReading() && (m_tx_size > m_tx.size() || m_rx_size > m_rx.size() || m_rx_read > m_rx_size))
+    return false;
+  return !sw.HasError();
 }
 
 } // namespace KonamiSystem573

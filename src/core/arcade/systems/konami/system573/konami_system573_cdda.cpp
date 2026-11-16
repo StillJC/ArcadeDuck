@@ -7,6 +7,7 @@
 #include "core/system.h"
 #include "core/timing_event.h"
 #include "util/cd_image.h"
+#include "util/state_wrapper.h"
 
 #include "common/log.h"
 
@@ -339,6 +340,43 @@ void CDAudio::MixFrame(s16 left, s16 right, s32* output_left, s32* output_right)
 {
   *output_left = (SelectChannel(m_ports[0].select, left, right) * static_cast<s32>(m_ports[0].volume)) / VOLUME_MAX;
   *output_right = (SelectChannel(m_ports[1].select, left, right) * static_cast<s32>(m_ports[1].volume)) / VOLUME_MAX;
+}
+
+bool CDAudio::DoState(StateWrapper& sw)
+{
+  u8 state = static_cast<u8>(m_state);
+  sw.Do(&state);
+  sw.Do(&m_lba);
+  sw.Do(&m_read_lba);
+  sw.Do(&m_end_lba);
+  sw.Do(&m_immed);
+  sw.Do(&m_sotc);
+  for (Port& port : m_ports)
+  {
+    sw.Do(&port.select);
+    sw.Do(&port.volume);
+  }
+
+  bool event_active = m_event->IsActive();
+  TickCount interval = m_event->GetInterval();
+  sw.Do(&event_active);
+  sw.Do(&interval);
+  if (sw.IsReading())
+  {
+    if (sw.HasError() || state > static_cast<u8>(State::Error) || interval <= 0 ||
+        event_active != (state == static_cast<u8>(State::Playing)))
+    {
+      return false;
+    }
+    m_state = static_cast<State>(state);
+    m_event->SetInterval(interval);
+    if (event_active)
+      m_event->Schedule(interval);
+    else
+      m_event->Deactivate();
+  }
+
+  return CDROM::DoExternalCDAudioState(sw) && !sw.HasError();
 }
 
 } // namespace KonamiSystem573

@@ -3,6 +3,8 @@
 
 #include "core/arcade/systems/konami/system573/konami_system573_dio.h"
 
+#include "util/state_wrapper.h"
+
 #include "common/log.h"
 
 #include "fmt/format.h"
@@ -754,6 +756,95 @@ void DigitalIOBoard::WriteRegister(u32 offset, u16 value, u64 now)
       LogUnsupported(true, offset, value);
       return;
   }
+}
+
+bool MPEGDecoderControl::DoState(StateWrapper& sw)
+{
+  sw.Do(&m_scl);
+  sw.Do(&m_sda_host);
+  sw.Do(&m_sda_device);
+  u8 phase = static_cast<u8>(m_phase);
+  sw.Do(&phase);
+  sw.Do(&m_address_valid);
+  sw.Do(&m_reading);
+  sw.Do(&m_ack_pending);
+  sw.Do(&m_shift);
+  sw.Do(&m_bit_count);
+  sw.Do(&m_byte_count);
+  if (sw.IsReading())
+  {
+    if (phase > static_cast<u8>(Phase::MasterAck) || m_bit_count > 8)
+      return false;
+    m_phase = static_cast<Phase>(phase);
+  }
+  return !sw.HasError();
+}
+
+bool DigitalIOBoard::DoState(StateWrapper& sw)
+{
+  // A configuration stream is a few hundred kilobytes; the DRAM size is a generous limit for a valid one.
+  if (!m_mpeg_control.DoState(sw))
+    return false;
+
+  bool has_identity = m_has_identity;
+  sw.Do(&has_identity);
+  if (sw.HasError() || has_identity != m_has_identity || (m_has_identity && !m_identity.DoState(sw)))
+    return false;
+  sw.Do(&m_identity_pulled_low);
+
+  u8 state = static_cast<u8>(m_state);
+  sw.Do(&state);
+  u32 stream_size = static_cast<u32>(m_stream.size());
+  sw.Do(&stream_size);
+  if (sw.IsReading())
+  {
+    if (sw.HasError() || state > static_cast<u8>(ConfigState::Configured) || stream_size > RAM_SIZE)
+      return false;
+    m_state = static_cast<ConfigState>(state);
+    m_stream.resize(stream_size);
+  }
+  sw.DoBytes(m_stream.data(), m_stream.size());
+  sw.Do(&m_stream_byte);
+  sw.Do(&m_stream_bits);
+  sw.Do(&m_declared_bits);
+  sw.Do(&m_header_valid);
+
+  sw.Do(&m_config_port);
+  sw.Do(&m_config_control);
+  sw.Do(&m_reset_latch);
+  sw.DoArray(m_outputs.data(), m_outputs.size());
+  sw.Do(&m_network_id);
+  sw.DoArray(m_mpeg_keys, std::size(m_mpeg_keys));
+  sw.Do(&m_mpeg_start);
+  sw.Do(&m_mpeg_end);
+  sw.Do(&m_fpga_control);
+
+  if (!m_decoder.DoState(sw))
+    return false;
+  sw.Do(&m_stream_address);
+  sw.Do(&m_stream_start);
+  sw.Do(&m_stream_end);
+  sw.Do(&m_stream_key1);
+  sw.Do(&m_stream_key2);
+  sw.Do(&m_stream_key3);
+  sw.Do(&m_stream_word);
+  sw.Do(&m_stream_word_bytes);
+  sw.Do(&m_mpeg_status);
+  sw.Do(&m_frame_counter);
+
+  sw.Do(&m_counter_synced);
+  sw.Do(&m_counter_ticks);
+  sw.Do(&m_counter_updated);
+  sw.Do(&m_counter_latch);
+
+  sw.Do(&m_ram_write_address);
+  sw.Do(&m_ram_read_address);
+  if (sw.IsReading())
+    m_ram.resize(RAM_SIZE);
+  sw.DoBytes(m_ram.data(), RAM_SIZE);
+  if (sw.IsReading() && (m_stream_bits >= 8 || m_stream_word_bytes > 2))
+    return false;
+  return !sw.HasError();
 }
 
 } // namespace KonamiSystem573

@@ -3,6 +3,8 @@
 
 #include "core/arcade/systems/konami/system573/konami_system573_analog_io.h"
 
+#include "util/state_wrapper.h"
+
 namespace KonamiSystem573 {
 namespace {
 
@@ -32,6 +34,12 @@ void AnalogIOBoard::WriteRegister(u32 offset, u16 value)
 bool AnalogIOBoard::GetOutputLine(u32 line) const
 {
   return ((m_latches[line / 8] >> LINE_BITS[line % 8]) & 1) != 0;
+}
+
+bool AnalogIOBoard::DoState(StateWrapper& sw)
+{
+  sw.DoArray(m_latches.data(), m_latches.size());
+  return !sw.HasError();
 }
 
 } // namespace KonamiSystem573

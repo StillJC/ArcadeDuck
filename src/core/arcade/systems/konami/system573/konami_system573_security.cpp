@@ -3,6 +3,8 @@
 
 #include "core/arcade/systems/konami/system573/konami_system573_security.h"
 
+#include "util/state_wrapper.h"
+
 #include "common/error.h"
 #include "common/log.h"
 
@@ -1355,6 +1357,118 @@ bool IsSameCassetteIdentity(SecurityDeviceType type, std::span<const u8> saved, 
   // The response to reset opens every image and never changes; the ZS01 command key follows it and is fixed too.
   const size_t fixed_bytes = (type == SecurityDeviceType::ZS01) ? ZS01::DATA_KEY_OFFSET : 4;
   return std::memcmp(saved.data(), original.data(), fixed_bytes) == 0;
+}
+
+namespace {
+
+template<typename Enum>
+bool DoEnum(StateWrapper& sw, Enum* value, Enum last)
+{
+  u8 raw = static_cast<u8>(*value);
+  sw.Do(&raw);
+  if (sw.IsReading())
+  {
+    if (raw > static_cast<u8>(last))
+      return false;
+    *value = static_cast<Enum>(raw);
+  }
+  return true;
+}
+
+} // namespace
+
+bool DS2401::DoState(StateWrapper& sw)
+{
+  if (!DoEnum(sw, &m_phase, Phase::ReadROM))
+    return false;
+  sw.Do(&m_host_low);
+  sw.Do(&m_fall_time);
+  sw.Do(&m_presence_start);
+  sw.Do(&m_presence_end);
+  sw.Do(&m_command);
+  sw.Do(&m_bit_count);
+  sw.Do(&m_rom_bit);
+  sw.Do(&m_slot_low);
+  sw.Do(&m_slot_end);
+  return !sw.HasError() && (!sw.IsReading() || (m_bit_count <= 64 && m_rom_bit <= 64));
+}
+
+bool SecureSerialDevice::DoState(StateWrapper& sw)
+{
+  sw.Do(&m_selected);
+  sw.Do(&m_reset_line);
+  sw.Do(&m_clock);
+  sw.Do(&m_data_in);
+  sw.Do(&m_pulled_low);
+  if (!DoEnum(sw, &m_phase, Phase::ResponseDone))
+    return false;
+  sw.Do(&m_shift);
+  sw.Do(&m_bit_count);
+  sw.Do(&m_pending_ack);
+  sw.Do(&m_transmit_byte);
+  sw.Do(&m_transmit_bit);
+  if (!DoEnum(sw, &m_after_master_ack, Direction::Hold))
+    return false;
+  sw.Do(&m_response_byte);
+  sw.Do(&m_response_bit);
+  if (sw.HasError() || (sw.IsReading() && (m_bit_count > 8 || m_transmit_bit > 8 || m_response_byte > 4 ||
+                                           m_response_bit > 8)))
+  {
+    return false;
+  }
+  return DoDeviceState(sw);
+}
+
+bool X76F041::DoDeviceState(StateWrapper& sw)
+{
+  if (!DoEnum(sw, &m_phase, Phase::MassFill))
+    return false;
+  sw.Do(&m_command);
+  sw.Do(&m_address);
+  sw.Do(&m_index);
+  sw.Do(&m_password_accepted);
+  sw.DoArray(m_buffer.data(), m_buffer.size());
+  return !sw.HasError() && (!sw.IsReading() || m_index <= ARRAY_SIZE);
+}
+
+bool X76F100::DoDeviceState(StateWrapper& sw)
+{
+  if (!DoEnum(sw, &m_phase, Phase::WriteBlock))
+    return false;
+  sw.Do(&m_command);
+  sw.Do(&m_index);
+  sw.Do(&m_password_accepted);
+  sw.Do(&m_failed_attempts);
+  sw.DoArray(m_buffer.data(), m_buffer.size());
+  return !sw.HasError() && (!sw.IsReading() || m_index <= ARRAY_SIZE);
+}
+
+bool ZS01::DoDeviceState(StateWrapper& sw)
+{
+  if (!DoEnum(sw, &m_phase, Phase::Response))
+    return false;
+  sw.Do(&m_index);
+  sw.DoArray(m_command.data(), m_command.size());
+  sw.DoArray(m_response.data(), m_response.size());
+  sw.DoArray(m_response_key.data(), m_response_key.size());
+  sw.Do(&m_payload_seed);
+  return !sw.HasError() && (!sw.IsReading() || m_index < FRAME_SIZE);
+}
+
+bool Cassette::DoState(StateWrapper& sw)
+{
+  bool has_memory = (m_memory != nullptr);
+  bool has_serial = (m_serial != nullptr);
+  sw.Do(&has_memory);
+  sw.Do(&has_serial);
+  sw.Do(&m_latch);
+  if (sw.HasError() || has_memory != (m_memory != nullptr) || has_serial != (m_serial != nullptr))
+    return false;
+  if (m_memory && !m_memory->DoState(sw))
+    return false;
+  if (m_serial && !m_serial->DoState(sw))
+    return false;
+  return !sw.HasError();
 }
 
 } // namespace KonamiSystem573

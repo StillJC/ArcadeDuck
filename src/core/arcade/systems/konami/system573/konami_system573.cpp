@@ -20,14 +20,18 @@
 #include "core/arcade/arcade_input.h"
 #include "core/arcade/arcade_output.h"
 #include "core/arcade/arcade_rom_loader.h"
+#include "core/arcade/arcade_save_state.h"
 #include "core/bus.h"
+#include "core/cdrom.h"
 #include "core/dma.h"
+#include "core/host.h"
 #include "core/interrupt_controller.h"
 #include "core/sio.h"
 #include "core/system.h"
 #include "core/timing_event.h"
 
 #include "util/cd_image.h"
+#include "util/state_wrapper.h"
 
 #include "common/error.h"
 #include "common/file_system.h"
@@ -1775,6 +1779,78 @@ struct ATAPIState
     UpdateIRQ();
   }
 
+  bool DoState(StateWrapper& sw)
+  {
+    sw.Do(&reset_asserted);
+    sw.Do(&feature);
+    sw.Do(&error);
+    sw.Do(&sector_count);
+    sw.Do(&sector_number);
+    sw.Do(&cylinder_low);
+    sw.Do(&cylinder_high);
+    sw.Do(&device_head);
+    sw.Do(&status);
+    sw.Do(&command);
+    sw.Do(&device_control);
+    sw.Do(&identify_active);
+    sw.Do(&identify_word_index);
+    sw.DoArray(packet.data(), packet.size());
+    sw.Do(&packet_byte_index);
+    sw.Do(&packet_active);
+    sw.Do(&sense.key);
+    sw.Do(&sense.asc);
+    sw.Do(&sense.ascq);
+    sw.DoArray(response.data(), response.size());
+    sw.Do(&response_size);
+    sw.Do(&response_position);
+    sw.Do(&response_block_end);
+    sw.Do(&byte_count_limit);
+    sw.Do(&response_active);
+    sw.Do(&mode_sense_10_audio_word_index);
+    sw.Do(&mode_sense_10_audio_active);
+    sw.Do(&read_capacity_word_index);
+    sw.Do(&read_capacity_active);
+    sw.DoArray(data_out.data(), data_out.size());
+    sw.Do(&data_out_size);
+    sw.Do(&data_out_position);
+    sw.Do(&data_out_active);
+    sw.DoArray(data_buffer.data(), data_buffer.size());
+    sw.Do(&disc_data_position);
+    sw.Do(&disc_lba);
+    sw.Do(&disc_sectors_remaining);
+    sw.Do(&disc_read_active);
+    sw.Do(&completion_irq_pending);
+    sw.Do(&irq_pending);
+
+    bool event_active = data_ready_event->IsActive();
+    sw.Do(&event_active);
+    if (sw.IsReading())
+    {
+      if (sw.HasError() || packet_byte_index > packet.size() || response_size > response.size() ||
+          response_position > response.size() || response_block_end > response.size() ||
+          data_out_size > data_out.size() || data_out_position > data_out.size() ||
+          disc_data_position > data_buffer.size() || identify_word_index > 256)
+      {
+        return false;
+      }
+
+      if (event_active)
+        data_ready_event->Schedule(1);
+      else
+        data_ready_event->Deactivate();
+    }
+
+    if (!cdda.DoState(sw))
+      return false;
+
+    if (sw.IsReading())
+    {
+      UpdateDMARequest();
+      UpdateIRQ();
+    }
+    return !sw.HasError();
+  }
+
   void UpdateIRQ() const
   {
     const bool irq_enabled = (device_control & UINT8_C(0x02)) == 0;
@@ -1880,6 +1956,14 @@ public:
   [[nodiscard]] u8 GetMotor() const { return m_motor; }
   [[nodiscard]] u8 GetBrake() const { return m_brake; }
 
+  bool DoState(StateWrapper& sw)
+  {
+    sw.Do(&m_start);
+    sw.Do(&m_motor);
+    sw.Do(&m_brake);
+    return !sw.HasError();
+  }
+
 private:
   u32 m_start = 0;
   u8 m_motor = 0;
@@ -1927,30 +2011,45 @@ struct RuntimeState
 
   void FlushStorage()
   {
+    // A state being restored has already been matched against the files; nothing is written meanwhile.
+    if (Arcade::SaveState::IsRestoring())
+      return;
+
     Error error;
-    const auto save = [&](FlashMemory& flash, const std::string& path) {
+    const auto save = [&](FlashMemory& flash, const std::string& path, Arcade::SaveState::PersistentFile& file) {
       if (!flash.IsDirty())
         return;
 
       if (SavePersistentImage(path, flash.GetData(), &error))
+      {
         flash.ClearDirty();
+        file.RecordDiskContents(flash.GetData());
+      }
       else
+      {
         ERROR_LOG("Failed to save System 573 storage '{}': {}", path, error.GetDescription());
+      }
     };
 
-    save(internal_flash, flash_path);
+    save(internal_flash, flash_path, flash_file);
     for (u32 slot = 0; slot < pccard.size(); slot++)
     {
       if (pccard[slot].has_value())
-        save(*pccard[slot], pccard_paths[slot]);
+        save(*pccard[slot], pccard_paths[slot], pccard_files[slot]);
     }
 
     if (timekeeper.IsDirty())
     {
-      if (SavePersistentImage(timekeeper_path, timekeeper.Serialize(), &error))
+      const std::vector<u8> image = timekeeper.Serialize();
+      if (SavePersistentImage(timekeeper_path, image, &error))
+      {
         timekeeper.ClearDirty();
+        timekeeper_file.RecordDiskContents(image);
+      }
       else
+      {
         ERROR_LOG("Failed to save System 573 storage '{}': {}", timekeeper_path, error.GetDescription());
+      }
     }
 
     for (u32 slot = 0; slot < CASSETTE_SLOT_COUNT; slot++)
@@ -1960,9 +2059,14 @@ struct RuntimeState
         continue;
 
       if (SavePersistentImage(cassette_paths[slot], cassette.GetImage(), &error))
+      {
         cassette.ClearDirty();
+        cassette_files[slot].RecordDiskContents(cassette.GetImage());
+      }
       else
+      {
         ERROR_LOG("Failed to save System 573 storage '{}': {}", cassette_paths[slot], error.GetDescription());
+      }
     }
   }
 
@@ -2004,6 +2108,12 @@ struct RuntimeState
   std::array<std::string, PCCARD_SLOT_COUNT> pccard_paths;
   std::unique_ptr<TimingEvent> flush_event;
   bool flush_pending = false;
+  // The bytes each persistence file held when last read or written, for the save-state NVRAM check.
+  Arcade::SaveState::PersistentFile flash_file;
+  std::array<Arcade::SaveState::PersistentFile, PCCARD_SLOT_COUNT> pccard_files;
+  Arcade::SaveState::PersistentFile timekeeper_file;
+  std::array<Arcade::SaveState::PersistentFile, CASSETTE_SLOT_COUNT> cassette_files;
+  bool install_session = false;
   LoadedStorage storage;
   SetPeripherals peripherals;
   u16 bank_control = 0;
@@ -2965,6 +3075,13 @@ u16 BaseIOASIC::ReadRegister16(u32 byte_offset) const
   }
 }
 
+bool BaseIOASIC::DoState(StateWrapper& sw)
+{
+  sw.Do(&m_control);
+  sw.Do(&m_h8_response_index);
+  return !sw.HasError() && (!sw.IsReading() || m_h8_response_index <= m_h8_response.size());
+}
+
 bool BaseIOASIC::WriteRegister16(u32 byte_offset, u16 value)
 {
   if (byte_offset != 0x00)
@@ -3550,6 +3667,8 @@ static bool InitializeStorage(RuntimeState& runtime, std::string_view persistenc
   std::vector<u8> contents;
   if (!LoadPersistentImage(runtime.flash_path, INTERNAL_FLASH_SIZE, storage.internal_flash, &contents, error))
     return false;
+  runtime.flash_file.SetPath(runtime.flash_path);
+  runtime.flash_file.RecordDiskContents(contents);
   runtime.internal_flash.Assign(std::move(contents));
 
   std::array<bool, PCCARD_SLOT_COUNT> card_existed{};
@@ -3567,6 +3686,8 @@ static bool InitializeStorage(RuntimeState& runtime, std::string_view persistenc
     {
       return false;
     }
+    runtime.pccard_files[slot].SetPath(runtime.pccard_paths[slot]);
+    runtime.pccard_files[slot].RecordDiskContents(contents);
     runtime.pccard[slot].emplace().Assign(std::move(contents));
   }
 
@@ -3579,6 +3700,8 @@ static bool InitializeStorage(RuntimeState& runtime, std::string_view persistenc
   {
     return false;
   }
+  runtime.timekeeper_file.SetPath(runtime.timekeeper_path);
+  runtime.timekeeper_file.RecordDiskContents(contents);
   if (!runtime.timekeeper.Initialize(contents, {}))
   {
     Error::SetStringFmt(error, "System 573 timekeeper image '{}' is not valid.", runtime.timekeeper_path);
@@ -3605,6 +3728,8 @@ static bool InitializeStorage(RuntimeState& runtime, std::string_view persistenc
       return false;
     }
 
+    runtime.cassette_files[slot].SetPath(runtime.cassette_paths[slot]);
+    runtime.cassette_files[slot].RecordDiskContents(contents);
     if (!IsSameCassetteIdentity(source.type, contents, source.image))
     {
       Error::SetStringFmt(error, "System 573 security cassette image '{}' does not belong to this set's cassette.",
@@ -4227,6 +4352,189 @@ bool WriteEXP1(u32 width, u32 offset, u32 value)
     default:
       return false;
   }
+}
+
+void GetNVRAMComponents(std::vector<Arcade::SaveState::NVRAMComponent>* components)
+{
+  if (!s_runtime.has_value())
+    return;
+
+  const RuntimeState& r = *s_runtime;
+  components->push_back({"flash", r.internal_flash.GetData(), &r.flash_file});
+  static constexpr std::array<std::string_view, PCCARD_SLOT_COUNT> PCCARD_IDS = {"pccard1", "pccard2"};
+  for (u32 slot = 0; slot < PCCARD_SLOT_COUNT; slot++)
+  {
+    if (r.pccard[slot].has_value())
+      components->push_back({PCCARD_IDS[slot], r.pccard[slot]->GetData(), &r.pccard_files[slot]});
+  }
+  components->push_back({"m48t58", r.timekeeper.GetNVRAM(), &r.timekeeper_file});
+  static constexpr std::array<std::string_view, CASSETTE_SLOT_COUNT> CASSETTE_IDS = {"cassette_game",
+                                                                                     "cassette_install"};
+  for (u32 slot = 0; slot < CASSETTE_SLOT_COUNT; slot++)
+  {
+    if (!r.cassette_paths[slot].empty() && r.cassettes[slot].HasMemory())
+      components->push_back({CASSETTE_IDS[slot], r.cassettes[slot].GetImage(), &r.cassette_files[slot]});
+  }
+}
+
+void SetInstallSession(bool installing)
+{
+  if (s_runtime.has_value())
+    s_runtime->install_session = installing;
+}
+
+bool CanLoadState(Error* error)
+{
+  if (!s_runtime.has_value())
+    return false;
+
+  const RuntimeState& r = *s_runtime;
+  if (r.install_session)
+  {
+    Error::SetStringView(error, TRANSLATE_SV("System", "Save states are not available while the game is being "
+                                                       "installed. Once the installation has finished, start the game "
+                                                       "again to save or load."));
+    return false;
+  }
+  if (r.link.has_value())
+  {
+    Error::SetStringView(error, TRANSLATE_SV("System", "Save states are not available while System Link is enabled "
+                                                       "for this game. Turn System Link off in the game's properties "
+                                                       "to save or load."));
+    return false;
+  }
+  if (r.msu.has_value())
+  {
+    Error::SetStringView(error, TRANSLATE_SV("System", "Save states are not available for games that use the "
+                                                       "multisession unit."));
+    return false;
+  }
+  return true;
+}
+
+bool IsSaveReadinessPending(std::string* message)
+{
+  if (!s_runtime.has_value() || !CanLoadState(nullptr))
+    return false;
+
+  const RuntimeState& r = *s_runtime;
+  bool busy = !r.internal_flash.IsIdle();
+  for (const std::optional<FlashMemory>& card : r.pccard)
+    busy |= (card.has_value() && !card->IsIdle());
+  if (!busy)
+    return false;
+
+  *message = TRANSLATE_STR("System", "The game is writing to its flash memory. The state will be saved as soon as "
+                                     "it finishes.");
+  return true;
+}
+
+bool CanSaveState(Error* error)
+{
+  if (!CanLoadState(error))
+    return false;
+
+  std::string message;
+  if (IsSaveReadinessPending(&message))
+  {
+    Error::SetStringView(error, message);
+    return false;
+  }
+  return true;
+}
+
+size_t GetExtraStateSize()
+{
+  if (!s_runtime.has_value())
+    return 0;
+
+  // The digital I/O board's DRAM and configuration upload, plus room for the other devices and buffers.
+  size_t size = 1u << 20;
+  if (s_runtime->dio.has_value())
+    size += 2 * DigitalIOBoard::RAM_SIZE;
+  return size;
+}
+
+bool DoState(StateWrapper& sw)
+{
+  if (!s_runtime.has_value())
+    return false;
+
+  RuntimeState& r = *s_runtime;
+  u32 inserted_cassette = r.inserted_cassette;
+  bool startup_from_cdrom = r.startup_from_cdrom;
+  sw.Do(&inserted_cassette);
+  sw.Do(&startup_from_cdrom);
+  if (sw.HasError() || inserted_cassette != r.inserted_cassette || startup_from_cdrom != r.startup_from_cdrom)
+    return false;
+
+  sw.Do(&r.bank_control);
+  sw.Do(&r.security_latch);
+  sw.Do(&r.pad_sample_tick);
+  sw.Do(&r.lamp_latch);
+  sw.Do(&r.input_sample_tick);
+  bool flush_active = r.flush_event->IsActive();
+  sw.Do(&flush_active);
+  if (sw.HasError())
+    return false;
+
+  if (!sw.DoMarker("S573BaseIO") || !r.base_io.DoState(sw) || !r.main_adc.DoState(sw))
+    return false;
+  if (!sw.DoMarker("S573Storage") || !r.timekeeper.DoState(sw) || !r.internal_flash.DoState(sw))
+    return false;
+  for (std::optional<FlashMemory>& card : r.pccard)
+  {
+    bool present = card.has_value();
+    sw.Do(&present);
+    if (sw.HasError() || present != card.has_value() || (present && !card->DoState(sw)))
+      return false;
+  }
+  if (!sw.DoMarker("S573Cassettes"))
+    return false;
+  for (Cassette& cassette : r.cassettes)
+  {
+    if (!cassette.DoState(sw))
+      return false;
+  }
+  if (!sw.DoMarker("S573ATAPI") || !r.atapi.DoState(sw))
+    return false;
+
+  // Boards fitted to the set. Each one's presence comes from the set and must match.
+  const auto do_board = [&sw](auto& board, const char* marker) {
+    bool present = board.has_value();
+    sw.Do(&present);
+    if (sw.HasError() || present != board.has_value())
+      return false;
+    return !present || (sw.DoMarker(marker) && board->DoState(sw));
+  };
+  if (!do_board(r.aio, "S573AnalogIO") || !do_board(r.dio, "S573DigitalIO") || !do_board(r.stage, "S573Stage") ||
+      !do_board(r.punch, "S573Punch") || !do_board(r.fishing, "S573Fishing") || !do_board(r.martial, "S573Martial"))
+  {
+    return false;
+  }
+
+  if (!sw.DoMarker("S573JVS") || !r.jvs.DoState(sw))
+    return false;
+  if (!sw.DoMarker("S573SIOLine") || !SIO::DoLineState(sw))
+    return false;
+
+  if (sw.IsReading())
+  {
+    // Storage that is ahead of its files stays queued for writing; a write still pending is picked up again by the
+    // next change or at shutdown.
+    r.flush_pending = false;
+    if (flush_active)
+      r.flush_event->Schedule(ATAPI_IDLE_EVENT_DELAY);
+    else
+      r.flush_event->Deactivate();
+
+    // Outputs are published again from their restored values, and inputs are sampled from the host again.
+    r.output_values.fill(-1);
+    r.test_pressed = false;
+    r.service_pressed = false;
+    r.player_pressed = {};
+  }
+  return !sw.HasError();
 }
 
 } // namespace KonamiSystem573

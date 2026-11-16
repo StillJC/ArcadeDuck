@@ -10,6 +10,8 @@
 #include <span>
 #include <vector>
 
+class StateWrapper;
+
 namespace KonamiSystem573 {
 
 enum class JVSDeviceType : u8
@@ -47,6 +49,9 @@ public:
   // Low once every node has an address; high with no node on the bus.
   [[nodiscard]] bool GetSense() const;
   [[nodiscard]] bool IsReplyReady() const { return m_rx_read < m_rx_size; }
+
+  // Packets in flight and every node's state, including the reader's RAM and the uploaded firmware it runs.
+  bool DoState(StateWrapper& sw);
 
 private:
   // Status byte and reports of one reply packet (the packet payload).

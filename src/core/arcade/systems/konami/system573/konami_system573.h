@@ -16,6 +16,11 @@
 
 class Error;
 class CDImage;
+class StateWrapper;
+
+namespace Arcade::SaveState {
+struct NVRAMComponent;
+}
 
 namespace Arcade::Database {
 struct FirmwareDefinition;
@@ -233,6 +238,9 @@ public:
   [[nodiscard]] bool GetADCClock() const { return (m_control & CONTROL_ADC_CLK) != 0; }
   [[nodiscard]] bool GetH8Clock() const { return (m_control & CONTROL_H8_CLK) != 0; }
 
+  // The control latch and the self-test response position. Inputs are sampled from the host again.
+  bool DoState(StateWrapper& sw);
+
 private:
   u16 m_control = 0;
   BaseIOInputs m_inputs{};
@@ -297,6 +305,18 @@ void MixCDAudioFrame(s16 left, s16 right, s32* output_left, s32* output_right);
 
 // One 44.1 kHz frame of the digital I/O board's MP3 decoder.
 void GenerateAudioFrame(s32* left, s32* right);
+
+// Save states. NVRAM is the flash, the PC cards, the timekeeper's RAM and the security cassettes; the installed
+// software lives in the flash, so a state only loads over the same installation.
+void GetNVRAMComponents(std::vector<Arcade::SaveState::NVRAMComponent>* components);
+// The machine was started to install software (from the CD-ROM or with the install cassette). Saving is refused
+// until it runs the installed game.
+void SetInstallSession(bool installing);
+bool CanSaveState(Error* error);
+bool CanLoadState(Error* error);
+bool IsSaveReadinessPending(std::string* message);
+size_t GetExtraStateSize();
+bool DoState(StateWrapper& sw);
 
 void DMARead(u32* words, u32 word_count);
 

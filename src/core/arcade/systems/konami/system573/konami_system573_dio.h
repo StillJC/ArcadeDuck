@@ -11,6 +11,8 @@
 #include <optional>
 #include <vector>
 
+class StateWrapper;
+
 namespace KonamiSystem573 {
 
 // The control port of the MAS3507D MPEG decoder: an I2C slave on two open-drain lines. Only the bus protocol is
@@ -26,6 +28,8 @@ public:
   void SetLines(bool scl, bool sda);
   [[nodiscard]] bool GetSCL() const { return m_scl; }
   [[nodiscard]] bool GetSDA() const { return m_sda_host && m_sda_device; }
+
+  bool DoState(StateWrapper& sw);
 
 private:
   enum class Phase : u8
@@ -92,6 +96,9 @@ public:
   // CRC-32 of the configuration stream received so far, for diagnostics.
   [[nodiscard]] u32 GetUploadCRC() const;
   [[nodiscard]] u32 GetUploadSize() const { return static_cast<u32>(m_stream.size()); }
+
+  // Registers, the configuration upload, the DRAM, the stream being decoded and the play counter.
+  bool DoState(StateWrapper& sw);
 
 private:
   // Status read back from the configuration port.

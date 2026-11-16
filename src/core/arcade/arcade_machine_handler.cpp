@@ -570,10 +570,36 @@ public:
       return false;
     }
 
+    // Installing runs from the CD-ROM or with the install cassette, and writes the flash a state is matched against.
+    KonamiSystem573::SetInstallSession(m_startup_device == KonamiSystem573::StartupDevice::CDROM ||
+                                       m_inserted_cassette == KonamiSystem573::InsertedCassette::Install);
+
     VERBOSE_LOG("KonamiSystem573.Loader dispatch_ready canonical_set='{}' profile='{}' bios_variant='{}'",
                 context.canonical_game_id, context.game_definition->hardware_profile, m_bios_variant);
     return true;
   }
+
+  bool SupportsSaveStates(const Database::GameDefinition& game) const override { return true; }
+
+  u32 GetStateVersion() const override { return 1; }
+
+  void GetNVRAMComponents(std::vector<SaveState::NVRAMComponent>* components) const override
+  {
+    KonamiSystem573::GetNVRAMComponents(components);
+  }
+
+  bool CanSaveState(Error* error) const override { return KonamiSystem573::CanSaveState(error); }
+
+  bool CanLoadState(Error* error) const override { return KonamiSystem573::CanLoadState(error); }
+
+  bool IsSaveReadinessPending(std::string* message) const override
+  {
+    return KonamiSystem573::IsSaveReadinessPending(message);
+  }
+
+  size_t GetExtraStateSize() const override { return KonamiSystem573::GetExtraStateSize(); }
+
+  bool DoState(StateWrapper& sw) override { return KonamiSystem573::DoState(sw); }
 
   const BIOS::Image* GetBIOSImageForSystemIdentity() const override
   {

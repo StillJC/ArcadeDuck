@@ -3,6 +3,8 @@
 
 #include "core/arcade/systems/konami/system573/konami_system573_storage.h"
 
+#include "util/state_wrapper.h"
+
 #include "common/error.h"
 #include "common/file_system.h"
 #include "common/log.h"
@@ -468,6 +470,39 @@ void M48T58::Write(u32 address, u8 value)
 
   static constexpr std::array<u8, REG_COUNT> WRITE_MASKS = {0xff, 0xff, 0x7f, 0x3f, 0x87, 0x3f, 0x1f, 0xff};
   m_latched[index] = value & WRITE_MASKS[index];
+}
+
+bool FlashMemory::IsIdle() const
+{
+  return std::all_of(m_states.begin(), m_states.end(), [](State state) { return state == State::ReadArray; });
+}
+
+bool FlashMemory::DoState(StateWrapper& sw)
+{
+  u32 count = static_cast<u32>(m_states.size());
+  sw.Do(&count);
+  if (sw.HasError() || count != m_states.size())
+    return false;
+
+  for (State& state : m_states)
+  {
+    u8 value = static_cast<u8>(state);
+    sw.Do(&value);
+    if (sw.IsReading())
+    {
+      if (value > static_cast<u8>(State::EraseUnlock2))
+        return false;
+      state = static_cast<State>(value);
+    }
+  }
+  return !sw.HasError();
+}
+
+bool M48T58::DoState(StateWrapper& sw)
+{
+  sw.Do(&m_data[REG_CONTROL]);
+  sw.DoArray(m_latched.data(), m_latched.size());
+  return !sw.HasError();
 }
 
 } // namespace KonamiSystem573
