@@ -3,16 +3,16 @@
 
 #pragma once
 
-#define ARCADEDUCK_PRODUCT_NAME "ArcadeDuck"
+#define ARCADEDUCK_PRODUCT_NAME "ArcadeDuck Rhythm Test Build"
 
 // Versioning policy:
 // - Increment MINOR for each completed project or hardware-system milestone.
 // - Increment PATCH for fixes made to an existing milestone.
 // - Keep the -dev suffix while the next milestone remains on the development branch.
-#define ARCADEDUCK_SEMANTIC_VERSION "0.6.5-dev"
+#define ARCADEDUCK_SEMANTIC_VERSION "1.0.1"
 
-#define ARCADEDUCK_WINDOWS_RESOURCE_VERSION 0,6,5,0
-#define ARCADEDUCK_WINDOWS_RESOURCE_VERSION_DOTTED "0.6.5.0"
+#define ARCADEDUCK_WINDOWS_RESOURCE_VERSION 1,0,1,0
+#define ARCADEDUCK_WINDOWS_RESOURCE_VERSION_DOTTED "1.0.1.0"
 #define ARCADEDUCK_WINDOWS_RESOURCE_VERSION_DISPLAY "v" ARCADEDUCK_SEMANTIC_VERSION
 
 // Retained for source provenance and licensing records, not the primary display version.
