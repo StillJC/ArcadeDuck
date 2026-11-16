@@ -19,6 +19,7 @@
 #include "core/arcade/arcade_database.h"
 #include "core/arcade/arcade_input.h"
 #include "core/arcade/arcade_output.h"
+#include "core/arcade/arcade_rom_loader.h"
 #include "core/bus.h"
 #include "core/dma.h"
 #include "core/interrupt_controller.h"
@@ -2372,117 +2373,6 @@ constexpr std::array<SubBoardDescriptor, 8> SUB_BOARDS = {{
   return {};
 }
 
-bool LoadGameROMMember(const char* archive_path, const Arcade::Database::ROMDefinition& rom, std::vector<u8>* data,
-                       Error* error)
-{
-  unzFile zf = MinizipHelpers::OpenUnzFile(archive_path);
-  if (!zf)
-  {
-    Error::SetStringFmt(error, "Failed to open Konami System 573 set archive '{}'.", archive_path);
-    return false;
-  }
-
-  if (unzGoToFirstFile(zf) != UNZ_OK)
-  {
-    unzClose(zf);
-    Error::SetStringFmt(error, "Konami System 573 set archive '{}' is empty or unreadable.", archive_path);
-    return false;
-  }
-
-  for (;;)
-  {
-    unz_file_info64 file_info = {};
-    char member_name[512] = {};
-    if (unzGetCurrentFileInfo64(zf, &file_info, member_name, sizeof(member_name), nullptr, 0, nullptr, 0) != UNZ_OK)
-    {
-      unzClose(zf);
-      Error::SetStringFmt(error, "Failed reading file information from Konami System 573 set archive '{}'.",
-                          archive_path);
-      return false;
-    }
-
-    member_name[sizeof(member_name) - 1] = '\0';
-    if (StringUtil::EqualNoCase(member_name, rom.name))
-    {
-      if (file_info.uncompressed_size != rom.size)
-      {
-        unzClose(zf);
-        Error::SetStringFmt(error, "Konami System 573 ROM '{}' has size {}, expected {} bytes.", rom.name,
-                            file_info.uncompressed_size, rom.size);
-        return false;
-      }
-      if (rom.has_crc32 && static_cast<u32>(file_info.crc) != rom.crc32)
-      {
-        unzClose(zf);
-        Error::SetStringFmt(error, "Konami System 573 ROM '{}' has CRC32 {:08x}, expected {:08x}.", rom.name,
-                            static_cast<u32>(file_info.crc), rom.crc32);
-        return false;
-      }
-      if (unzOpenCurrentFile(zf) != UNZ_OK)
-      {
-        unzClose(zf);
-        Error::SetStringFmt(error, "Failed to decompress Konami System 573 ROM '{}' from '{}'.", rom.name,
-                            archive_path);
-        return false;
-      }
-
-      data->resize(rom.size);
-      size_t read_offset = 0;
-      while (read_offset < data->size())
-      {
-        const int bytes_read = unzReadCurrentFile(zf, data->data() + read_offset,
-                                                  static_cast<unsigned>(data->size() - read_offset));
-        if (bytes_read <= 0)
-        {
-          unzCloseCurrentFile(zf);
-          unzClose(zf);
-          Error::SetStringFmt(error, "Failed reading Konami System 573 ROM '{}' from '{}'.", rom.name, archive_path);
-          return false;
-        }
-        read_offset += static_cast<size_t>(bytes_read);
-      }
-
-      const int close_result = unzCloseCurrentFile(zf);
-      unzClose(zf);
-      if (close_result != UNZ_OK)
-      {
-        Error::SetStringFmt(error, "CRC validation failed for Konami System 573 ROM '{}' in '{}'.", rom.name,
-                            archive_path);
-        return false;
-      }
-
-      if (!rom.sha1.empty())
-      {
-        auto digest = SHA1Digest::GetDigest(std::span<const u8>(data->data(), data->size()));
-        const std::string digest_string = SHA1Digest::DigestToString(digest);
-        if (!StringUtil::EqualNoCase(digest_string, rom.sha1))
-        {
-          Error::SetStringFmt(error, "Konami System 573 ROM '{}' has SHA-1 {}, expected {}.", rom.name,
-                              digest_string, rom.sha1);
-          return false;
-        }
-      }
-
-      return true;
-    }
-
-    const int next_result = unzGoToNextFile(zf);
-    if (next_result == UNZ_END_OF_LIST_OF_FILE)
-      break;
-    if (next_result != UNZ_OK)
-    {
-      unzClose(zf);
-      Error::SetStringFmt(error, "Failed while reading Konami System 573 set archive '{}'.", archive_path);
-      return false;
-    }
-  }
-
-  unzClose(zf);
-  Error::SetStringFmt(error, "Konami System 573 set archive '{}' does not contain required ROM '{}'.", archive_path,
-                      rom.name);
-  return false;
-}
-
 bool PlaceStorageROM(const Arcade::Database::ROMDefinition& rom, std::span<const u8> source,
                      std::span<u8> destination, Error* error)
 {
@@ -3176,7 +3066,7 @@ std::optional<LoadedStorage> LoadStorageContent(const char* archive_path,
       }
 
       std::vector<u8> data;
-      if (!LoadGameROMMember(archive_path, rom, &data, error))
+      if (!Arcade::LoadGameROM(archive_path, game, rom, &data, error))
         return std::nullopt;
 
       if (is_serial)
@@ -3205,7 +3095,7 @@ std::optional<LoadedStorage> LoadStorageContent(const char* archive_path,
       }
 
       std::vector<u8> data;
-      if (!LoadGameROMMember(archive_path, rom, &data, error))
+      if (!Arcade::LoadGameROM(archive_path, game, rom, &data, error))
         return std::nullopt;
 
       if (is_timekeeper)
@@ -3237,7 +3127,7 @@ std::optional<LoadedStorage> LoadStorageContent(const char* archive_path,
     }
 
     std::vector<u8> source;
-    if (!LoadGameROMMember(archive_path, rom, &source, error))
+    if (!Arcade::LoadGameROM(archive_path, game, rom, &source, error))
       return std::nullopt;
 
     std::vector<u8> chip(STORAGE_CHIP_SIZE, UINT8_C(0xff));
