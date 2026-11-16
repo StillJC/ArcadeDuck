@@ -264,6 +264,7 @@ void AudioStream::ReadFrames(SampleType* samples, u32 num_frames)
   if (m_parameters.stretch_mode == AudioStretchMode::LowLatency)
   {
     LowLatencyObserveCallback(num_frames);
+    LowLatencyDecayTarget();
 
     // The callback owns m_rpos. Producers only request that stale buffered audio be discarded.
     const u32 requested_discard = m_low_latency_discard_frames.exchange(0, std::memory_order_acq_rel);
@@ -889,6 +890,13 @@ u32 AudioStream::LowLatencyGetBackendQuantumFrames() const
   return (backend_period > 0) ? backend_period : m_backend_callback_frames.load(std::memory_order_relaxed);
 }
 
+u32 AudioStream::LowLatencyGetFloorTargetFrames() const
+{
+  const u32 period = LowLatencyGetBackendQuantumFrames();
+  const u32 backend_floor = (period > 0) ? GetAlignedBufferSize(period + ((period * 2u) / 3u)) : 0u;
+  return std::min(std::max(m_target_buffer_size, backend_floor), LowLatencyGetMaximumTargetFrames());
+}
+
 u32 AudioStream::LowLatencyGetMaximumTargetFrames() const
 {
   static constexpr u32 MAX_ADAPTIVE_TARGET_MS = 100;
@@ -940,22 +948,33 @@ void AudioStream::LowLatencyObserveCallback(u32 num_frames)
 void AudioStream::LowLatencyHandleUnderrun(u32 available_frames, u32 requested_frames)
 {
   static constexpr float UNDERRUN_WINDOW_SECONDS = 8.0f;
-  static constexpr u32 UNDERRUNS_TO_PROMOTE = 3;
+
+  // Underruns have to recur in this many separate seconds of the window. The burst of underruns from one host stall
+  // (a slow load, a blocked frame) falls within a second or two, and a larger target does not prevent the next one;
+  // underruns that keep returning are what a larger target fixes.
+  static constexpr u32 UNDERRUN_SECONDS_TO_PROMOTE = 3;
 
   if (requested_frames == 0)
     return;
 
   const u64 now = Common::Timer::GetCurrentValue();
+  m_low_latency_last_underrun_time = now;
   if (m_low_latency_underrun_window_start_time == 0 ||
       Common::Timer::ConvertValueToSeconds(now - m_low_latency_underrun_window_start_time) > UNDERRUN_WINDOW_SECONDS)
   {
     m_low_latency_underrun_window_start_time = now;
-    m_low_latency_underruns_in_window = 1;
+    m_low_latency_underrun_seconds_in_window = 1;
+    m_low_latency_underrun_last_second = 0;
     return;
   }
 
-  m_low_latency_underruns_in_window++;
-  if (m_low_latency_underruns_in_window < UNDERRUNS_TO_PROMOTE)
+  const u32 second = static_cast<u32>(
+    Common::Timer::ConvertValueToSeconds(now - m_low_latency_underrun_window_start_time));
+  if (m_low_latency_underrun_seconds_in_window > 0 && second == m_low_latency_underrun_last_second)
+    return;
+
+  m_low_latency_underrun_last_second = second;
+  if (++m_low_latency_underrun_seconds_in_window < UNDERRUN_SECONDS_TO_PROMOTE)
     return;
 
   const u32 quantum = LowLatencyGetBackendQuantumFrames();
@@ -967,6 +986,13 @@ void AudioStream::LowLatencyHandleUnderrun(u32 available_frames, u32 requested_f
 
   if (new_target > current_target)
   {
+    // A promotion soon after a decay means the lower target was not enough; wait longer before the next decay.
+    if (m_low_latency_last_decay_time != 0 &&
+        Common::Timer::ConvertValueToSeconds(now - m_low_latency_last_decay_time) < m_low_latency_decay_interval * 2.0f)
+    {
+      m_low_latency_decay_interval = std::min(m_low_latency_decay_interval * 2.0f, 240.0f);
+    }
+
     m_low_latency_effective_target_frames.store(new_target, std::memory_order_relaxed);
     m_low_latency_adaptive_promotions++;
     DEV_LOG("Low Latency adaptive promotion #{}: target {} -> {} frames.",
@@ -974,7 +1000,43 @@ void AudioStream::LowLatencyHandleUnderrun(u32 available_frames, u32 requested_f
   }
 
   m_low_latency_underrun_window_start_time = now;
-  m_low_latency_underruns_in_window = 0;
+  m_low_latency_underrun_seconds_in_window = 0;
+}
+
+void AudioStream::LowLatencyDecayTarget()
+{
+  // A promotion can answer a passing disturbance. Step the target back toward its floor after a run without underruns,
+  // so the added latency does not stay for the rest of the session.
+  static constexpr float INITIAL_DECAY_INTERVAL_SECONDS = 15.0f;
+
+  if (m_low_latency_decay_interval == 0.0f)
+    m_low_latency_decay_interval = INITIAL_DECAY_INTERVAL_SECONDS;
+
+  const u32 current_target = LowLatencyGetEffectiveTargetFrames();
+  const u32 floor_target = LowLatencyGetFloorTargetFrames();
+  const u32 quantum = LowLatencyGetBackendQuantumFrames();
+  if (current_target <= floor_target || quantum == 0)
+    return;
+
+  const u64 now = Common::Timer::GetCurrentValue();
+  const u64 last_event = std::max(m_low_latency_last_underrun_time, m_low_latency_last_decay_time);
+  if (last_event == 0)
+  {
+    m_low_latency_last_decay_time = now;
+    return;
+  }
+  if (Common::Timer::ConvertValueToSeconds(now - last_event) < m_low_latency_decay_interval)
+    return;
+
+  const u32 new_target =
+    std::max(floor_target, (current_target > quantum) ? GetAlignedBufferSize(current_target - quantum) : floor_target);
+  if (new_target < current_target)
+  {
+    m_low_latency_effective_target_frames.store(new_target, std::memory_order_relaxed);
+    DEV_LOG("Low Latency target decayed from {} to {} frames (floor {} frames).", current_target, new_target,
+            floor_target);
+  }
+  m_low_latency_last_decay_time = now;
 }
 
 void AudioStream::LowLatencyReset()
