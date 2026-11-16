@@ -229,6 +229,7 @@ std::span<const ControlLayoutDefinition> GetControlLayouts();
 
 const SystemDefinition* GetSystem(std::string_view id);
 const GameDefinition* GetGame(std::string_view id);
+bool IsGameEnabled(const GameDefinition& game);
 std::vector<const GameDefinition*> GetClones(std::string_view parent_id);
 const ControlLayoutDefinition* GetControlLayout(std::string_view id);
 

@@ -1810,6 +1810,12 @@ bool System::BootSystem(SystemBootParameters parameters, Error* error)
     arcade_game = game;
   }
 
+  if (!arcade_game || !Arcade::Database::IsGameEnabled(*arcade_game))
+  {
+    Error::SetStringView(error, "This test build only supports Twinkle and System 573 rhythm games.");
+    return false;
+  }
+
   if (arcade_game)
   {
     const Arcade::Database::SystemDefinition* const arcade_system = Arcade::Database::GetSystem(arcade_game->system_id);
