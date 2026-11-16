@@ -4,7 +4,6 @@
 #include "core/arcade/systems/konami/gv/konami_gv.h"
 #include "core/arcade/arcade_database.h"
 #include "core/arcade/arcade_rom_loader.h"
-#include "core/arcade/arcade_input.h"
 #include "core/arcade/arcade_save_state.h"
 #include "core/arcade/systems/konami/gv/konami_gv_cdrom.h"
 #include "core/arcade/systems/konami/gv/konami_gv_scsi.h"
@@ -2202,7 +2201,6 @@ bool ProcessGVFrame()
   if (!s_gv_runtime)
     return false;
   GVRuntimeState& runtime = *s_gv_runtime;
-  ArcadeInput::Update();
   if (runtime.tokimeki_enabled)
   {
     ProcessTokimekiPrinterFrame(runtime);

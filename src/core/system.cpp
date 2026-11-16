@@ -188,6 +188,7 @@ static void ResetThrottler();
 /// Throttles the system, i.e. sleeps until it's time to execute the next frame.
 static void Throttle(Common::Timer::Value current_time);
 static void UpdatePerformanceCounters();
+static void StepArcadeInputFrame();
 static void AccumulatePreFrameSleepTime();
 static void UpdatePreFrameSleepTime();
 static void UpdateDisplayVSync();
@@ -2421,10 +2422,6 @@ void System::FrameDone()
     return;
   }
 
-  if (NamcoSystem10::IsActive() || SonyZN::IsMawasundaActive() || NamcoSystem11::IsFamilyBowlActive() ||
-      KonamiSystem573::IsActive())
-    ArcadeInput::Update();
-
   if (SonyZN::IsActive())
     SonyZN::ProcessFrame();
 
@@ -2436,9 +2433,6 @@ void System::FrameDone()
     ResetSystem();
     return;
   }
-
-  if (Konami::IsGQActive())
-    Konami::ProcessGQFrame();
 
   if (Konami::IsGVActive() && Konami::ProcessGVFrame())
   {
@@ -2627,9 +2621,21 @@ void System::RunFrameHostWork()
   ProcessPendingArcadeSave();
   Host::PumpMessagesOnCPUThread();
   InputManager::PollSources();
+  StepArcadeInputFrame();
   g_gpu->RestoreDeviceContext();
   if (s_system_executing)
     CheckForAndExitExecution();
+}
+
+// Arcade controls that move once per frame (rotary counters, trackballs, axis- and button-driven motion, sliders) are
+// stepped right after the frame's input poll, so the frame about to run sees input that arrived before it.
+void System::StepArcadeInputFrame()
+{
+  if (NamcoSystem10::IsActive() || SonyZN::IsMawasundaActive() || NamcoSystem11::IsFamilyBowlActive() ||
+      KonamiSystem573::IsActive() || KonamiTwinkle::IsActive() || Konami::IsGVActive() || Konami::IsGQActive())
+  {
+    ArcadeInput::Update();
+  }
 }
 
 void System::SetThrottleFrequency(float frequency)

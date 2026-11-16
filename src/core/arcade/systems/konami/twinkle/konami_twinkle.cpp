@@ -475,7 +475,6 @@ void Shutdown()
 
 bool ProcessFrame()
 {
-  ArcadeInput::Update();
   KonamiTwinkleLink::ProcessFrame();
 
   const u64 elapsed = static_cast<u64>(System::GetGlobalTickCounter()) - s_watchdog_strobe_ticks;
