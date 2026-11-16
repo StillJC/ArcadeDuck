@@ -184,6 +184,48 @@ bool SIO::DoState(StateWrapper& sw)
   return !sw.HasError();
 }
 
+bool SIO::DoLineState(StateWrapper& sw)
+{
+  sw.Do(&s_device_cts);
+  sw.Do(&s_device_dsr);
+  sw.Do(&s_tx_pending);
+  sw.Do(&s_tx_pending_data);
+  sw.Do(&s_tx_shifting);
+  sw.Do(&s_tx_shift_data);
+  sw.DoArray(s_rx_fifo.data.data(), s_rx_fifo.data.size());
+  sw.Do(&s_rx_fifo.head);
+  sw.Do(&s_rx_fifo.count);
+  sw.DoArray(s_line_queue.data.data(), s_line_queue.data.size());
+  sw.Do(&s_line_queue.head);
+  sw.Do(&s_line_queue.count);
+
+  bool tx_active = s_tx_event->IsActive();
+  bool line_active = s_line_event->IsActive();
+  sw.Do(&tx_active);
+  sw.Do(&line_active);
+  if (sw.IsReading())
+  {
+    if (sw.HasError() || s_rx_fifo.head >= RX_FIFO_SIZE || s_rx_fifo.count > RX_FIFO_SIZE ||
+        s_line_queue.head >= LINE_QUEUE_SIZE || s_line_queue.count > LINE_QUEUE_SIZE || tx_active != s_tx_shifting)
+    {
+      return false;
+    }
+
+    if (tx_active)
+      s_tx_event->Schedule(GetCharacterTicks());
+    else
+      s_tx_event->Deactivate();
+    if (line_active)
+      s_line_event->Schedule(GetCharacterTicks());
+    else
+      s_line_event->Deactivate();
+
+    // The modem status bits follow the restored device levels; the registers came from DoState().
+    UpdateModemStatus();
+  }
+  return !sw.HasError();
+}
+
 void SIO::AttachDevice(SerialDevice* device)
 {
   s_device = device;

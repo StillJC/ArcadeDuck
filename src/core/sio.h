@@ -30,6 +30,11 @@ void Shutdown();
 void Reset();
 bool DoState(StateWrapper& sw);
 
+/// The transmit shifter, receive FIFO, the bytes still on the line from the attached device and its modem levels.
+/// Kept out of DoState() so the console state layout is unchanged; boards with a serial device save it in their own
+/// section. Event deadlines are restored by the shared timing-event state; only their activation is set here.
+bool DoLineState(StateWrapper& sw);
+
 u32 ReadRegister(u32 offset);
 void WriteRegister(u32 offset, u32 value);
 
