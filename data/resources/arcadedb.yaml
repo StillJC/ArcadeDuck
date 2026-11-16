@@ -25313,7 +25313,7 @@ games:
     status: "working"
     minPlayers: 1
     maxPlayers: 2
-    display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    display: { orientation: "horizontal", aspectNumerator: 16, aspectDenominator: 9, screens: 1 }
     controls:
       ports:
         - { type: "turntable", joystick: "none", layout: "twinkle_iidx_p1" }
@@ -25353,7 +25353,7 @@ games:
     status: "working"
     minPlayers: 1
     maxPlayers: 2
-    display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    display: { orientation: "horizontal", aspectNumerator: 16, aspectDenominator: 9, screens: 1 }
     controls:
       ports:
         - { type: "turntable", joystick: "none", layout: "twinkle_iidx_p1" }
@@ -25393,7 +25393,7 @@ games:
     minPlayers: 1
     maxPlayers: 2
     supportsSystemLink: true
-    display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    display: { orientation: "horizontal", aspectNumerator: 16, aspectDenominator: 9, screens: 1 }
     controls:
       ports:
         - { type: "turntable", joystick: "none", layout: "twinkle_iidx_p1" }
@@ -25434,7 +25434,7 @@ games:
     minPlayers: 1
     maxPlayers: 2
     supportsSystemLink: true
-    display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    display: { orientation: "horizontal", aspectNumerator: 16, aspectDenominator: 9, screens: 1 }
     controls:
       ports:
         - { type: "turntable", joystick: "none", layout: "twinkle_iidx_p1" }
@@ -25473,7 +25473,7 @@ games:
     status: "working"
     minPlayers: 1
     maxPlayers: 2
-    display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    display: { orientation: "horizontal", aspectNumerator: 16, aspectDenominator: 9, screens: 1 }
     controls:
       ports:
         - { type: "turntable", joystick: "none", layout: "twinkle_iidx_p1" }
@@ -25513,7 +25513,7 @@ games:
     status: "working"
     minPlayers: 1
     maxPlayers: 2
-    display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    display: { orientation: "horizontal", aspectNumerator: 16, aspectDenominator: 9, screens: 1 }
     controls:
       ports:
         - { type: "turntable", joystick: "none", layout: "twinkle_iidx_p1" }
@@ -25552,7 +25552,7 @@ games:
     minPlayers: 1
     maxPlayers: 2
     supportsSystemLink: true
-    display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    display: { orientation: "horizontal", aspectNumerator: 16, aspectDenominator: 9, screens: 1 }
     controls:
       ports:
         - { type: "turntable", joystick: "none", layout: "twinkle_iidx_p1" }
@@ -25591,7 +25591,7 @@ games:
     status: "working"
     minPlayers: 1
     maxPlayers: 2
-    display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    display: { orientation: "horizontal", aspectNumerator: 16, aspectDenominator: 9, screens: 1 }
     controls:
       ports:
         - { type: "turntable", joystick: "none", layout: "twinkle_iidx_p1" }
@@ -25630,7 +25630,7 @@ games:
     status: "working"
     minPlayers: 1
     maxPlayers: 2
-    display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    display: { orientation: "horizontal", aspectNumerator: 16, aspectDenominator: 9, screens: 1 }
     controls:
       ports:
         - { type: "turntable", joystick: "none", layout: "twinkle_iidx_p1" }
@@ -25670,7 +25670,7 @@ games:
     status: "working"
     minPlayers: 1
     maxPlayers: 2
-    display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    display: { orientation: "horizontal", aspectNumerator: 16, aspectDenominator: 9, screens: 1 }
     controls:
       ports:
         - { type: "turntable", joystick: "none", layout: "twinkle_iidx_p1" }
@@ -25710,7 +25710,7 @@ games:
     status: "working"
     minPlayers: 1
     maxPlayers: 2
-    display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    display: { orientation: "horizontal", aspectNumerator: 16, aspectDenominator: 9, screens: 1 }
     controls:
       ports:
         - { type: "turntable", joystick: "none", layout: "twinkle_iidx_p1" }
@@ -25749,7 +25749,7 @@ games:
     status: "working"
     minPlayers: 1
     maxPlayers: 2
-    display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    display: { orientation: "horizontal", aspectNumerator: 16, aspectDenominator: 9, screens: 1 }
     controls:
       ports:
         - { type: "turntable", joystick: "none", layout: "twinkle_iidx_p1" }
@@ -25788,7 +25788,7 @@ games:
     status: "working"
     minPlayers: 1
     maxPlayers: 2
-    display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    display: { orientation: "horizontal", aspectNumerator: 16, aspectDenominator: 9, screens: 1 }
     controls:
       ports:
         - { type: "turntable", joystick: "none", layout: "twinkle_iidx_p1" }
@@ -25827,7 +25827,7 @@ games:
     status: "working"
     minPlayers: 1
     maxPlayers: 2
-    display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    display: { orientation: "horizontal", aspectNumerator: 16, aspectDenominator: 9, screens: 1 }
     controls:
       ports:
         - { type: "turntable", joystick: "none", layout: "twinkle_iidx_p1" }
@@ -25867,7 +25867,7 @@ games:
     status: "working"
     minPlayers: 1
     maxPlayers: 2
-    display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    display: { orientation: "horizontal", aspectNumerator: 16, aspectDenominator: 9, screens: 1 }
     controls:
       ports:
         - { type: "turntable", joystick: "none", layout: "twinkle_iidx_p1" }
@@ -25906,7 +25906,7 @@ games:
     status: "working"
     minPlayers: 1
     maxPlayers: 2
-    display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    display: { orientation: "horizontal", aspectNumerator: 16, aspectDenominator: 9, screens: 1 }
     controls:
       ports:
         - { type: "turntable", joystick: "none", layout: "twinkle_iidx_p1" }
@@ -25946,7 +25946,7 @@ games:
     status: "working"
     minPlayers: 1
     maxPlayers: 2
-    display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    display: { orientation: "horizontal", aspectNumerator: 16, aspectDenominator: 9, screens: 1 }
     controls:
       ports:
         - { type: "turntable", joystick: "none", layout: "twinkle_iidx_p1" }
@@ -25985,7 +25985,7 @@ games:
     status: "working"
     minPlayers: 1
     maxPlayers: 2
-    display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    display: { orientation: "horizontal", aspectNumerator: 16, aspectDenominator: 9, screens: 1 }
     controls:
       ports:
         - { type: "turntable", joystick: "none", layout: "twinkle_iidx_p1" }
