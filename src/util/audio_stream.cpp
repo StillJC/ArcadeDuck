@@ -98,6 +98,13 @@ std::vector<AudioStream::DeviceInfo> AudioStream::GetOutputDevices(AudioBackend 
       ret = GetCubebOutputDevices(driver, sample_rate);
       break;
 
+#ifdef _WIN32
+    case AudioBackend::WASAPIExclusive:
+      // The exclusive stream opens endpoints by the identifiers Cubeb's WASAPI driver reports.
+      ret = GetCubebOutputDevices("wasapi", sample_rate);
+      break;
+#endif
+
     default:
       break;
   }

@@ -16,6 +16,8 @@
 
 #include <atomic>
 #include <future>
+#include <mutex>
+#include <string>
 #include <thread>
 
 #pragma comment(lib, "avrt.lib")
@@ -42,16 +44,27 @@ private:
   // The device period is used as the buffer size, but not below this, so the render thread has time to refill.
   static constexpr REFERENCE_TIME MINIMUM_BUFFER_DURATION = 30000; // 3 ms in 100 ns units
 
-  bool InitializeClient(IMMDevice* device, const WAVEFORMATEXTENSIBLE& format, REFERENCE_TIME duration, Error* error);
-  bool OpenDeviceOnRenderThread(const char* device_name, Error* error);
-  void RenderThread(const char* device_name, Error* error, std::promise<bool> opened);
+  // A running stream asks for a buffer every few milliseconds. Going this long without a request twice in a row
+  // means the device has stopped serving it.
+  static constexpr DWORD BUFFER_EVENT_TIMEOUT_MS = 1000;
 
+  bool InitializeClient(IMMDevice* device, const WAVEFORMATEXTENSIBLE& format, REFERENCE_TIME duration, Error* error);
+  bool OpenEndpoint(Error* error);
+  void CloseEndpoint();
+  void ReopenEndpoint();
+  void RenderThread(Error* error, std::promise<bool> opened);
+
+  // The clients belong to the render thread. The mutex covers them against SetPaused().
+  std::mutex m_client_mutex;
   ComPtr<IAudioClient> m_client;
   ComPtr<IAudioRenderClient> m_render_client;
   HANDLE m_buffer_event = nullptr;
   u32 m_buffer_frames = 0;
+  std::string m_device_name;
   std::thread m_thread;
   std::atomic_bool m_stop_thread{false};
+  bool m_stream_paused = false;
+  bool m_initialized = false;
 };
 
 } // namespace
@@ -108,6 +121,11 @@ bool WASAPIExclusiveAudioStream::InitializeClient(IMMDevice* device, const WAVEF
     }
   }
 
+  if (hr == AUDCLNT_E_DEVICE_IN_USE)
+  {
+    Error::SetStringView(error, "another program is using the audio device");
+    return false;
+  }
   if (FAILED(hr))
   {
     Error::SetHResult(error, "IAudioClient::Initialize() failed for exclusive mode: ", hr);
@@ -132,10 +150,13 @@ bool WASAPIExclusiveAudioStream::OpenDevice(const char* device_name, Error* erro
     return false;
   }
 
+  if (device_name)
+    m_device_name = device_name;
+
   // The render thread owns COM and the device for the life of the stream.
   std::promise<bool> opened;
   std::future<bool> result = opened.get_future();
-  m_thread = std::thread(&WASAPIExclusiveAudioStream::RenderThread, this, device_name, error, std::move(opened));
+  m_thread = std::thread(&WASAPIExclusiveAudioStream::RenderThread, this, error, std::move(opened));
   if (result.get())
     return true;
 
@@ -143,7 +164,8 @@ bool WASAPIExclusiveAudioStream::OpenDevice(const char* device_name, Error* erro
   return false;
 }
 
-bool WASAPIExclusiveAudioStream::OpenDeviceOnRenderThread(const char* device_name, Error* error)
+// Runs on the render thread, with m_client_mutex held.
+bool WASAPIExclusiveAudioStream::OpenEndpoint(Error* error)
 {
   ComPtr<IMMDeviceEnumerator> enumerator;
   HRESULT hr = CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&enumerator));
@@ -151,89 +173,139 @@ bool WASAPIExclusiveAudioStream::OpenDeviceOnRenderThread(const char* device_nam
   if (SUCCEEDED(hr))
   {
     // Output device identifiers are endpoint IDs. Anything else selects the default endpoint.
-    if (device_name && *device_name)
-      enumerator->GetDevice(StringUtil::UTF8StringToWideString(device_name).c_str(), &device);
+    if (!m_device_name.empty())
+      enumerator->GetDevice(StringUtil::UTF8StringToWideString(m_device_name).c_str(), &device);
     if (!device)
       hr = enumerator->GetDefaultAudioEndpoint(eRender, eConsole, &device);
   }
 
-  bool result = false;
   if (FAILED(hr) || !device)
   {
     Error::SetHResult(error, "Failed to open the audio endpoint: ", hr);
+    return false;
   }
-  else
+
+  static constexpr u32 NUM_CHANNELS = 2;
+  WAVEFORMATEXTENSIBLE format = {};
+  format.Format.wFormatTag = WAVE_FORMAT_EXTENSIBLE;
+  format.Format.nChannels = NUM_CHANNELS;
+  format.Format.nSamplesPerSec = m_sample_rate;
+  format.Format.wBitsPerSample = sizeof(SampleType) * 8;
+  format.Format.nBlockAlign = NUM_CHANNELS * sizeof(SampleType);
+  format.Format.nAvgBytesPerSec = m_sample_rate * format.Format.nBlockAlign;
+  format.Format.cbSize = sizeof(WAVEFORMATEXTENSIBLE) - sizeof(WAVEFORMATEX);
+  format.Samples.wValidBitsPerSample = format.Format.wBitsPerSample;
+  format.dwChannelMask = SPEAKER_FRONT_LEFT | SPEAKER_FRONT_RIGHT;
+  format.SubFormat = KSDATAFORMAT_SUBTYPE_PCM;
+
+  ComPtr<IAudioClient> probe;
+  REFERENCE_TIME default_period = 0, minimum_period = 0;
+  hr = device->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, reinterpret_cast<void**>(probe.GetAddressOf()));
+  if (SUCCEEDED(hr))
+    hr = probe->IsFormatSupported(AUDCLNT_SHAREMODE_EXCLUSIVE, &format.Format, nullptr);
+  if (hr == AUDCLNT_E_DEVICE_IN_USE)
   {
-    static constexpr u32 NUM_CHANNELS = 2;
-    WAVEFORMATEXTENSIBLE format = {};
-    format.Format.wFormatTag = WAVE_FORMAT_EXTENSIBLE;
-    format.Format.nChannels = NUM_CHANNELS;
-    format.Format.nSamplesPerSec = m_sample_rate;
-    format.Format.wBitsPerSample = sizeof(SampleType) * 8;
-    format.Format.nBlockAlign = NUM_CHANNELS * sizeof(SampleType);
-    format.Format.nAvgBytesPerSec = m_sample_rate * format.Format.nBlockAlign;
-    format.Format.cbSize = sizeof(WAVEFORMATEXTENSIBLE) - sizeof(WAVEFORMATEX);
-    format.Samples.wValidBitsPerSample = format.Format.wBitsPerSample;
-    format.dwChannelMask = SPEAKER_FRONT_LEFT | SPEAKER_FRONT_RIGHT;
-    format.SubFormat = KSDATAFORMAT_SUBTYPE_PCM;
-
-    ComPtr<IAudioClient> probe;
-    REFERENCE_TIME default_period = 0, minimum_period = 0;
-    hr = device->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr,
-                          reinterpret_cast<void**>(probe.GetAddressOf()));
-    if (SUCCEEDED(hr))
-      hr = probe->IsFormatSupported(AUDCLNT_SHAREMODE_EXCLUSIVE, &format.Format, nullptr);
-    if (hr != S_OK)
-    {
-      Error::SetStringFmt(error, "The audio device does not accept {} Hz 16-bit stereo in exclusive mode ({:08X}).",
-                          m_sample_rate, static_cast<u32>(hr));
-    }
-    else if (FAILED(hr = probe->GetDevicePeriod(&default_period, &minimum_period)))
-    {
-      Error::SetHResult(error, "IAudioClient::GetDevicePeriod() failed: ", hr);
-    }
-    else
-    {
-      probe.Reset();
-      const REFERENCE_TIME duration = std::max(minimum_period, MINIMUM_BUFFER_DURATION);
-      if (InitializeClient(device.Get(), format, duration, error) &&
-          SUCCEEDED(hr = m_client->SetEventHandle(m_buffer_event)) &&
-          SUCCEEDED(hr = m_client->GetBufferSize(&m_buffer_frames)) &&
-          SUCCEEDED(hr = m_client->GetService(IID_PPV_ARGS(&m_render_client))))
-      {
-        DEV_LOG("Exclusive stream: buffer {} frames ({:.2f} ms), device period default {:.2f} ms minimum {:.2f} ms",
-                m_buffer_frames, static_cast<double>(m_buffer_frames) * 1000.0 / static_cast<double>(m_sample_rate),
-                static_cast<double>(default_period) / 10000.0, static_cast<double>(minimum_period) / 10000.0);
-
-        SetBackendPeriodFrames(m_buffer_frames);
-        BaseInitialize(&StereoSampleReaderImpl);
-
-        // The first buffer has to be queued before the stream starts.
-        BYTE* buffer;
-        if (SUCCEEDED(m_render_client->GetBuffer(m_buffer_frames, &buffer)))
-          m_render_client->ReleaseBuffer(m_buffer_frames, AUDCLNT_BUFFERFLAGS_SILENT);
-
-        hr = m_client->Start();
-        result = SUCCEEDED(hr);
-      }
-
-      if (!result && error && !error->IsValid())
-        Error::SetHResult(error, "Failed to start the exclusive stream: ", hr);
-    }
+    Error::SetStringView(error, "another program is using the audio device");
+    return false;
+  }
+  if (hr != S_OK)
+  {
+    Error::SetStringFmt(error, "the audio device does not accept {} Hz 16-bit stereo in exclusive mode ({:08X})",
+                        m_sample_rate, static_cast<u32>(hr));
+    return false;
+  }
+  if (FAILED(hr = probe->GetDevicePeriod(&default_period, &minimum_period)))
+  {
+    Error::SetHResult(error, "IAudioClient::GetDevicePeriod() failed: ", hr);
+    return false;
   }
 
-  return result;
+  probe.Reset();
+  const REFERENCE_TIME duration = std::max(minimum_period, MINIMUM_BUFFER_DURATION);
+  if (!InitializeClient(device.Get(), format, duration, error))
+  {
+    CloseEndpoint();
+    return false;
+  }
+
+  if (FAILED(hr = m_client->SetEventHandle(m_buffer_event)) || FAILED(hr = m_client->GetBufferSize(&m_buffer_frames)) ||
+      FAILED(hr = m_client->GetService(IID_PPV_ARGS(&m_render_client))))
+  {
+    Error::SetHResult(error, "Failed to set up the exclusive stream: ", hr);
+    CloseEndpoint();
+    return false;
+  }
+
+  DEV_LOG("Exclusive stream: buffer {} frames ({:.2f} ms), device period default {:.2f} ms minimum {:.2f} ms",
+          m_buffer_frames, static_cast<double>(m_buffer_frames) * 1000.0 / static_cast<double>(m_sample_rate),
+          static_cast<double>(default_period) / 10000.0, static_cast<double>(minimum_period) / 10000.0);
+
+  SetBackendPeriodFrames(m_buffer_frames);
+  if (!m_initialized)
+  {
+    BaseInitialize(&StereoSampleReaderImpl);
+    m_initialized = true;
+  }
+
+  // The first buffer has to be queued before the stream starts.
+  BYTE* buffer;
+  if (SUCCEEDED(m_render_client->GetBuffer(m_buffer_frames, &buffer)))
+    m_render_client->ReleaseBuffer(m_buffer_frames, AUDCLNT_BUFFERFLAGS_SILENT);
+
+  if (!m_stream_paused && FAILED(hr = m_client->Start()))
+  {
+    Error::SetHResult(error, "Failed to start the exclusive stream: ", hr);
+    CloseEndpoint();
+    return false;
+  }
+
+  return true;
 }
 
-void WASAPIExclusiveAudioStream::RenderThread(const char* device_name, Error* error, std::promise<bool> opened)
+void WASAPIExclusiveAudioStream::CloseEndpoint()
+{
+  if (m_client)
+    m_client->Stop();
+  m_render_client.Reset();
+  m_client.Reset();
+}
+
+// The device was removed, changed format or was taken away. Keeps trying until it or the default device opens again.
+void WASAPIExclusiveAudioStream::ReopenEndpoint()
+{
+  {
+    std::lock_guard lock(m_client_mutex);
+    CloseEndpoint();
+  }
+
+  WARNING_LOG("The exclusive audio device stopped. Waiting to open it again.");
+  while (!m_stop_thread.load(std::memory_order_acquire))
+  {
+    {
+      std::lock_guard lock(m_client_mutex);
+      Error error;
+      if (OpenEndpoint(&error))
+      {
+        INFO_LOG("Exclusive audio output opened again.");
+        return;
+      }
+    }
+
+    WaitForSingleObject(m_buffer_event, BUFFER_EVENT_TIMEOUT_MS);
+  }
+}
+
+void WASAPIExclusiveAudioStream::RenderThread(Error* error, std::promise<bool> opened)
 {
   const bool com_initialized = SUCCEEDED(CoInitializeEx(nullptr, COINIT_MULTITHREADED));
-  const bool is_open = OpenDeviceOnRenderThread(device_name, error);
+  bool is_open;
+  {
+    std::lock_guard lock(m_client_mutex);
+    is_open = OpenEndpoint(error);
+  }
   opened.set_value(is_open);
   if (!is_open)
   {
-    m_render_client.Reset();
-    m_client.Reset();
     if (com_initialized)
       CoUninitialize();
     return;
@@ -242,33 +314,55 @@ void WASAPIExclusiveAudioStream::RenderThread(const char* device_name, Error* er
   DWORD task_index = 0;
   const HANDLE task = AvSetMmThreadCharacteristicsW(L"Pro Audio", &task_index);
 
+  u32 timeouts = 0;
   while (!m_stop_thread.load(std::memory_order_acquire))
   {
-    if (WaitForSingleObject(m_buffer_event, 2000) != WAIT_OBJECT_0)
-      continue;
+    const DWORD wait_result = WaitForSingleObject(m_buffer_event, BUFFER_EVENT_TIMEOUT_MS);
     if (m_stop_thread.load(std::memory_order_acquire))
       break;
 
-    // In exclusive event mode the whole buffer is free on every wake-up.
-    BYTE* buffer;
-    const HRESULT hr = m_render_client->GetBuffer(m_buffer_frames, &buffer);
-    if (FAILED(hr))
+    bool lost = false;
     {
-      // The device was removed or taken away. Output stays silent until the stream is recreated.
-      ERROR_LOG("IAudioRenderClient::GetBuffer() failed: {:08X}", static_cast<u32>(hr));
-      break;
+      std::lock_guard lock(m_client_mutex);
+      if (wait_result != WAIT_OBJECT_0)
+      {
+        timeouts = m_stream_paused ? 0 : (timeouts + 1);
+        lost = (timeouts >= 2);
+      }
+      else
+      {
+        timeouts = 0;
+
+        // In exclusive event mode the whole buffer is free on every wake-up.
+        BYTE* buffer;
+        const HRESULT hr = m_render_client->GetBuffer(m_buffer_frames, &buffer);
+        if (SUCCEEDED(hr))
+        {
+          ReadFrames(reinterpret_cast<SampleType*>(buffer), m_buffer_frames);
+          m_render_client->ReleaseBuffer(m_buffer_frames, 0);
+        }
+        else
+        {
+          ERROR_LOG("IAudioRenderClient::GetBuffer() failed: {:08X}", static_cast<u32>(hr));
+          lost = true;
+        }
+      }
     }
 
-    ReadFrames(reinterpret_cast<SampleType*>(buffer), m_buffer_frames);
-    m_render_client->ReleaseBuffer(m_buffer_frames, 0);
+    if (lost)
+    {
+      timeouts = 0;
+      ReopenEndpoint();
+    }
   }
 
   if (task)
     AvRevertMmThreadCharacteristics(task);
 
-  m_client->Stop();
-  m_render_client.Reset();
-  m_client.Reset();
+  {
+    std::lock_guard lock(m_client_mutex);
+    CloseEndpoint();
+  }
   if (com_initialized)
     CoUninitialize();
 }
@@ -278,10 +372,15 @@ void WASAPIExclusiveAudioStream::SetPaused(bool paused)
   if (m_paused == paused)
     return;
 
-  if (paused)
-    m_client->Stop();
-  else
-    m_client->Start();
+  std::lock_guard lock(m_client_mutex);
+  m_stream_paused = paused;
+  if (m_client)
+  {
+    if (paused)
+      m_client->Stop();
+    else
+      m_client->Start();
+  }
   m_paused = paused;
 }
 
