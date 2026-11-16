@@ -71,6 +71,10 @@ public:
   /// Refuses saving while the board is in a condition that cannot be captured, such as an active network link.
   virtual bool CanSaveState(Error* error) const { return true; }
 
+  /// Refuses loading while the board is in a mode a state cannot be restored into, such as an active network link.
+  /// Checked before anything is restored, so the running session is kept.
+  virtual bool CanLoadState(Error* error) const { return true; }
+
   /// Appends configuration chosen at boot that is not visible in the game definition (for example optional
   /// hardware that is absent) to the save-state identity record.
   virtual void AppendStateIdentity(std::string* record) const {}

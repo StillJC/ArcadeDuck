@@ -6018,6 +6018,9 @@ bool System::PreflightArcadeState(const SaveStateBuffer& buffer, const Arcade::S
     return false;
   }
 
+  if (!s_arcade_machine_handler->CanLoadState(error))
+    return false;
+
   if (metadata.handler_id != s_arcade_handler_id ||
       metadata.handler_state_version != s_arcade_machine_handler->GetStateVersion())
   {
