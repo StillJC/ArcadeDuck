@@ -6,6 +6,8 @@
 
 #include "core/arcade/devices/audio/rf5c400.h"
 
+#include "util/state_wrapper.h"
+
 #include <cmath>
 #include <utility>
 
@@ -205,6 +207,29 @@ void Chip::GenerateFrame(s32* left, s32* right)
         voice.phase = Phase::Off;
     }
   }
+}
+
+bool Chip::DoState(StateWrapper& sw)
+{
+  sw.DoArray(m_global_registers.data(), m_global_registers.size());
+  for (Voice& voice : m_voices)
+  {
+    sw.DoArray(voice.registers.data(), voice.registers.size());
+    sw.Do(&voice.position);
+    sw.Do(&voice.step);
+    u8 phase = static_cast<u8>(voice.phase);
+    sw.Do(&phase);
+    sw.Do(&voice.level);
+    if (sw.IsReading())
+    {
+      if (phase > static_cast<u8>(Phase::Release))
+        return false;
+      voice.phase = static_cast<Phase>(phase);
+    }
+  }
+  sw.Do(&m_external_address);
+  sw.Do(&m_external_data);
+  return !sw.HasError();
 }
 
 } // namespace RF5C400

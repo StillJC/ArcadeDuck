@@ -8,8 +8,11 @@
 
 #include "core/arcade/third_party/minimp3/minimp3.h"
 
+#include "util/state_wrapper.h"
+
 #include <algorithm>
 #include <cstring>
+#include <type_traits>
 
 namespace Arcade {
 
@@ -107,6 +110,25 @@ MAS3507D::FrameEvent MAS3507D::GenerateFrame(s32* left, s32* right)
     m_sample_index++;
   }
   return event;
+}
+
+bool MAS3507D::DoState(StateWrapper& sw)
+{
+  static_assert(std::is_trivially_copyable_v<mp3dec_t>);
+  sw.DoBytes(&m_decoder->state, sizeof(m_decoder->state));
+  sw.DoArray(m_buffer.data(), m_buffer.size());
+  sw.Do(&m_buffer_count);
+  sw.DoArray(m_samples.data(), m_samples.size());
+  sw.Do(&m_sample_count);
+  sw.Do(&m_sample_index);
+  sw.Do(&m_frame_rate);
+  sw.Do(&m_rate_phase);
+  if (sw.IsReading() && (m_buffer_count > BUFFER_SIZE || m_sample_count > MAX_FRAME_SAMPLES ||
+                         m_frame_rate == 0 || m_frame_rate > OUTPUT_RATE * 2 || m_rate_phase >= OUTPUT_RATE))
+  {
+    return false;
+  }
+  return !sw.HasError();
 }
 
 } // namespace Arcade

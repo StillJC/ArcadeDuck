@@ -22,6 +22,23 @@ struct State
   Transport transport = Transport::Stopped;
 };
 
+// Shared by the player devices' save states. Returns false for a transport value that does not exist.
+template<typename Wrapper>
+bool DoState(Wrapper& sw, State& state)
+{
+  u8 transport = static_cast<u8>(state.transport);
+  sw.Do(&state.powered);
+  sw.Do(&state.chapter);
+  sw.Do(&transport);
+  if (sw.IsReading())
+  {
+    if (transport > static_cast<u8>(Transport::Paused))
+      return false;
+    state.transport = static_cast<Transport>(transport);
+  }
+  return true;
+}
+
 inline void Play(State& state)
 {
   // Playing from a stop starts at the first chapter if nothing has been selected.

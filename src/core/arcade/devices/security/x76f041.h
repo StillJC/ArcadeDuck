@@ -12,6 +12,8 @@
 /// The chip holds four 128 byte arrays, three 8 byte passwords (write, read, configuration) and eight configuration
 /// registers. The protocol and the 0x224 byte image layout follow the behavior of MAME's x76f041 device
 /// (BSD-3-Clause, copyright-holders smf); see THIRD-PARTY-LICENSES.txt.
+class StateWrapper;
+
 namespace X76F041 {
 
 /// Image layout: response to reset (4), write password (8), read password (8), configuration password (8),
@@ -38,6 +40,9 @@ public:
   void SetClockLine(bool high);
   void SetDataInLine(bool high);
   bool GetDataOutLine() const;
+
+  /// Bus state and the complete memory, which the game may change while it runs.
+  bool DoState(StateWrapper& sw);
 
 private:
   enum class State : u8

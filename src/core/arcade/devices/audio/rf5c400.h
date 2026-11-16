@@ -8,6 +8,8 @@
 #include <array>
 #include <functional>
 
+class StateWrapper;
+
 namespace RF5C400 {
 
 class Chip
@@ -28,6 +30,9 @@ public:
 
   // Produces one sample for the chip's native 44.1 kHz output.
   void GenerateFrame(s32* left, s32* right);
+
+  /// Registers and voice positions. The sample memory belongs to the caller.
+  bool DoState(StateWrapper& sw);
 
 private:
   enum class Phase : u8

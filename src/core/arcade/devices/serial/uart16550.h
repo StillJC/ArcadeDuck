@@ -9,6 +9,7 @@
 #include <functional>
 #include <memory>
 
+class StateWrapper;
 class TimingEvent;
 
 namespace Uart16550 {
@@ -48,6 +49,10 @@ public:
   u32 GetBitRate() const { return (m_divisor != 0) ? (m_clock_hz / (16 * static_cast<u32>(m_divisor))) : 0; }
 
   bool IsInterruptPending() const;
+
+  /// Registers, FIFOs and the character being shifted out. The transmit event's deadline is restored by the
+  /// shared timing-event state; only its activation is set here.
+  bool DoState(StateWrapper& sw);
 
 private:
   static constexpr u32 FIFO_SIZE = 16;

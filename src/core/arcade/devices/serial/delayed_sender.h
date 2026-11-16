@@ -9,6 +9,7 @@
 #include <memory>
 #include <vector>
 
+class StateWrapper;
 class TimingEvent;
 
 namespace Serial {
@@ -33,6 +34,9 @@ public:
   void Reset();
 
   void Send(const u8* data, size_t size);
+
+  /// Bytes not delivered yet. The delivery deadline is restored by the shared timing-event state.
+  bool DoState(StateWrapper& sw);
 
 private:
   static void DeliverEvent(void* param, TickCount ticks, TickCount ticks_late);

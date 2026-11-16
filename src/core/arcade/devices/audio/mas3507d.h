@@ -8,6 +8,8 @@
 #include <array>
 #include <memory>
 
+class StateWrapper;
+
 namespace Arcade {
 
 // Micronas MAS3507D MPEG audio decoder. The serial input takes the stream byte by byte while DEMAND is high; a frame
@@ -35,6 +37,9 @@ public:
 
   // One output frame at OUTPUT_RATE.
   FrameEvent GenerateFrame(s32* left, s32* right);
+
+  // Buffered stream, the frame being played and the decoder's carried-over state (bit reservoir and overlap).
+  bool DoState(StateWrapper& sw);
 
 private:
   struct Decoder;

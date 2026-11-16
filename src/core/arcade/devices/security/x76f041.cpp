@@ -6,6 +6,8 @@
 
 #include "core/arcade/devices/security/x76f041.h"
 
+#include "util/state_wrapper.h"
+
 #include "common/log.h"
 
 #include <algorithm>
@@ -517,6 +519,37 @@ void Chip::SetDataInLine(bool high)
   }
 
   m_sda_in = high;
+}
+
+bool Chip::DoState(StateWrapper& sw)
+{
+  sw.Do(&m_cs_high);
+  sw.Do(&m_scl);
+  sw.Do(&m_sda_in);
+  sw.Do(&m_sda_out);
+  u8 state = static_cast<u8>(m_state);
+  sw.Do(&state);
+  sw.Do(&m_shift);
+  sw.Do(&m_bit);
+  sw.Do(&m_byte);
+  sw.Do(&m_command);
+  sw.Do(&m_address);
+  sw.Do(&m_password_matched);
+  sw.DoArray(m_write_buffer.data(), m_write_buffer.size());
+  sw.DoArray(m_password_temp.data(), m_password_temp.size());
+  sw.DoArray(m_response_to_reset.data(), m_response_to_reset.size());
+  sw.DoArray(m_write_password.data(), m_write_password.size());
+  sw.DoArray(m_read_password.data(), m_read_password.size());
+  sw.DoArray(m_configuration_password.data(), m_configuration_password.size());
+  sw.DoArray(m_configuration_registers.data(), m_configuration_registers.size());
+  sw.DoArray(m_data.data(), m_data.size());
+  if (sw.IsReading())
+  {
+    if (sw.HasError() || state > static_cast<u8>(State::MassErase) || m_bit > 8 || m_address >= DATA_SIZE)
+      return false;
+    m_state = static_cast<State>(state);
+  }
+  return !sw.HasError();
 }
 
 } // namespace X76F041

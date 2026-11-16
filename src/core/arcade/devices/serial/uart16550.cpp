@@ -6,6 +6,8 @@
 #include "core/system.h"
 #include "core/timing_event.h"
 
+#include "util/state_wrapper.h"
+
 #include <algorithm>
 #include <utility>
 
@@ -375,6 +377,46 @@ u8 Chip::GetInterruptIdentification() const
 bool Chip::IsInterruptPending() const
 {
   return (GetInterruptIdentification() & IIR_NONE) == 0;
+}
+
+bool Chip::DoState(StateWrapper& sw)
+{
+  sw.Do(&m_divisor);
+  sw.Do(&m_ier);
+  sw.Do(&m_fcr);
+  sw.Do(&m_lcr);
+  sw.Do(&m_mcr);
+  sw.Do(&m_lsr_overrun);
+  sw.Do(&m_msr_delta);
+  sw.Do(&m_scratch);
+  for (Fifo* fifo : {&m_tx_fifo, &m_rx_fifo})
+  {
+    sw.DoArray(fifo->data.data(), fifo->data.size());
+    sw.Do(&fifo->head);
+    sw.Do(&fifo->count);
+  }
+  sw.Do(&m_shifting);
+  sw.Do(&m_shift_data);
+  sw.Do(&m_thre_interrupt);
+  sw.Do(&m_modem_inputs);
+  sw.Do(&m_modem_lines);
+
+  bool event_active = m_transmit_event->IsActive();
+  sw.Do(&event_active);
+  if (sw.IsReading())
+  {
+    if (sw.HasError() || m_tx_fifo.head >= FIFO_SIZE || m_tx_fifo.count > FIFO_SIZE ||
+        m_rx_fifo.head >= FIFO_SIZE || m_rx_fifo.count > FIFO_SIZE || event_active != m_shifting)
+    {
+      return false;
+    }
+
+    if (event_active)
+      m_transmit_event->Schedule(GetCharacterTicks());
+    else
+      m_transmit_event->Deactivate();
+  }
+  return !sw.HasError();
 }
 
 } // namespace Uart16550

@@ -7,6 +7,8 @@
 
 #include <array>
 
+class StateWrapper;
+
 namespace M65851 {
 
 // The control side of the Mitsubishi M65851 karaoke effects processor. The chip's registers are loaded through a
@@ -25,6 +27,8 @@ public:
 
   // The last word latched for a group. Bits 15-14 of a word select its group.
   u16 GetGroup(u32 group) const { return m_groups[group]; }
+
+  bool DoState(StateWrapper& sw);
 
 private:
   std::array<u16, NUM_GROUPS> m_groups = {};

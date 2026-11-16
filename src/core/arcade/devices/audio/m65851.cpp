@@ -3,6 +3,8 @@
 
 #include "core/arcade/devices/audio/m65851.h"
 
+#include "util/state_wrapper.h"
+
 #include "common/log.h"
 
 Log_SetChannel(M65851);
@@ -51,6 +53,16 @@ void Chip::WriteControl(u16 value)
 
   m_clock = clock;
   m_latch = latch;
+}
+
+bool Chip::DoState(StateWrapper& sw)
+{
+  sw.DoArray(m_groups.data(), m_groups.size());
+  sw.Do(&m_shift);
+  sw.Do(&m_shifted_bits);
+  sw.Do(&m_clock);
+  sw.Do(&m_latch);
+  return !sw.HasError();
 }
 
 } // namespace M65851

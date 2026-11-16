@@ -9,6 +9,8 @@
 #include <array>
 #include <functional>
 
+class StateWrapper;
+
 namespace JlipPlayer {
 
 using Transport = DiscPlayer::Transport;
@@ -47,6 +49,8 @@ public:
   void ReceiveByte(u8 data);
 
   const State& GetState() const { return m_state; }
+
+  bool DoState(StateWrapper& sw);
 
   // Whether the player accepts bytes, which is what the host sees as the CTS line.
   bool IsReadyForCommands() const { return true; }
