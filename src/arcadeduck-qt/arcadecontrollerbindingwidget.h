@@ -48,6 +48,7 @@ private:
   void clearControllerSpecificValues();
   Arcade::ArcadeControllerType getType() const;
   const Arcade::ArcadeControlLayoutInfo* getLayoutInfo() const;
+  const Arcade::ArcadeControlLayoutInfo* getMartialBeatRightLayout() const;
   bool hasAdditionalSettings() const;
   bool usesNativeDevice() const;
 
