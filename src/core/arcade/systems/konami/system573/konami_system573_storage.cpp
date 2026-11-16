@@ -453,8 +453,12 @@ void M48T58::Write(u32 address, u8 value)
     if ((old_control & M48T58_CONTROL_WRITE) != 0 && (value & M48T58_CONTROL_WRITE) == 0)
       CommitWrite();
 
+    // The latches are released when the image is loaded, so taking or releasing one leaves nothing to save. Games
+    // take the read latch every time they look at the clock.
+    if (((old_control ^ value) & ~(M48T58_CONTROL_WRITE | M48T58_CONTROL_READ)) != 0)
+      m_dirty = true;
+
     m_data[REG_CONTROL] = value;
-    m_dirty = true;
     return;
   }
 
