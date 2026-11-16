@@ -588,7 +588,7 @@ bool DMA::TransferChannel()
     {
       DEBUG_LOG("[S573DMA] TransferChannel PIO entry request={} busy={} sync={} dir={} chcr=0x{:08X} bcr=0x{:08X} madr=0x{:08X}",
                 cs.request ? 1 : 0, cs.channel_control.enable_busy ? 1 : 0,
-                static_cast<u32>(cs.channel_control.sync_mode),
+                static_cast<u32>(cs.channel_control.sync_mode.GetValue()),
                 cs.channel_control.copy_to_device ? 1 : 0,
                 cs.channel_control.bits, cs.block_control.bits, cs.base_address);
     }
