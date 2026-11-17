@@ -56,6 +56,12 @@ static constexpr PhysicalMemoryAddress LINKED_LIST_TERMINATOR = UINT32_C(0x00FFF
 
 static constexpr TickCount LINKED_LIST_HEADER_READ_TICKS = 10;
 static constexpr TickCount LINKED_LIST_BLOCK_SETUP_TICKS = 5;
+
+// In SyncMode 1 the GPU channel hands the bus back after every block and waits for the next request. On an SCPH-5501
+// each block costs about 10 clocks more than the same words in SyncMode 0: 256 words in blocks of 1/2/4/8/16/32 take
+// 2978/1732/983/677/517/433 clocks against about 350, and 2048 words in blocks of 1 to 32 take 22866 to 2971 against
+// 2245.
+static constexpr TickCount GPU_REQUEST_BLOCK_TICKS = 10;
 static constexpr TickCount SLICE_SIZE_WHEN_TRANSMITTING_PAD = 10;
 
 struct ChannelState
@@ -722,7 +728,8 @@ bool DMA::TransferChannel()
             return true;
           }
 
-          const TickCount ticks = TransferMemoryToDevice<channel>(transfer_addr, increment, block_size);
+          const TickCount ticks = TransferMemoryToDevice<channel>(transfer_addr, increment, block_size) +
+                                  ((channel == Channel::GPU) ? GPU_REQUEST_BLOCK_TICKS : 0);
           CPU::AddPendingTicks(ticks);
 
           ticks_remaining -= ticks;
@@ -749,7 +756,8 @@ bool DMA::TransferChannel()
             return true;
           }
 
-          const TickCount ticks = TransferDeviceToMemory<channel>(transfer_addr, increment, block_size);
+          const TickCount ticks = TransferDeviceToMemory<channel>(transfer_addr, increment, block_size) +
+                                  ((channel == Channel::GPU) ? GPU_REQUEST_BLOCK_TICKS : 0);
           CPU::AddPendingTicks(ticks);
 
           ticks_remaining -= ticks;
