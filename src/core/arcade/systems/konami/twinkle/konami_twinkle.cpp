@@ -437,6 +437,7 @@ void Reset()
   KonamiTwinkleLink::Reset();
   KonamiTwinkleVideo::Reset();
   KonamiTwinkleSecurity::Reset();
+  KonamiTwinkleRTC::Reset();
   s_cabinet_io_index = 0;
   s_watchdog_strobe_ticks = static_cast<u64>(System::GetGlobalTickCounter());
   s_turntable_origin_set.fill(false);

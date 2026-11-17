@@ -381,6 +381,17 @@ bool Initialize(std::string_view persistence_directory, Error* error)
   return true;
 }
 
+void Reset()
+{
+  // The update and periodic times belong to the epoch before the reset. Left alone, the first access afterwards
+  // would see a time far in the future and work off billions of seconds. The seconds the clock counted on its own
+  // since the last access are taken from the host's clock, as at power-on.
+  if (IsClockRunning())
+    SetTimeFromHost();
+  s_last_update_ticks = GetTicks();
+  s_last_periodic_ticks = s_last_update_ticks;
+}
+
 void Shutdown()
 {
   if (s_xram_dirty)

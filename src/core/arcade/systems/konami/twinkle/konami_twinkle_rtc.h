@@ -21,6 +21,10 @@ namespace KonamiTwinkleRTC {
 bool Initialize(std::string_view persistence_directory, Error* error);
 void Shutdown();
 
+/// The chip runs on its battery through a system reset, but its update cycle is timed against emulated time, which
+/// restarts at zero. Call after the timing epoch has been reset.
+void Reset();
+
 /// Chip address pins A0-A5: A0 = 0 selects the register index, A0 = 1 the register data.
 u32 ReadClock(u32 address);
 void WriteClock(u32 address, u32 value);
