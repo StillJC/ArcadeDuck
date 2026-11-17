@@ -57,6 +57,11 @@ constexpr u32 WAVE_RAM_FIRST_WORD = 0x400000;
 constexpr u32 WAVE_RAM_WORDS = 0xC00000;
 constexpr u32 WAVE_BANK_WORDS = 0x400000;
 
+// Below the wave RAM the RF5C400 also has RAM that the 68000 fills through the chip's external memory port at boot:
+// 1st Style uploads words 0x000000-0x01FFFF there, among them the coin voice its firmware plays from address 0. The
+// 68000's window and the ATA DMA never reach it.
+constexpr u32 LOW_RAM_WORDS = 0x20000;
+
 constexpr u32 CONTROL_IRQ1 = 0x0080;
 constexpr u32 CONTROL_IRQ4 = 0x0200;
 constexpr u32 CONTROL_IRQ6 = 0x0400;
@@ -74,6 +79,7 @@ std::array<u8, ROM_SIZE> s_rom = {};
 std::array<u8, RAM_SIZE> s_ram = {};
 std::array<u8, DPRAM_SIZE> s_dpram = {};
 std::vector<u16> s_wave_ram;
+std::vector<u16> s_low_ram;
 u32 s_wave_bank = 0;
 u32 s_ata_dma_address = 0;
 
@@ -123,6 +129,19 @@ void WriteWaveRam(u32 word_address, u16 value)
 {
   if (word_address >= WAVE_RAM_FIRST_WORD && word_address < (WAVE_RAM_FIRST_WORD + WAVE_RAM_WORDS))
     s_wave_ram[word_address - WAVE_RAM_FIRST_WORD] = value;
+}
+
+u16 ReadSoundMemory(u32 word_address)
+{
+  return (word_address < LOW_RAM_WORDS) ? s_low_ram[word_address] : ReadWaveRam(word_address);
+}
+
+void WriteSoundMemory(u32 word_address, u16 value)
+{
+  if (word_address < LOW_RAM_WORDS)
+    s_low_ram[word_address] = value;
+  else
+    WriteWaveRam(word_address, value);
 }
 
 u32 ReadDPRAM68k(u32 index)
@@ -368,7 +387,7 @@ bool Initialize(const std::vector<u8>& program, const char* hdd_path, Error* err
     return false;
 
   std::copy(program.begin(), program.end(), s_rom.begin());
-  s_rf5c400.Initialize(ReadWaveRam, WriteWaveRam);
+  s_rf5c400.Initialize(ReadSoundMemory, WriteSoundMemory);
 
   MusashiBus::Callbacks callbacks;
   callbacks.read8 = ReadByte;
@@ -396,6 +415,7 @@ void Reset()
   s_ram.fill(0);
   s_dpram.fill(0);
   s_wave_ram.assign(WAVE_RAM_WORDS, 0);
+  s_low_ram.assign(LOW_RAM_WORDS, 0);
   s_wave_bank = 0;
   s_ata_dma_address = 0;
   s_control = 0;
@@ -496,6 +516,10 @@ bool DoState(StateWrapper& sw)
   if (sw.IsReading())
     s_wave_ram.resize(WAVE_RAM_WORDS);
   sw.DoArray(s_wave_ram.data(), WAVE_RAM_WORDS);
+  if (sw.IsReading())
+    s_low_ram.assign(LOW_RAM_WORDS, 0);
+  if (sw.GetVersion() >= 74)
+    sw.DoArray(s_low_ram.data(), LOW_RAM_WORDS);
   sw.Do(&s_wave_bank);
   sw.Do(&s_ata_dma_address);
   sw.Do(&s_control);
@@ -534,7 +558,7 @@ bool DoState(StateWrapper& sw)
 
 size_t GetStateSize()
 {
-  return ROM_SIZE + RAM_SIZE + DPRAM_SIZE + static_cast<size_t>(WAVE_RAM_WORDS) * sizeof(u16) + 0x10000;
+  return ROM_SIZE + RAM_SIZE + DPRAM_SIZE + static_cast<size_t>(WAVE_RAM_WORDS + LOW_RAM_WORDS) * sizeof(u16) + 0x10000;
 }
 
 } // namespace KonamiTwinkleSound

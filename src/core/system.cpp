@@ -6007,10 +6007,18 @@ void System::RejectArcadeLoad(std::string_view message, Error* error)
 bool System::PreflightArcadeState(const SaveStateBuffer& buffer, const Arcade::SaveState::Metadata& metadata,
                                   Error* error)
 {
-  if (buffer.version != SAVE_STATE_VERSION && buffer.version != ARCADE_SAVE_STATE_UPGRADABLE_VERSION)
+  if (buffer.version > SAVE_STATE_VERSION || buffer.version < ARCADE_SAVE_STATE_OLDEST_UPGRADABLE_VERSION)
   {
     Error::SetStringFmt(error, TRANSLATE_FS("System", "This save state uses format version {}; this build uses {}."),
                         buffer.version, SAVE_STATE_VERSION);
+    return false;
+  }
+
+  if (buffer.version < s_arcade_machine_handler->GetOldestLoadableSaveStateVersion())
+  {
+    Error::SetStringView(error, TRANSLATE_SV("System", "This save state was made by an older version of ArcadeDuck that "
+                                                       "did not save all of this board's memory. Start the game normally "
+                                                       "and make a new save."));
     return false;
   }
 

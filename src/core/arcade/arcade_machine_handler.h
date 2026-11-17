@@ -65,6 +65,10 @@ public:
   /// Version of the board section written by DoState(). States with any other version are refused.
   virtual u32 GetStateVersion() const { return 0; }
 
+  /// Oldest save state format this board can be restored from. An older format that the core still reads may lack
+  /// board memory that only a cold boot fills, so a board can raise this above the core's oldest upgradable format.
+  virtual u32 GetOldestLoadableSaveStateVersion() const { return 0; }
+
   /// Lists every persistent NVRAM component. Contents must be the live device memory, not the disk copy.
   virtual void GetNVRAMComponents(std::vector<SaveState::NVRAMComponent>* components) const {}
 

@@ -330,6 +330,10 @@ public:
 
   u32 GetStateVersion() const override { return 1; }
 
+  // Version 74 added the RF5C400 RAM below the wave RAM, which the sound CPU only fills at boot. An older state would
+  // resume with the coin and system voices silent.
+  u32 GetOldestLoadableSaveStateVersion() const override { return 74; }
+
   void GetNVRAMComponents(std::vector<SaveState::NVRAMComponent>* components) const override
   {
     KonamiTwinkle::GetNVRAMComponents(components);
