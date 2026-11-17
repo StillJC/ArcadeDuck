@@ -1375,6 +1375,22 @@ void System::LoadSettings(bool display_osd_messages)
     }
   }
 
+  // Boards whose software runs timing-sensitive loops get instruction cache timing in the recompiler, unless the
+  // game's own settings choose otherwise.
+  const bool arcade_cpu_icache =
+    arcade_game ? arcade_game->cpu_instruction_cache.value_or(arcade_system && arcade_system->cpu_instruction_cache) :
+                  false;
+  if (arcade_cpu_icache)
+  {
+    SettingsInterface* const game_settings = Host::Internal::GetGameSettingsLayer();
+    if (!game_settings || !game_settings->ContainsValue("CPU", "RecompilerICache"))
+    {
+      g_settings.cpu_recompiler_icache = true;
+      INFO_LOG("Arcade CPU instruction cache timing game='{}' source='{}'.", arcade_game->id,
+               arcade_game->cpu_instruction_cache.has_value() ? "game" : "system");
+    }
+  }
+
   // apply compatibility settings
   if (g_settings.apply_compatibility_settings && !s_running_game_serial.empty())
   {
