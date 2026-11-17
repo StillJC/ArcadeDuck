@@ -683,7 +683,6 @@ bool ParseSystem(const ryml::ConstNodeRef& node)
       !GetUnsigned(node, "releaseYear", &definition.release_year) ||
       !GetUnsigned(node, "cpuClockPercent", &definition.cpu_clock_percent) ||
       !GetUnsigned(node, "maxPlayers", &definition.max_players) ||
-      !GetBool(node, "cpuInstructionCache", &definition.cpu_instruction_cache) ||
       !GetBool(node, "supportsLightgun", &definition.supports_lightgun) ||
       !GetBool(node, "supportsTrackball", &definition.supports_trackball) ||
       !GetBool(node, "supportsSpecialControls", &definition.supports_special_controls) ||
@@ -1001,7 +1000,6 @@ bool ParseGame(const ryml::ConstNodeRef& node)
       !GetString(node, "setFormat", &game.set_format, true) || !GetString(node, "status", &status, true) ||
       !GetUnsigned(node, "year", &game.year, true) ||
       !GetUnsigned(node, "cpuClockPercent", &game.cpu_clock_percent) ||
-      !GetOptionalBool(node, "cpuInstructionCache", &game.cpu_instruction_cache) ||
       !GetUnsigned(node, "minPlayers", &game.min_players) || !GetUnsigned(node, "maxPlayers", &game.max_players) ||
       !GetBool(node, "supportsSystemLink", &game.supports_system_link))
   {

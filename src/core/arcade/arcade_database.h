@@ -120,7 +120,6 @@ struct SystemDefinition
   u16 release_year = 0;
   u16 cpu_clock_percent = 100;
   u8 max_players = 1;
-  bool cpu_instruction_cache = false;
   bool supports_lightgun = false;
   bool supports_trackball = false;
   bool supports_special_controls = false;
@@ -190,7 +189,6 @@ struct GameDefinition
   std::string set_format;
   u16 year = 0;
   u16 cpu_clock_percent = 100;
-  std::optional<bool> cpu_instruction_cache;
   u8 min_players = 1;
   u8 max_players = 1;
   bool supports_system_link = false;

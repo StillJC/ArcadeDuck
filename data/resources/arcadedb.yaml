@@ -459,7 +459,6 @@ systems:
     biosProfile: "sys573"
     releaseYear: 1997
     maxPlayers: 4
-    cpuInstructionCache: true
     supportsLightgun: true
     supportsTrackball: false
     supportsSpecialControls: true
