@@ -10,8 +10,12 @@ static constexpr u32 SAVE_STATE_MAGIC = 0x43435544;
 // Arcade states share the header layout. Their media-path region holds Arcade::SaveState::Metadata instead of
 // a disc path, and PS1 builds reject the different magic.
 static constexpr u32 ARCADE_SAVE_STATE_MAGIC = 0x53414441;
-static constexpr u32 SAVE_STATE_VERSION = 72;
+static constexpr u32 SAVE_STATE_VERSION = 73;
 static constexpr u32 SAVE_STATE_MINIMUM_VERSION = 42;
+
+// Arcade states otherwise load only in the format they were saved with. Version 72 differs from 73 only in the MDEC
+// state, and a 72 state holds enough of it to resume: its pending macroblock is handed over in one piece when due.
+static constexpr u32 ARCADE_SAVE_STATE_UPGRADABLE_VERSION = 72;
 
 static_assert(SAVE_STATE_VERSION >= SAVE_STATE_MINIMUM_VERSION);
 

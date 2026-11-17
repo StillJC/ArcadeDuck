@@ -28,7 +28,17 @@ namespace {
 static constexpr u32 DATA_IN_FIFO_SIZE = 1024;
 static constexpr u32 DATA_OUT_FIFO_SIZE = 768;
 static constexpr u32 NUM_BLOCKS = 6;
-static constexpr TickCount TICKS_PER_BLOCK = 448;
+
+// Console measurements (SCPH-5501, root counter 2 at the system clock, output drained by DMA1): 30 colour macroblocks
+// take 92736 cycles at 15 and 24 bit, 4 take 12856, and 24 mono blocks take 12795 against 3566 for 6. Each 8x8 block
+// adds 512 cycles whatever the depth, and the luma and chroma blocks of a macroblock cost the same.
+static constexpr TickCount TICKS_PER_BLOCK = 512;
+
+// Output leaves the decoder one 8x8 block at a time: each Y block of a colour macroblock (after its Cr and Cb), or
+// each mono block. The output FIFO holds one block; a finished block waits until the previous one has been read, and
+// the decoder does not start the next block until it has handed this one over.
+static constexpr u32 COLOR_CHUNKS = 4;
+static constexpr u32 COLOR_BLOCKS_BEFORE_FIRST_CHUNK = 3;
 
 enum DataOutputDepth : u8
 {
@@ -110,7 +120,11 @@ static void HandleSetScaleCommand();
 static void SetScaleMatrix(const u16* values);
 static bool DecodeMonoMacroblock();
 static bool DecodeColoredMacroblock();
-static void ScheduleBlockCopyOut(TickCount ticks);
+static void PackOutputWords();
+static GlobalTicks GetCurrentTick();
+static bool WaitForOutput();
+static void StartMacroblockOutput(u32 num_chunks, u32 blocks_before_first_chunk);
+static void PushOutputChunk(GlobalTicks when);
 static void CopyOutBlock(void* param, TickCount ticks, TickCount ticks_late);
 
 static bool DecodeRLE_Old(s16* blk, const u8* qt);
@@ -151,6 +165,13 @@ struct MDECState
 
   alignas(16) std::array<u32, 256> block_rgb{};
   TimingEvent block_copy_out_event{"MDEC Block Copy Out", 1, 1, &MDEC::CopyOutBlock, nullptr};
+
+  // Packed output of the macroblock being handed over, and how much of it is still inside the decoder.
+  std::array<u32, 192> out_words{};
+  u32 out_words_total = 0;
+  u32 out_chunk_words = 0;
+  u32 out_chunks_left = 0;
+  bool out_chunk_waiting = false; // block finished, waiting for the output FIFO to empty
 
   u32 total_blocks_decoded = 0;
 };
@@ -210,6 +231,29 @@ bool MDEC::DoState(StateWrapper& sw)
   if (sw.IsReading())
     s_state.block_copy_out_event.SetState(block_copy_out_pending);
 
+  if (sw.GetVersion() < 73) [[unlikely]]
+  {
+    // Older states copied a whole macroblock out at once; hand a pending one over the same way.
+    s_state.out_words_total = 0;
+    s_state.out_chunk_words = 0;
+    s_state.out_chunks_left = 0;
+    s_state.out_chunk_waiting = false;
+    if (s_state.state == State::WritingMacroblock)
+    {
+      PackOutputWords();
+      s_state.out_chunk_words = s_state.out_words_total;
+      s_state.out_chunks_left = 1;
+    }
+  }
+  else
+  {
+    sw.Do(&s_state.out_words);
+    sw.Do(&s_state.out_words_total);
+    sw.Do(&s_state.out_chunk_words);
+    sw.Do(&s_state.out_chunks_left);
+    sw.Do(&s_state.out_chunk_waiting);
+  }
+
   return !sw.HasError();
 }
 
@@ -268,19 +312,26 @@ void MDEC::WriteRegister(u32 offset, u32 value)
 
 void MDEC::DMARead(u32* words, u32 word_count)
 {
-  if (s_state.data_out_fifo.GetSize() < word_count) [[unlikely]]
+  for (;;)
   {
-    WARNING_LOG("Insufficient data in output FIFO (requested {}, have {})", word_count,
-                s_state.data_out_fifo.GetSize());
+    const u32 words_to_read = std::min(word_count, s_state.data_out_fifo.GetSize());
+    if (words_to_read > 0)
+    {
+      s_state.data_out_fifo.PopRange(words, words_to_read);
+      words += words_to_read;
+      word_count -= words_to_read;
+    }
+    if (word_count == 0)
+      break;
+
+    // A DMA block can be larger than one 8x8 block of output (24 bit gives 48 words per block). The transfer then
+    // waits for the decoder to hand over the next block.
+    if (!WaitForOutput())
+      break;
   }
 
-  const u32 words_to_read = std::min(word_count, s_state.data_out_fifo.GetSize());
-  if (words_to_read > 0)
-  {
-    s_state.data_out_fifo.PopRange(words, words_to_read);
-    words += words_to_read;
-    word_count -= words_to_read;
-  }
+  if (word_count > 0) [[unlikely]]
+    WARNING_LOG("Insufficient data in output FIFO ({} words short)", word_count);
 
   DEBUG_LOG("DMA read complete, {} bytes left", s_state.data_out_fifo.GetSize() * sizeof(u32));
   if (s_state.data_out_fifo.IsEmpty())
@@ -316,6 +367,10 @@ void MDEC::SoftReset()
   s_state.current_block = 0;
   s_state.current_coefficient = 64;
   s_state.current_q_scale = 0;
+  s_state.out_words_total = 0;
+  s_state.out_chunk_words = 0;
+  s_state.out_chunks_left = 0;
+  s_state.out_chunk_waiting = false;
   s_state.block_copy_out_event.Deactivate();
   UpdateStatus();
 }
@@ -351,13 +406,9 @@ u32 MDEC::ReadDataRegister()
 {
   if (s_state.data_out_fifo.IsEmpty())
   {
-    // Stall the CPU until we're done processing.
-    if (HasPendingBlockCopyOut())
-    {
-      DEV_LOG("MDEC data out FIFO empty on read - stalling CPU");
-      CPU::AddPendingTicks(s_state.block_copy_out_event.GetTicksUntilNextExecution());
-    }
-    else
+    // Stall the CPU until the decoder hands over the next block.
+    DEV_LOG("MDEC data out FIFO empty on read - stalling CPU");
+    if (!WaitForOutput())
     {
       WARNING_LOG("MDEC data out FIFO empty on read and no data processing");
       return UINT32_C(0xFFFFFFFF);
@@ -460,7 +511,13 @@ void MDEC::Execute()
 
       case State::WritingMacroblock:
       {
-        // this gets executed via the event, so if we get here, wait.
+        // A finished block goes out as soon as the FIFO has been emptied; otherwise the event hands it over.
+        if (s_state.out_chunk_waiting && s_state.data_out_fifo.IsEmpty())
+        {
+          PushOutputChunk(GetCurrentTick());
+          continue;
+        }
+
         goto finished;
       }
 
@@ -521,10 +578,6 @@ bool MDEC::HandleDecodeMacroblockCommand()
 
 bool MDEC::DecodeMonoMacroblock()
 {
-  // TODO: This should guard the output not the input
-  if (!s_state.data_out_fifo.IsEmpty())
-    return false;
-
   if (g_settings.use_old_mdec_routines) [[unlikely]]
   {
     if (!DecodeRLE_Old(s_state.blocks[0].data(), s_state.iq_y.data()))
@@ -546,7 +599,7 @@ bool MDEC::DecodeMonoMacroblock()
 
   YUVToMono(s_state.blocks[0]);
 
-  ScheduleBlockCopyOut(TICKS_PER_BLOCK * 6);
+  StartMacroblockOutput(1, 1);
 
   s_state.total_blocks_decoded++;
   return true;
@@ -564,9 +617,6 @@ bool MDEC::DecodeColoredMacroblock()
 
       IDCT_Old(s_state.blocks[s_state.current_block].data());
     }
-
-    if (!s_state.data_out_fifo.IsEmpty())
-      return false;
 
     // done decoding
     DEBUG_LOG("Decoded colored macroblock, {} words remaining", s_state.remaining_halfwords / 2);
@@ -589,9 +639,6 @@ bool MDEC::DecodeColoredMacroblock()
       IDCT_New(s_state.blocks[s_state.current_block].data());
     }
 
-    if (!s_state.data_out_fifo.IsEmpty())
-      return false;
-
     // done decoding
     DEBUG_LOG("Decoded colored macroblock, {} words remaining", s_state.remaining_halfwords / 2);
     ResetDecoder();
@@ -605,22 +652,100 @@ bool MDEC::DecodeColoredMacroblock()
 
   s_state.total_blocks_decoded += 4;
 
-  ScheduleBlockCopyOut(TICKS_PER_BLOCK * 6);
+  StartMacroblockOutput(COLOR_CHUNKS, COLOR_BLOCKS_BEFORE_FIRST_CHUNK);
   return true;
 }
 
-void MDEC::ScheduleBlockCopyOut(TickCount ticks)
+GlobalTicks MDEC::GetCurrentTick()
+{
+  return TimingEvents::GetGlobalTickCounter() + CPU::GetPendingTicks();
+}
+
+bool MDEC::WaitForOutput()
+{
+  // Called with the output FIFO empty by a reader that cannot continue without data: the CPU or DMA1 waits for the
+  // decoder to finish the next block.
+  if (s_state.state == State::DecodingMacroblock)
+    Execute();
+  if (!s_state.data_out_fifo.IsEmpty())
+    return true;
+  if (s_state.state != State::WritingMacroblock)
+    return false;
+
+  if (!s_state.out_chunk_waiting)
+  {
+    if (!HasPendingBlockCopyOut())
+      return false;
+    CPU::AddPendingTicks(s_state.block_copy_out_event.GetTicksUntilNextExecution());
+    s_state.block_copy_out_event.Deactivate();
+  }
+  PushOutputChunk(GetCurrentTick());
+  return true;
+}
+
+void MDEC::StartMacroblockOutput(u32 num_chunks, u32 blocks_before_first_chunk)
 {
   DebugAssert(!HasPendingBlockCopyOut());
-  DEBUG_LOG("Scheduling block copy out in {} ticks", ticks);
 
-  s_state.block_copy_out_event.SetIntervalAndSchedule(ticks);
+  PackOutputWords();
+  s_state.out_chunk_words = s_state.out_words_total / num_chunks;
+  s_state.out_chunks_left = num_chunks;
+  s_state.out_chunk_waiting = false;
+
+  // The decoder starts on this macroblock as soon as it has handed over the previous block, which is now.
+  const GlobalTicks now = GetCurrentTick();
+  const GlobalTicks start = now;
+  const GlobalTicks due = start + static_cast<GlobalTicks>(TICKS_PER_BLOCK * blocks_before_first_chunk);
+  DEBUG_LOG("Scheduling block copy out in {} ticks", due - now);
+  s_state.block_copy_out_event.SetIntervalAndSchedule(static_cast<TickCount>(due - now));
+}
+
+void MDEC::PushOutputChunk(GlobalTicks when)
+{
+  DebugAssert(s_state.state == State::WritingMacroblock && s_state.out_chunks_left > 0 &&
+              s_state.data_out_fifo.IsEmpty());
+
+  const u32 first = s_state.out_words_total - s_state.out_chunks_left * s_state.out_chunk_words;
+  for (u32 i = 0; i < s_state.out_chunk_words; i++)
+    s_state.data_out_fifo.Push(s_state.out_words[first + i]);
+
+  s_state.out_chunk_waiting = false;
+  s_state.out_chunks_left--;
+
+  DEBUG_LOG("Block copied out, fifo size = {} ({} bytes)", s_state.data_out_fifo.GetSize(),
+            s_state.data_out_fifo.GetSize() * sizeof(u32));
+
+  if (s_state.out_chunks_left > 0)
+  {
+    // next Y block
+    const GlobalTicks now = GetCurrentTick();
+    const GlobalTicks due = when + static_cast<GlobalTicks>(TICKS_PER_BLOCK);
+    s_state.block_copy_out_event.SetIntervalAndSchedule(static_cast<TickCount>(std::max<GlobalTicks>(due, now + 1) - now));
+    return;
+  }
+
+  // if we've copied out all blocks, command is complete
+  s_state.state = (s_state.remaining_halfwords == 0) ? State::Idle : State::DecodingMacroblock;
 }
 
 void MDEC::CopyOutBlock(void* param, TickCount ticks, TickCount ticks_late)
 {
   Assert(s_state.state == State::WritingMacroblock);
   s_state.block_copy_out_event.Deactivate();
+
+  // The block finished when the event was due, even if the event ran late.
+  if (s_state.data_out_fifo.IsEmpty())
+    PushOutputChunk(GetCurrentTick() - static_cast<GlobalTicks>(ticks_late));
+  else
+    s_state.out_chunk_waiting = true;
+
+  Execute();
+}
+
+void MDEC::PackOutputWords()
+{
+  u32 out_count = 0;
+  const auto push_word = [&out_count](u32 value) { s_state.out_words[out_count++] = value; };
 
   switch (s_state.status.data_output_depth)
   {
@@ -637,7 +762,7 @@ void MDEC::CopyOutBlock(void* param, TickCount ticks, TickCount ticks_late)
         value |= (*(in_ptr++) >> 4) << 20;
         value |= (*(in_ptr++) >> 4) << 24;
         value |= (*(in_ptr++) >> 4) << 28;
-        s_state.data_out_fifo.Push(value);
+        push_word(value);
       }
     }
     break;
@@ -651,7 +776,7 @@ void MDEC::CopyOutBlock(void* param, TickCount ticks, TickCount ticks_late)
         value |= *in_ptr++ << 8;
         value |= *in_ptr++ << 16;
         value |= *in_ptr++ << 24;
-        s_state.data_out_fifo.Push(value);
+        push_word(value);
       }
     }
     break;
@@ -672,21 +797,21 @@ void MDEC::CopyOutBlock(void* param, TickCount ticks, TickCount ticks_late)
             break;
           case 1:
             rgb |= (s_state.block_rgb[index] & 0xFF) << 24; // RGBR
-            s_state.data_out_fifo.Push(rgb);
+            push_word(rgb);
             rgb = s_state.block_rgb[index] >> 8; // GB--
             index++;
             state = 2;
             break;
           case 2:
             rgb |= s_state.block_rgb[index] << 16; // GBRG
-            s_state.data_out_fifo.Push(rgb);
+            push_word(rgb);
             rgb = s_state.block_rgb[index] >> 16; // B---
             index++;
             state = 3;
             break;
           case 3:
             rgb |= s_state.block_rgb[index] << 8; // BRGB
-            s_state.data_out_fifo.Push(rgb);
+            push_word(rgb);
             index++;
             state = 0;
             break;
@@ -714,7 +839,7 @@ void MDEC::CopyOutBlock(void* param, TickCount ticks, TickCount ticks_late)
           b = Truncate16((color >> 19) & 0x1Fu);
           const u16 color15b = r | (g << 5) | (b << 10) | (a << 15);
 
-          s_state.data_out_fifo.Push(ZeroExtend32(color15a) | (ZeroExtend32(color15b) << 16));
+          push_word(ZeroExtend32(color15a) | (ZeroExtend32(color15b) << 16));
         }
       }
       else
@@ -736,7 +861,7 @@ void MDEC::CopyOutBlock(void* param, TickCount ticks, TickCount ticks_late)
           const u32 color15b = r | (g << 5) | (b << 10) | a;
 #undef E8TO5
 
-          s_state.data_out_fifo.Push(color15a | (color15b << 16));
+          push_word(color15a | (color15b << 16));
         }
       }
     }
@@ -746,12 +871,7 @@ void MDEC::CopyOutBlock(void* param, TickCount ticks, TickCount ticks_late)
       break;
   }
 
-  DEBUG_LOG("Block copied out, fifo size = {} ({} bytes)", s_state.data_out_fifo.GetSize(),
-            s_state.data_out_fifo.GetSize() * sizeof(u32));
-
-  // if we've copied out all blocks, command is complete
-  s_state.state = (s_state.remaining_halfwords == 0) ? State::Idle : State::DecodingMacroblock;
-  Execute();
+  s_state.out_words_total = out_count;
 }
 
 bool MDEC::DecodeRLE_Old(s16* blk, const u8* qt)
