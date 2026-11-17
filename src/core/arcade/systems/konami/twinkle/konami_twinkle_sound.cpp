@@ -463,6 +463,9 @@ void GenerateAudioFrame(s32* left, s32* right)
 
   Synchronize();
   s_rf5c400.GenerateFrame(left, right);
+
+  // The RF5C400's output goes through the M65851. The games never use the RF5C400's effect send outputs.
+  s_m65851.Process(left, right);
 }
 
 

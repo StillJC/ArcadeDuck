@@ -24,7 +24,7 @@ void Shutdown();
 u32 ReadDPRAM(u32 offset);
 void WriteDPRAM(u32 offset, u32 value);
 
-/// One output sample of the RF5C400 at 44.1 kHz.
+/// One output sample of the RF5C400, through the M65851, at 44.1 kHz.
 void GenerateAudioFrame(s32* left, s32* right);
 
 /// Called by the ATA drive.
