@@ -220,6 +220,9 @@ public:
   static constexpr u16 CONTROL_ADC_DI = 0x0001;
   static constexpr u16 CONTROL_ADC_CS = 0x0002;
   static constexpr u16 CONTROL_ADC_CLK = 0x0004;
+  // Enables the audio amplifier (System573_MiSTer's memory map; MAME does not model it). The BIOS leaves it clear,
+  // the games set it before their first sound and DrumMania clears it on entering Test mode.
+  static constexpr u16 CONTROL_AMPLIFIER = 0x0020;
   static constexpr u16 CONTROL_H8_CLK = 0x0100;
 
   void Reset();
@@ -237,6 +240,7 @@ public:
   [[nodiscard]] bool GetADCCS() const { return (m_control & CONTROL_ADC_CS) != 0; }
   [[nodiscard]] bool GetADCClock() const { return (m_control & CONTROL_ADC_CLK) != 0; }
   [[nodiscard]] bool GetH8Clock() const { return (m_control & CONTROL_H8_CLK) != 0; }
+  [[nodiscard]] bool IsAmplifierEnabled() const { return (m_control & CONTROL_AMPLIFIER) != 0; }
 
   // The control latch and the self-test response position. Inputs are sampled from the host again.
   bool DoState(StateWrapper& sw);
@@ -305,6 +309,9 @@ void MixCDAudioFrame(s16 left, s16 right, s32* output_left, s32* output_right);
 
 // One 44.1 kHz frame of the digital I/O board's MP3 decoder.
 void GenerateAudioFrame(s32* left, s32* right);
+
+// Silences the mixed board output (SPU, CD audio and the digital I/O board) while OUT0's amplifier enable is clear.
+void ApplyAmplifierEnable(s32* left, s32* right);
 
 // Save states. NVRAM is the flash, the PC cards, the timekeeper's RAM and the security cassettes; the installed
 // software lives in the flash, so a state only loads over the same installation.

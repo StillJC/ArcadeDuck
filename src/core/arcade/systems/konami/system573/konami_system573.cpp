@@ -4016,6 +4016,16 @@ void GenerateAudioFrame(s32* left, s32* right)
   s_runtime->dio->GenerateAudioFrame(left, right, System::GetGlobalTickCounter());
 }
 
+void ApplyAmplifierEnable(s32* left, s32* right)
+{
+  // The sources keep running (CD audio, the decoder and its play counter) while the amplifier is off.
+  if (s_runtime.has_value() && !s_runtime->base_io.IsAmplifierEnabled())
+  {
+    *left = 0;
+    *right = 0;
+  }
+}
+
 [[nodiscard]] static u32 ReadExpansionWindow(u32 width, u32 byte_offset)
 {
   if (s_runtime->fishing.has_value())

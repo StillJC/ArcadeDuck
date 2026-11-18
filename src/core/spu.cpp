@@ -2718,6 +2718,9 @@ void SPU::Execute(void* param, TickCount ticks, TickCount ticks_late)
       output_left += sony_zn_left;
       output_right += sony_zn_right;
 
+      if (system573_active)
+        KonamiSystem573::ApplyAmplifierEnable(&output_left, &output_right);
+
       *(output_frame++) = static_cast<s16>(Clamp16(output_left));
       *(output_frame++) = static_cast<s16>(Clamp16(output_right));
       s_state.main_volume_left.Tick();
