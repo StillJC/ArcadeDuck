@@ -134,6 +134,15 @@ void MPEGDecoderControl::Reset()
   m_shift = 0;
   m_bit_count = 0;
   m_byte_count = 0;
+  m_subaddress = 0;
+  m_command = Command::None;
+  m_command_bytes = 0;
+  m_io_address = 0;
+  m_io_value = 0;
+  m_io_count = 0;
+  m_io_bank = 0;
+  if (m_decoder)
+    m_decoder->ResetControl();
 }
 
 void MPEGDecoderControl::SetLines(bool scl, bool sda)
@@ -171,6 +180,8 @@ void MPEGDecoderControl::Start()
   m_bit_count = 0;
   m_byte_count = 0;
   m_sda_device = true;
+  m_command = Command::None;
+  m_command_bytes = 0;
 }
 
 void MPEGDecoderControl::Stop()
@@ -197,6 +208,7 @@ void MPEGDecoderControl::ClockRising()
         {
           m_ack_pending = true; // every command and data byte after a valid address is accepted
           m_byte_count++;
+          ReceiveDataByte(m_shift);
         }
         m_phase = Phase::AckPrepare;
       }
@@ -206,6 +218,101 @@ void MPEGDecoderControl::ClockRising()
       // The host acknowledges a byte it has read by pulling SDA low; anything else ends the read.
       m_phase = m_sda_host ? Phase::Idle : Phase::Transmit;
       break;
+
+    default:
+      break;
+  }
+}
+
+// Command layout as MAME's mas3507d.cpp decodes it.
+void MPEGDecoderControl::ReceiveDataByte(u8 value)
+{
+  if (m_byte_count == 1)
+  {
+    m_subaddress = value;
+    m_command = Command::None;
+    m_command_bytes = 0;
+    return;
+  }
+  if (m_subaddress != SUBADDRESS_DATA_WRITE)
+    return;
+
+  const u32 index = m_command_bytes++;
+  if (index == 0)
+  {
+    switch (value >> 4)
+    {
+      case 0x9:
+        m_command = Command::WriteRegister;
+        m_io_address = static_cast<u32>(value & 0x0f) << 4;
+        break;
+      case 0xa:
+      case 0xb:
+        m_command = Command::WriteMemory;
+        m_io_bank = (value >> 4) & 1;
+        break;
+      default:
+        m_command = Command::None;
+        break;
+    }
+    return;
+  }
+
+  switch (m_command)
+  {
+    case Command::WriteRegister:
+      if (index == 1)
+      {
+        m_io_address |= value >> 4;
+        m_io_value = value & 0x0f;
+      }
+      else if (index == 2)
+      {
+        m_io_value |= static_cast<u32>(value) << 12;
+      }
+      else if (index == 3)
+      {
+        m_io_value |= static_cast<u32>(value) << 4;
+        if (m_decoder)
+          m_decoder->WriteRegister(m_io_address, m_io_value);
+      }
+      break;
+
+    case Command::WriteMemory:
+    {
+      if (index == 2)
+        m_io_count = static_cast<u32>(value) << 8;
+      else if (index == 3)
+        m_io_count |= value;
+      else if (index == 4)
+        m_io_address = static_cast<u32>(value) << 8;
+      else if (index == 5)
+        m_io_address |= value;
+      if (index < 6)
+        break;
+
+      // Each 20-bit word arrives as bits 15-8, bits 7-0, a padding byte and bits 19-16.
+      const u32 word = (index - 6) / 4;
+      if (word >= m_io_count)
+        break;
+      switch ((index - 6) % 4)
+      {
+        case 0:
+          m_io_value = static_cast<u32>(value) << 8;
+          break;
+        case 1:
+          m_io_value |= value;
+          break;
+        case 3:
+          m_io_value |= static_cast<u32>(value & 0x0f) << 16;
+          if (m_decoder)
+            m_decoder->WriteMemory(m_io_bank, m_io_address + word, m_io_value);
+          break;
+        default:
+          break;
+      }
+      break;
+    }
 
     default:
       break;
@@ -260,6 +367,7 @@ void MPEGDecoderControl::ClockFalling()
 void DigitalIOBoard::Initialize(const std::optional<DS2401Serial>& identity, u64 ticks_per_second)
 {
   m_ticks_per_second = std::max<u64>(ticks_per_second, 1);
+  m_mpeg_control.Attach(&m_decoder);
   m_has_identity = identity.has_value();
   if (identity.has_value())
   {
@@ -771,11 +879,33 @@ bool MPEGDecoderControl::DoState(StateWrapper& sw)
   sw.Do(&m_shift);
   sw.Do(&m_bit_count);
   sw.Do(&m_byte_count);
+  u8 command = static_cast<u8>(m_command);
+  if (sw.GetVersion() >= 75)
+  {
+    sw.Do(&m_subaddress);
+    sw.Do(&command);
+    sw.Do(&m_command_bytes);
+    sw.Do(&m_io_address);
+    sw.Do(&m_io_value);
+    sw.Do(&m_io_count);
+    sw.Do(&m_io_bank);
+  }
+  else if (sw.IsReading())
+  {
+    // An older state has no command in progress; the next START begins a new one.
+    m_subaddress = 0;
+    command = static_cast<u8>(Command::None);
+    m_command_bytes = 0;
+  }
   if (sw.IsReading())
   {
-    if (phase > static_cast<u8>(Phase::MasterAck) || m_bit_count > 8)
+    if (phase > static_cast<u8>(Phase::MasterAck) || m_bit_count > 8 ||
+        command > static_cast<u8>(Command::WriteMemory))
+    {
       return false;
+    }
     m_phase = static_cast<Phase>(phase);
+    m_command = static_cast<Command>(command);
   }
   return !sw.HasError();
 }

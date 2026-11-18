@@ -10,13 +10,15 @@ static constexpr u32 SAVE_STATE_MAGIC = 0x43435544;
 // Arcade states share the header layout. Their media-path region holds Arcade::SaveState::Metadata instead of
 // a disc path, and PS1 builds reject the different magic.
 static constexpr u32 ARCADE_SAVE_STATE_MAGIC = 0x53414441;
-static constexpr u32 SAVE_STATE_VERSION = 74;
+static constexpr u32 SAVE_STATE_VERSION = 75;
 static constexpr u32 SAVE_STATE_MINIMUM_VERSION = 42;
 
 // Arcade states otherwise load only in the format they were saved with. Older formats this build still loads:
 // 72 lacks the per-block MDEC state (73), and a 72 state's pending macroblock is handed over in one piece when due.
 // 72 and 73 also lack the Twinkle RF5C400 low RAM (74), which the sound CPU only fills at boot, so the Twinkle handler
 // refuses them (MachineHandler::GetOldestLoadableSaveStateVersion).
+// 72-74 also lack the System 573 MPEG decoder's volume matrix and mute bit (75); they keep the unscaled decoder level
+// they were saved with until the game writes its volume again.
 static constexpr u32 ARCADE_SAVE_STATE_OLDEST_UPGRADABLE_VERSION = 72;
 
 static_assert(SAVE_STATE_VERSION >= SAVE_STATE_MINIMUM_VERSION);
