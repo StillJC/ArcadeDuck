@@ -19398,7 +19398,7 @@ games:
     boardCode: "GQ881"
     hardwareProfile: "drmn"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     supportsSystemLink: true
@@ -20948,7 +20948,7 @@ games:
     boardCode: "G*874"
     hardwareProfile: "dmx"
     setFormat: "non_merged"
-    status: "not_working"
+    status: "preliminary"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -20997,7 +20997,7 @@ games:
     boardCode: "G*874"
     hardwareProfile: "dmx"
     setFormat: "non_merged"
-    status: "not_working"
+    status: "preliminary"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -21341,7 +21341,7 @@ games:
     boardCode: "QG918"
     hardwareProfile: "pnchmn"
     setFormat: "non_merged"
-    status: "not_working"
+    status: "preliminary"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -22519,7 +22519,7 @@ games:
     boardCode: "G*A24"
     hardwareProfile: "gtrfrk3m"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     supportsSystemLink: true
@@ -23258,7 +23258,7 @@ games:
     boardCode: "G*A26"
     hardwareProfile: "gtrfrk5m"
     setFormat: "non_merged"
-    status: "not_working"
+    status: "preliminary"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -23416,7 +23416,7 @@ games:
     boardCode: "G*A38"
     hardwareProfile: "dmx"
     setFormat: "non_merged"
-    status: "not_working"
+    status: "preliminary"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -24013,7 +24013,7 @@ games:
     boardCode: "G*B47"
     hardwareProfile: "ddr5m"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -24063,7 +24063,7 @@ games:
     boardCode: "G*B47"
     hardwareProfile: "ddr5m"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
