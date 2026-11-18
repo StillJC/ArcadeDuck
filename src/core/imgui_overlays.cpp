@@ -486,7 +486,7 @@ void ImGuiManager::DrawBuildWatermark(float scale)
   if (width <= 0.0f || height <= 0.0f)
     return;
 
-  static constexpr const char* TEXT = "ArcadeDuck Rhythm Test Build 1.0.2";
+  static constexpr const char* TEXT = "ArcadeDuck Rhythm Test Build 1.0.3";
   ImFont* const font = ImGuiManager::GetStandardFont();
   const float margin = std::min(std::ceil(10.0f * scale), std::min(width, height) * 0.03f);
   float font_size = std::clamp(height / 50.0f, 12.0f * scale, 19.0f * scale);
