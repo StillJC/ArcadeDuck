@@ -334,6 +334,10 @@ public:
   // resume with the coin and system voices silent.
   u32 GetOldestLoadableSaveStateVersion() const override { return 74; }
 
+  // The RF5C400 mix already runs close to full scale (8th Style gameplay about -13 dBFS RMS with peaks over it), so
+  // a boost only drives the host limiter.
+  s32 GetHostOutputGainDB() const override { return 0; }
+
   void GetNVRAMComponents(std::vector<SaveState::NVRAMComponent>* components) const override
   {
     KonamiTwinkle::GetNVRAMComponents(components);

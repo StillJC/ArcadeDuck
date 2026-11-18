@@ -54,6 +54,9 @@ BootContext BuildBootContext(std::string_view archive_path, const Database::Game
 
 std::string GetPersistentStorageDirectory(std::string_view data_root, std::string_view canonical_game_id);
 
+// Arcade boards' host output gain unless a board family sets its own.
+inline constexpr s32 DEFAULT_HOST_OUTPUT_GAIN_DB = 12;
+
 class MachineHandler
 {
 public:
@@ -64,6 +67,10 @@ public:
 
   /// Version of the board section written by DoState(). States with any other version are refused.
   virtual u32 GetStateVersion() const { return 0; }
+
+  /// Host output gain for this board family, before the user's arcade gain adjustment. The shared limiter keeps
+  /// boosted output under full scale.
+  virtual s32 GetHostOutputGainDB() const { return DEFAULT_HOST_OUTPUT_GAIN_DB; }
 
   /// Oldest save state format this board can be restored from. An older format that the core still reads may lack
   /// board memory that only a cold boot fills, so a board can raise this above the core's oldest upgradable format.

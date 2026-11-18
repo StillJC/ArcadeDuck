@@ -5376,10 +5376,12 @@ s32 System::GetAudioOutputVolume()
 
 s32 System::GetAudioOutputGainDB()
 {
-  static constexpr s32 ARCADE_CABINET_BASELINE_GAIN_DB = 12;
-  return IsArcadeVideoTiming() ?
-           (ARCADE_CABINET_BASELINE_GAIN_DB + g_settings.audio_arcade_gain_adjustment_db) :
-           0;
+  if (!IsArcadeVideoTiming())
+    return 0;
+
+  const s32 board_gain_db =
+    s_arcade_machine_handler ? s_arcade_machine_handler->GetHostOutputGainDB() : Arcade::DEFAULT_HOST_OUTPUT_GAIN_DB;
+  return board_gain_db + g_settings.audio_arcade_gain_adjustment_db;
 }
 
 void System::UpdateVolume()
