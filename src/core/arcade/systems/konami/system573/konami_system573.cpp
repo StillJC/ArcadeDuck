@@ -31,6 +31,7 @@
 #include "core/timing_event.h"
 
 #include "util/cd_image.h"
+#include "util/imgui_manager.h"
 #include "util/state_wrapper.h"
 
 #include "common/error.h"
@@ -96,6 +97,8 @@ constexpr u16 BASE_IO_STATUS_SERIAL_LINE = UINT16_C(0x4000);
 constexpr u16 BASE_IO_STATUS_STARTUP_CDROM = UINT16_C(0x0008);
 constexpr u16 BANK_CONTROL_ZS01_SDA = UINT16_C(0x0040);
 constexpr u32 CASSETTE_SLOT_COUNT = 2;
+// Save-state NVRAM component names of the memory cards in the reader's ports.
+constexpr std::array<std::string_view, JVSBus::MEMORY_CARD_SLOTS> MEMORY_CARD_IDS = {"memcard1", "memcard2"};
 constexpr u32 CASSETTE_GAME = 0;
 constexpr u32 CASSETTE_INSTALL = 1;
 
@@ -1996,7 +1999,7 @@ struct RuntimeState
   {
     return internal_flash.IsDirty() || timekeeper.IsDirty() || (pccard[0].has_value() && pccard[0]->IsDirty()) ||
            (pccard[1].has_value() && pccard[1]->IsDirty()) || cassettes[CASSETTE_GAME].IsDirty() ||
-           cassettes[CASSETTE_INSTALL].IsDirty();
+           cassettes[CASSETTE_INSTALL].IsDirty() || jvs.IsMemoryCardDirty(0) || jvs.IsMemoryCardDirty(1);
   }
 
   // Writable storage is written back shortly after the last change rather than on every access.
@@ -2068,6 +2071,33 @@ struct RuntimeState
         ERROR_LOG("Failed to save System 573 storage '{}': {}", cassette_paths[slot], error.GetDescription());
       }
     }
+
+    // A card file changed by another program since it was last read or written is not overwritten; the card stays
+    // dirty so the session's writes are not lost.
+    for (u32 slot = 0; slot < JVSBus::MEMORY_CARD_SLOTS; slot++)
+    {
+      if (!jvs.IsMemoryCardDirty(slot) || memory_card_failed_write_count[slot] == jvs.GetMemoryCardWriteCount(slot))
+        continue;
+
+      const std::span<const u8> image = jvs.GetMemoryCardData(slot);
+      if (memory_card_files[slot].CheckDiskUnchanged(MEMORY_CARD_IDS[slot], &error) &&
+          SavePersistentImage(memory_card_paths[slot], image, &error))
+      {
+        jvs.ClearMemoryCardDirty(slot);
+        memory_card_files[slot].RecordDiskContents(image);
+        memory_card_failed_write_count[slot].reset();
+        continue;
+      }
+
+      ERROR_LOG("Failed to save memory card {} '{}': {}", slot + 1, memory_card_paths[slot], error.GetDescription());
+      if (!memory_card_failed_write_count[slot].has_value())
+      {
+        Host::AddOSDMessage(fmt::format("Memory card {} could not be saved to '{}': {}", slot + 1,
+                                        Path::GetFileName(memory_card_paths[slot]), error.GetDescription()),
+                            Host::OSD_ERROR_DURATION);
+      }
+      memory_card_failed_write_count[slot] = jvs.GetMemoryCardWriteCount(slot);
+    }
   }
 
   // Only the inserted cassette is connected to the security lines.
@@ -2113,6 +2143,12 @@ struct RuntimeState
   std::array<Arcade::SaveState::PersistentFile, PCCARD_SLOT_COUNT> pccard_files;
   Arcade::SaveState::PersistentFile timekeeper_file;
   std::array<Arcade::SaveState::PersistentFile, CASSETTE_SLOT_COUNT> cassette_files;
+  // Memory card images in the reader's ports, from the game's [ArcadeSystem573] MemoryCard1/MemoryCard2 settings.
+  std::array<std::string, JVSBus::MEMORY_CARD_SLOTS> memory_card_paths;
+  std::array<Arcade::SaveState::PersistentFile, JVSBus::MEMORY_CARD_SLOTS> memory_card_files;
+  // A card whose file could not be written stays dirty and is tried again after the game's next write to it: the
+  // write count at the failure is kept. The failure is shown on screen once.
+  std::array<std::optional<u32>, JVSBus::MEMORY_CARD_SLOTS> memory_card_failed_write_count;
   bool install_session = false;
   LoadedStorage storage;
   SetPeripherals peripherals;
@@ -3776,6 +3812,58 @@ static void InitializeJVS(RuntimeState& runtime)
   }
 }
 
+// Inserts the card images the game's settings name into the reader's ports. A port without a usable image stays
+// empty; the reason is shown and the game runs without that card.
+static void InitializeMemoryCards(RuntimeState& runtime)
+{
+  if (std::none_of(runtime.peripherals.sub_boards.begin(), runtime.peripherals.sub_boards.end(),
+                   [](const SubBoardContent& board) { return board.board == SubBoard::MemoryCardReader; }))
+  {
+    return;
+  }
+
+  static constexpr std::array<const char*, JVSBus::MEMORY_CARD_SLOTS> SETTING_KEYS = {"MemoryCard1", "MemoryCard2"};
+  for (u32 slot = 0; slot < JVSBus::MEMORY_CARD_SLOTS; slot++)
+  {
+    const std::string path = Host::GetStringSettingValue("ArcadeSystem573", SETTING_KEYS[slot], "");
+    if (path.empty())
+      continue;
+
+    Error error;
+    std::optional<DynamicHeapArray<u8>> image;
+    if (slot > 0 && !runtime.memory_card_paths[0].empty() &&
+        StringUtil::EqualNoCase(Path::Canonicalize(path), Path::Canonicalize(runtime.memory_card_paths[0])))
+    {
+      Error::SetStringView(&error, "it is already inserted as memory card 1");
+    }
+    else if ((image = FileSystem::ReadBinaryFile(path.c_str(), &error)).has_value() &&
+             image->size() != JVSBus::MEMORY_CARD_SIZE)
+    {
+      Error::SetStringFmt(&error, "it is {} bytes; a raw memory card image is {} bytes", image->size(),
+                          JVSBus::MEMORY_CARD_SIZE);
+      image.reset();
+    }
+
+    if (!image.has_value())
+    {
+      ERROR_LOG("Memory card {} '{}' is not inserted: {}", slot + 1, path, error.GetDescription());
+      Host::AddOSDMessage(fmt::format("Memory card {} '{}' is not inserted: {}", slot + 1, Path::GetFileName(path),
+                                      error.GetDescription()),
+                          Host::OSD_ERROR_DURATION);
+      continue;
+    }
+
+    std::vector<u8> data(image->begin(), image->end());
+    runtime.memory_card_paths[slot] = path;
+    runtime.memory_card_files[slot].SetPath(path);
+    runtime.memory_card_files[slot].RecordDiskContents(data);
+    runtime.jvs.SetMemoryCard(slot, std::move(data));
+    INFO_LOG("Memory card {} inserted: '{}'", slot + 1, path);
+    Host::AddOSDMessage(fmt::format("Memory card {} inserted: {}", slot + 1, Path::GetFileName(path)),
+                        Host::OSD_INFO_DURATION);
+  }
+}
+
 // The board in the expansion window is selected by the set. Only the digital I/O board is modelled so far; for the
 // others the window reads as open bus and ignores writes. The multisession unit is not in the window: it is a serial
 // device.
@@ -3875,6 +3963,7 @@ bool Initialize(const BIOS::Image& bios, const H8Response& h8_response, LoadedSt
   s_runtime->cabinet_inputs = FindCabinetInputs(s_runtime->peripherals.input_profile);
   InitializeExpansionBoards(*s_runtime);
   InitializeJVS(*s_runtime);
+  InitializeMemoryCards(*s_runtime);
   if (!s_runtime->peripherals.link_session.empty() && !s_runtime->msu.has_value() &&
       !s_runtime->link.emplace().Open(s_runtime->peripherals.link_session))
   {
@@ -4344,6 +4433,8 @@ bool WriteEXP1(u32 width, u32 offset, u32 value)
         return false;
 
       s_runtime->jvs.WriteWord(static_cast<u16>(value));
+      if (s_runtime->jvs.IsMemoryCardDirty(0) || s_runtime->jvs.IsMemoryCardDirty(1))
+        s_runtime->NotifyStorageWrite();
       return true;
 
     case EXP1Target::Expansion:
@@ -4384,6 +4475,11 @@ void GetNVRAMComponents(std::vector<Arcade::SaveState::NVRAMComponent>* componen
   {
     if (!r.cassette_paths[slot].empty() && r.cassettes[slot].HasMemory())
       components->push_back({CASSETTE_IDS[slot], r.cassettes[slot].GetImage(), &r.cassette_files[slot]});
+  }
+  for (u32 slot = 0; slot < JVSBus::MEMORY_CARD_SLOTS; slot++)
+  {
+    if (r.jvs.HasMemoryCard(slot))
+      components->push_back({MEMORY_CARD_IDS[slot], r.jvs.GetMemoryCardData(slot), &r.memory_card_files[slot]});
   }
 }
 
