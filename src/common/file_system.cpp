@@ -1175,25 +1175,36 @@ void FileSystem::AtomicRenamedFileDeleter::operator()(std::FILE* fp)
   if (!fp)
     return;
 
+  // final filename empty => discarded, nothing to report.
+  const std::string final_filename = m_final_filename;
   Error error;
+  if (!commit(fp, &error) && !final_filename.empty())
+    ERROR_LOG("Failed to replace '{}': {}", Path::GetFileName(final_filename), error.GetDescription());
+}
+
+bool FileSystem::AtomicRenamedFileDeleter::commit(std::FILE* fp, Error* error)
+{
+  bool result = false;
   if (std::fclose(fp) != 0)
+    Error::SetErrno(error, "fclose() failed: ", errno);
+  else if (m_final_filename.empty())
+    Error::SetStringView(error, "The file was discarded.");
+  else
+    result = RenamePath(m_temp_filename.c_str(), m_final_filename.c_str(), error);
+
+  // The destination is untouched unless the rename succeeded, so the temporary file is all that needs removing.
+  if (!result)
   {
-    error.SetErrno(errno);
-    ERROR_LOG("Failed to close temporary file '{}', discarding.", Path::GetFileName(m_temp_filename));
-    m_final_filename.clear();
+    Error delete_error;
+    if (!DeleteFile(m_temp_filename.c_str(), &delete_error))
+    {
+      ERROR_LOG("Failed to delete temporary file '{}': {}", Path::GetFileName(m_temp_filename),
+                delete_error.GetDescription());
+    }
   }
 
-  // final filename empty => discarded.
-  if (m_final_filename.empty())
-  {
-    if (!DeleteFile(m_temp_filename.c_str(), &error))
-      ERROR_LOG("Failed to delete temporary file '{}': {}", Path::GetFileName(m_temp_filename), error.GetDescription());
-  }
-  else
-  {
-    if (!RenamePath(m_temp_filename.c_str(), m_final_filename.c_str(), &error))
-      ERROR_LOG("Failed to rename temporary file '{}': {}", Path::GetFileName(m_temp_filename), error.GetDescription());
-  }
+  m_final_filename.clear();
+  return result;
 }
 
 void FileSystem::AtomicRenamedFileDeleter::discard()
@@ -1247,7 +1258,20 @@ bool FileSystem::WriteAtomicRenamedFile(std::string filename, const void* data, 
     return false;
   }
 
-  return true;
+  return CommitAtomicRenamedFile(fp, error);
+}
+
+bool FileSystem::CommitAtomicRenamedFile(AtomicRenamedFile& file, Error* error /*= nullptr*/)
+{
+  if (!file)
+  {
+    Error::SetStringView(error, "The file is not open.");
+    return false;
+  }
+
+  // Released first, so the deleter does not run a second time.
+  std::FILE* const fp = file.release();
+  return file.get_deleter().commit(fp, error);
 }
 
 void FileSystem::DiscardAtomicRenamedFile(AtomicRenamedFile& file)

@@ -140,6 +140,9 @@ ManagedCFilePtr OpenManagedSharedCFile(const char* filename, const char* mode, F
 std::FILE* OpenSharedCFile(const char* filename, const char* mode, FileShareMode share_mode, Error* error = nullptr);
 
 /// Atomically-updated file creation.
+/// The data goes to a temporary file beside the destination, which then replaces it. If closing or replacing fails,
+/// the destination is left as it was and the temporary file is removed. Releasing the file without committing it
+/// still replaces the destination, but a failure is only logged; use CommitAtomicRenamedFile() to learn the result.
 class AtomicRenamedFileDeleter
 {
 public:
@@ -147,6 +150,7 @@ public:
   ~AtomicRenamedFileDeleter();
 
   void operator()(std::FILE* fp);
+  bool commit(std::FILE* fp, Error* error);
   void discard();
 
 private:
@@ -156,6 +160,7 @@ private:
 using AtomicRenamedFile = std::unique_ptr<std::FILE, AtomicRenamedFileDeleter>;
 AtomicRenamedFile CreateAtomicRenamedFile(std::string filename, const char* mode, Error* error = nullptr);
 bool WriteAtomicRenamedFile(std::string filename, const void* data, size_t data_length, Error* error = nullptr);
+bool CommitAtomicRenamedFile(AtomicRenamedFile& file, Error* error = nullptr);
 void DiscardAtomicRenamedFile(AtomicRenamedFile& file);
 
 /// Abstracts a POSIX file lock.
