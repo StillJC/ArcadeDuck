@@ -3401,21 +3401,33 @@ bool System::SaveState(const char* path, Error* error, bool backup_existing_save
 
   // TODO: Do this on a thread pool
 
+  // The previous save moves to the backup name; if the new one cannot be written, it moves back.
+  std::string backup_filename;
   if (backup_existing_save && FileSystem::FileExists(path))
   {
     Error backup_error;
-    const std::string backup_filename = Path::ReplaceExtension(path, "bak");
+    backup_filename = Path::ReplaceExtension(path, "bak");
     if (!FileSystem::RenamePath(path, backup_filename.c_str(), &backup_error))
     {
       ERROR_LOG("Failed to rename save state backup '{}': {}", Path::GetFileName(backup_filename),
                 backup_error.GetDescription());
+      backup_filename.clear();
     }
   }
+  const auto restore_backup = [&backup_filename, path]() {
+    Error restore_error;
+    if (!backup_filename.empty() && !FileSystem::RenamePath(backup_filename.c_str(), path, &restore_error))
+    {
+      ERROR_LOG("Failed to restore save state backup '{}': {}", Path::GetFileName(backup_filename),
+                restore_error.GetDescription());
+    }
+  };
 
   auto fp = FileSystem::CreateAtomicRenamedFile(path, "wb", error);
   if (!fp)
   {
     Error::AddPrefixFmt(error, "Cannot open '{}': ", Path::GetFileName(path));
+    restore_backup();
     return false;
   }
 
@@ -3424,6 +3436,14 @@ bool System::SaveState(const char* path, Error* error, bool backup_existing_save
   if (!SaveStateBufferToFile(buffer, fp.get(), error, g_settings.save_state_compression))
   {
     FileSystem::DiscardAtomicRenamedFile(fp);
+    restore_backup();
+    return false;
+  }
+
+  if (!FileSystem::CommitAtomicRenamedFile(fp, error))
+  {
+    Error::AddPrefixFmt(error, "Cannot replace '{}': ", Path::GetFileName(path));
+    restore_backup();
     return false;
   }
 
@@ -5759,13 +5779,17 @@ bool System::SaveArcadeState(const char* path, s32 slot, std::string_view label,
     return false;
   }
 
-  // Closing commits the rename; confirm the file at the path is the one just written.
-  fp.reset();
+  // Committing replaces the previous save only when the new file is complete; confirm the file at the path is the one
+  // just written.
+  Error commit_error;
   Arcade::SaveState::Metadata written;
-  if (!Arcade::SaveState::ReadFileMetadata(path, &written, nullptr) || written.save_id != metadata.save_id)
+  if (!FileSystem::CommitAtomicRenamedFile(fp, &commit_error) ||
+      !Arcade::SaveState::ReadFileMetadata(path, &written, nullptr) || written.save_id != metadata.save_id)
   {
     Error::SetStringFmt(error, TRANSLATE_FS("System", "Failed to write '{}'. Any previous save there is unchanged."),
                         Path::GetFileName(path));
+    if (commit_error.IsValid())
+      Error::AddSuffixFmt(error, " ({})", commit_error.GetDescription());
     return false;
   }
 
