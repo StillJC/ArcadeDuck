@@ -10041,6 +10041,18 @@ Scanning recursively takes more time, but will identify files in subdirectories.
         <source>Toggle Cheats</source>
         <translation>金手指开关</translation>
     </message>
+    <message>
+        <source>Memory Cards</source>
+        <translation>记忆卡</translation>
+    </message>
+    <message>
+        <source>Insert/Eject Player 1 Memory Card</source>
+        <translation>插入/弹出玩家 1 记忆卡</translation>
+    </message>
+    <message>
+        <source>Insert/Eject Player 2 Memory Card</source>
+        <translation>插入/弹出玩家 2 记忆卡</translation>
+    </message>
 </context>
 <context>
     <name>InputBindingDialog</name>
@@ -10379,6 +10391,109 @@ Scanning recursively takes more time, but will identify files in subdirectories.
         <location filename="../interfacesettingswidget.cpp" line="129"/>
         <source>%1 (%2)</source>
         <translation>%1 (%2)</translation>
+    </message>
+</context>
+<context>
+    <name>KonamiSystem573</name>
+    <message>
+        <location filename="../../core/arcade/systems/konami/system573/konami_system573.cpp" line="107"/>
+        <source>Player {} memory card</source>
+        <translation>玩家 {} 记忆卡</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/systems/konami/system573/konami_system573.cpp" line="3927"/>
+        <source>{} inserted: {}</source>
+        <translation>已插入{}：{}</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/systems/konami/system573/konami_system573.cpp" line="4225"/>
+        <source>The game&apos;s data could not be written to a recovery file either; it is kept on the inserted card.</source>
+        <translation>游戏的数据也无法写入恢复文件；数据仍保留在已插入的记忆卡上。</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/systems/konami/system573/konami_system573.cpp" line="4227"/>
+        <source>The game&apos;s data was written to {}.</source>
+        <translation>游戏的数据已写入 {}。</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/systems/konami/system573/konami_system573.cpp" line="4231"/>
+        <source>Restore the file, or use Replace File on the game&apos;s Memory Cards page, then eject again.</source>
+        <translation>请恢复该文件，或在游戏的“记忆卡”页面中使用“替换文件”，然后再次弹出。</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/systems/konami/system573/konami_system573.cpp" line="4233"/>
+        <source>Fix the problem, then eject again.</source>
+        <translation>请解决问题，然后再次弹出。</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/systems/konami/system573/konami_system573.cpp" line="4234"/>
+        <source>The {} stays inserted because it could not be saved: {}. {} {}</source>
+        <translation>{}无法保存，因此保持插入状态：{}。{} {}</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/systems/konami/system573/konami_system573.cpp" line="4248"/>
+        <source>{} ejected.</source>
+        <translation>已弹出{}。</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/systems/konami/system573/konami_system573.cpp" line="4277"/>
+        <source>The card file was not changed by another program.</source>
+        <translation>记忆卡文件未被其他程序修改。</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/systems/konami/system573/konami_system573.cpp" line="4292"/>
+        <source>The other program&apos;s file could not be kept as {}.</source>
+        <translation>无法将其他程序的文件保留为 {}。</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/systems/konami/system573/konami_system573.cpp" line="4309"/>
+        <source>The {} was saved to {}.</source>
+        <translation>已将{}保存到 {}。</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/systems/konami/system573/konami_system573.cpp" line="4311"/>
+        <source>The {} was saved to {}. The other program&apos;s file was kept as {}.</source>
+        <translation>已将{}保存到 {}。其他程序的文件已保留为 {}。</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/systems/konami/system573/konami_system573.cpp" line="3910"/>
+        <source>The {} was not inserted: {}: {}</source>
+        <translation>未插入{}：{}：{}</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/systems/konami/system573/konami_system573.cpp" line="3895"/>
+        <source>it is already inserted as the {}</source>
+        <translation>它已作为{}插入</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/systems/konami/system573/konami_system573.cpp" line="3902"/>
+        <source>it is {} bytes; a memory card image is {} bytes</source>
+        <translation>其大小为 {} 字节；记忆卡镜像应为 {} 字节</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/systems/konami/system573/konami_system573.cpp" line="4194"/>
+        <source>Eject the {} before inserting another card.</source>
+        <translation>插入其他记忆卡前，请先弹出{}。</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/systems/konami/system573/konami_system573.cpp" line="4202"/>
+        <source>No card file is selected for the {} in this game&apos;s Memory Cards settings.</source>
+        <translation>本游戏的记忆卡设置中未为{}选择记忆卡文件。</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/systems/konami/system573/konami_system573.cpp" line="2124"/>
+        <source>The {} could not be saved to {}: {}</source>
+        <translation>无法将{}保存到 {}：{}</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/systems/konami/system573/konami_system573.cpp" line="2155"/>
+        <source>The unsaved data of the {} was written to {}.</source>
+        <translation>{}的未保存数据已写入 {}。</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/systems/konami/system573/konami_system573.cpp" line="2103"/>
+        <source>another program changed the file after the card was inserted</source>
+        <translation>插入记忆卡后，其他程序修改了该文件</translation>
     </message>
 </context>
 <context>
@@ -11553,6 +11668,168 @@ MAME cheat package compatibility is planned for a future update.</source>
         <location filename="../../util/media_capture.cpp" line="2876"/>
         <source>FFmpeg</source>
         <translation>FFmpeg</translation>
+    </message>
+</context>
+<context>
+    <name>MemoryCardSettingsWidget</name>
+    <message>
+        <location filename="../memorycardsettingswidget.cpp" line="36"/>
+        <source>PlayStation Memory Cards (*.mcd *.mcr)</source>
+        <translation>PlayStation 记忆卡 (*.mcd *.mcr)</translation>
+    </message>
+    <message>
+        <location filename="../memorycardsettingswidget.cpp" line="47"/>
+        <source>Player 1 Memory Card</source>
+        <translation>玩家 1 记忆卡</translation>
+    </message>
+    <message>
+        <location filename="../memorycardsettingswidget.cpp" line="47"/>
+        <source>Player 2 Memory Card</source>
+        <translation>玩家 2 记忆卡</translation>
+    </message>
+    <message>
+        <location filename="../memorycardsettingswidget.cpp" line="54"/>
+        <source>No card</source>
+        <translation>无记忆卡</translation>
+    </message>
+    <message>
+        <location filename="../memorycardsettingswidget.cpp" line="57"/>
+        <source>Card file:</source>
+        <translation>记忆卡文件：</translation>
+    </message>
+    <message>
+        <location filename="../memorycardsettingswidget.cpp" line="60"/>
+        <source>Browse...</source>
+        <translation>浏览...</translation>
+    </message>
+    <message>
+        <location filename="../memorycardsettingswidget.cpp" line="61"/>
+        <source>Create Blank Card...</source>
+        <translation>创建空白记忆卡...</translation>
+    </message>
+    <message>
+        <location filename="../memorycardsettingswidget.cpp" line="62"/>
+        <source>Clear</source>
+        <translation>清除</translation>
+    </message>
+    <message>
+        <location filename="../memorycardsettingswidget.cpp" line="63"/>
+        <location filename="../memorycardsettingswidget.cpp" line="237"/>
+        <source>Insert</source>
+        <translation>插入</translation>
+    </message>
+    <message>
+        <location filename="../memorycardsettingswidget.cpp" line="64"/>
+        <source>Replace File...</source>
+        <translation>替换文件...</translation>
+    </message>
+    <message>
+        <location filename="../memorycardsettingswidget.cpp" line="182"/>
+        <location filename="../memorycardsettingswidget.cpp" line="203"/>
+        <source>Replace Memory Card File</source>
+        <translation>替换记忆卡文件</translation>
+    </message>
+    <message>
+        <location filename="../memorycardsettingswidget.cpp" line="183"/>
+        <source>Another program changed %1 after the card was inserted. Replace the file with the game&apos;s data?
+
+The other program&apos;s version is kept beside it as a .external.mcd file.</source>
+        <translation>插入记忆卡后，其他程序修改了 %1。要用游戏的数据替换该文件吗？
+
+其他程序的版本将作为 .external.mcd 文件保留在同一位置。</translation>
+    </message>
+    <message>
+        <location filename="../memorycardsettingswidget.cpp" line="204"/>
+        <source>The file could not be replaced: %1</source>
+        <translation>无法替换文件：%1</translation>
+    </message>
+    <message>
+        <location filename="../memorycardsettingswidget.cpp" line="237"/>
+        <source>Eject</source>
+        <translation>弹出</translation>
+    </message>
+    <message>
+        <location filename="../memorycardsettingswidget.cpp" line="77"/>
+        <source>Status:</source>
+        <translation>状态：</translation>
+    </message>
+    <message>
+        <location filename="../memorycardsettingswidget.cpp" line="118"/>
+        <location filename="../memorycardsettingswidget.cpp" line="125"/>
+        <source>Select Memory Card</source>
+        <translation>选择记忆卡</translation>
+    </message>
+    <message>
+        <location filename="../memorycardsettingswidget.cpp" line="119"/>
+        <source>All Files (*)</source>
+        <translation>所有文件 (*)</translation>
+    </message>
+    <message>
+        <location filename="../memorycardsettingswidget.cpp" line="126"/>
+        <source>%1 is not a raw PlayStation memory card image: it must be exactly 131,072 bytes.</source>
+        <translation>%1 不是原始 PlayStation 记忆卡镜像：其大小必须正好为 131,072 字节。</translation>
+    </message>
+    <message>
+        <location filename="../memorycardsettingswidget.cpp" line="137"/>
+        <location filename="../memorycardsettingswidget.cpp" line="147"/>
+        <location filename="../memorycardsettingswidget.cpp" line="157"/>
+        <source>Create Blank Memory Card</source>
+        <translation>创建空白记忆卡</translation>
+    </message>
+    <message>
+        <location filename="../memorycardsettingswidget.cpp" line="148"/>
+        <source>%1 is inserted in the running game. Eject it first.</source>
+        <translation>%1 已插入正在运行的游戏中。请先将其弹出。</translation>
+    </message>
+    <message>
+        <location filename="../memorycardsettingswidget.cpp" line="158"/>
+        <source>The memory card could not be created: %1</source>
+        <translation>无法创建记忆卡：%1</translation>
+    </message>
+    <message>
+        <location filename="../memorycardsettingswidget.cpp" line="241"/>
+        <source>The game is not running.</source>
+        <translation>游戏未运行。</translation>
+    </message>
+    <message>
+        <location filename="../memorycardsettingswidget.cpp" line="246"/>
+        <source>Inserted: %1. Not saved: %2. The card stays inserted until it can be saved.</source>
+        <translation>已插入：%1。未保存：%2。在能够保存之前，记忆卡将保持插入状态。</translation>
+    </message>
+    <message>
+        <location filename="../memorycardsettingswidget.cpp" line="252"/>
+        <source>The game&apos;s data is still on the inserted card.</source>
+        <translation>游戏的数据仍在已插入的记忆卡上。</translation>
+    </message>
+    <message>
+        <location filename="../memorycardsettingswidget.cpp" line="256"/>
+        <source>The game&apos;s unsaved data was written to %1.</source>
+        <translation>游戏的未保存数据已写入 %1。</translation>
+    </message>
+    <message>
+        <location filename="../memorycardsettingswidget.cpp" line="261"/>
+        <source>Restore the file and press Eject, or press Replace File to overwrite it.</source>
+        <translation>请恢复该文件并点击“弹出”，或点击“替换文件”将其覆盖。</translation>
+    </message>
+    <message>
+        <location filename="../memorycardsettingswidget.cpp" line="262"/>
+        <source>Fix the problem (for example, make the file writable), then press Eject to try again.</source>
+        <translation>请解决问题（例如使文件可写），然后再次点击“弹出”。</translation>
+    </message>
+    <message>
+        <location filename="../memorycardsettingswidget.cpp" line="268"/>
+        <source>Inserted: %1</source>
+        <translation>已插入：%1</translation>
+    </message>
+    <message>
+        <location filename="../memorycardsettingswidget.cpp" line="272"/>
+        <source>No card inserted.</source>
+        <translation>未插入记忆卡。</translation>
+    </message>
+    <message>
+        <location filename="../memorycardsettingswidget.cpp" line="88"/>
+        <source>Each player&apos;s card is a raw 128 KiB PlayStation memory card image (.mcd or .mcr). The selected card is inserted when the game starts. While the game runs, use Insert and Eject here or the Insert/Eject Memory Card hotkeys; selecting a different file does not change a card that is already inserted. Eject a card before removing or copying its file: ejecting saves what the game has written. The same card can be used by several games, but not in both ports at once.</source>
+        <translation>每位玩家的记忆卡是 128 KiB 的原始 PlayStation 记忆卡镜像（.mcd 或 .mcr）。所选记忆卡会在游戏启动时插入。游戏运行时，请使用此处的“插入”和“弹出”或插入/弹出记忆卡热键；选择其他文件不会更改已插入的记忆卡。移动或复制记忆卡文件前请先弹出：弹出时会保存游戏写入的内容。同一张记忆卡可用于多个游戏，但不能同时插入两个端口。</translation>
     </message>
 </context>
 <context>
@@ -13661,6 +13938,14 @@ Do you want to continue?</source>
         <source>Recommended Value</source>
         <translation>推荐值</translation>
     </message>
+    <message>
+        <source>Memory Cards</source>
+        <translation>记忆卡</translation>
+    </message>
+    <message>
+        <source>&lt;strong&gt;Memory Card Settings&lt;/strong&gt;&lt;hr&gt;Choose the PlayStation memory card each player uses with this game&apos;s memory card reader, create blank cards, and insert or eject cards while the game runs.</source>
+        <translation>&lt;strong&gt;记忆卡设置&lt;/strong&gt;&lt;hr&gt;选择每位玩家在本游戏记忆卡读卡器中使用的 PlayStation 记忆卡，创建空白记忆卡，并在游戏运行时插入或弹出记忆卡。</translation>
+    </message>
 </context>
 <context>
     <name>SetupWizardDialog</name>
@@ -14075,6 +14360,26 @@ ArcadeDuck 需要基于 PS1 的街机 BIOS 才能运行。
 出于法律原因，您*必须*从自己拥有的真实街机设备中获取 BIOS（借来的设备不算）。
 
 转储后，应将此 BIOS 镜像放入数据目录中的 bios 文件夹（工具菜单 -&gt; 打开数据目录）。</translation>
+    </message>
+    <message>
+        <source>The {} file was changed outside ArcadeDuck since it was inserted. </source>
+        <translation>{}的文件在插入后已在 ArcadeDuck 之外被修改。</translation>
+    </message>
+    <message>
+        <source>This save state expects the {}, but no card is inserted. </source>
+        <translation>此即时存档需要{}，但未插入记忆卡。</translation>
+    </message>
+    <message>
+        <source>This save state was made without the {}; eject it first. </source>
+        <translation>此即时存档是在没有{}的情况下创建的；请先将其弹出。</translation>
+    </message>
+    <message>
+        <source>The {} is a different card, or the game has written to it since this save state was made. </source>
+        <translation>{}是另一张记忆卡，或者自创建此即时存档以来游戏已向其写入数据。</translation>
+    </message>
+    <message>
+        <source>Loading has been blocked to protect the card&apos;s data.</source>
+        <translation>为保护记忆卡数据，已阻止加载。</translation>
     </message>
 </context>
 </TS>

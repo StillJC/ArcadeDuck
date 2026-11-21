@@ -1,5 +1,9 @@
+// SPDX-FileCopyrightText: 2019-2024 Connor McLaughlin <stenzek@gmail.com>
 // SPDX-FileCopyrightText: 2026 StillJC
 // SPDX-License-Identifier: GPL-3.0-only
+//
+// FormatMemoryCardImage() is adapted from MemoryCardImage::Format() of DuckStation's src/core/memory_card_image.cpp
+// at commit 25bc8a64803df7e702db66e0f11d7b7d0fdc99f2, used under GPL-3.0.
 
 #include "core/arcade/systems/konami/system573/konami_system573_storage.h"
 
@@ -154,6 +158,41 @@ bool SavePersistentImage(std::string_view path, std::span<const u8> data, Error*
     return false;
 
   return FileSystem::WriteAtomicRenamedFile(path_string, data.data(), data.size(), error);
+}
+
+void FormatMemoryCardImage(std::span<u8> image)
+{
+  static constexpr u32 FRAME_SIZE = 128;
+  const auto frame = [image](u32 index) { return image.subspan(index * FRAME_SIZE, FRAME_SIZE); };
+  const auto set_checksum = [](std::span<u8> f) {
+    u8 checksum = 0;
+    for (u32 i = 0; i < FRAME_SIZE - 1; i++)
+      checksum ^= f[i];
+    f[FRAME_SIZE - 1] = checksum;
+  };
+
+  // The save blocks stay erased. Block 0 holds the header, the 15 free directory entries (free state 0xA0, no next
+  // block), the 20 empty broken-sector entries, zeroed spare frames and the write-test frame, a copy of the header.
+  std::fill(image.begin(), image.end(), UINT8_C(0xff));
+  std::fill_n(image.begin(), 63 * FRAME_SIZE, UINT8_C(0));
+  frame(0)[0] = 'M';
+  frame(0)[1] = 'C';
+  set_checksum(frame(0));
+  for (u32 index = 1; index < 16; index++)
+  {
+    frame(index)[0] = 0xa0;
+    frame(index)[8] = 0xff;
+    frame(index)[9] = 0xff;
+    set_checksum(frame(index));
+  }
+  for (u32 index = 16; index < 36; index++)
+  {
+    std::fill_n(frame(index).begin(), 4, UINT8_C(0xff));
+    frame(index)[8] = 0xff;
+    frame(index)[9] = 0xff;
+    set_checksum(frame(index));
+  }
+  std::copy_n(frame(0).begin(), FRAME_SIZE, frame(63).begin());
 }
 
 void FlashMemory::Assign(std::vector<u8> contents)

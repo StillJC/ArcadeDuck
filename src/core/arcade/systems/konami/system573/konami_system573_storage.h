@@ -24,6 +24,9 @@ bool ReadPersistentImage(std::string_view path, size_t size, std::span<const u8>
                          Error* error);
 bool SavePersistentImage(std::string_view path, std::span<const u8> data, Error* error);
 
+// Formats a 128 KiB PlayStation memory card image as an empty card.
+void FormatMemoryCardImage(std::span<u8> image);
+
 // An array of Fujitsu 29F016A flash chips as wired on the System 573 main board and its PCMCIA cards.
 // The chips are used in pairs on a 16-bit bus (lower chip on D0-D7, upper chip on D8-D15). Each pair is a
 // 4 MiB bank, and the backing store keeps the two lanes interleaved byte by byte, which is the order the

@@ -6098,20 +6098,57 @@ bool System::PreflightArcadeState(const SaveStateBuffer& buffer, const Arcade::S
 
   std::vector<Arcade::SaveState::NVRAMComponent> components;
   GetArcadeNVRAMComponents(&components);
-  bool nvram_matches = Arcade::SaveState::CompareNVRAM(components, metadata.nvram, nullptr);
+  std::vector<Arcade::SaveState::NVRAMMismatch> mismatches =
+    Arcade::SaveState::FindNVRAMMismatches(components, metadata.nvram);
+  std::vector<std::string_view> changed_files;
   for (const Arcade::SaveState::NVRAMComponent& component : components)
   {
     if (!component.file || !component.file->CheckDiskUnchanged(component.id, nullptr))
-      nvram_matches = false;
+      changed_files.push_back(component.id);
   }
 
-  if (!nvram_matches)
+  if (mismatches.empty() && changed_files.empty())
+    return true;
+
+  // When only removable media (memory cards) differ, they are named; anything else is the cabinet's own NVRAM.
+  const auto media_name = [](std::string_view id) { return s_arcade_machine_handler->GetRemovableMediaName(id); };
+  if (std::any_of(changed_files.begin(), changed_files.end(),
+                  [&](std::string_view id) { return media_name(id).empty(); }) ||
+      std::any_of(mismatches.begin(), mismatches.end(), [&](const auto& m) { return media_name(m.id).empty(); }))
   {
     Error::SetStringView(error, TRANSLATE_SV("System", ARCADE_NVRAM_MISMATCH_MESSAGE));
     return false;
   }
 
-  return true;
+  std::string message;
+  for (const std::string_view id : changed_files)
+  {
+    message += fmt::format(TRANSLATE_FS("System", "The {} file was changed outside ArcadeDuck since it was inserted. "),
+                           media_name(id));
+  }
+  for (const Arcade::SaveState::NVRAMMismatch& mismatch : mismatches)
+  {
+    const std::string name = media_name(mismatch.id);
+    switch (mismatch.kind)
+    {
+      case Arcade::SaveState::NVRAMMismatch::Kind::MissingNow:
+        message +=
+          fmt::format(TRANSLATE_FS("System", "This save state expects the {}, but no card is inserted. "), name);
+        break;
+      case Arcade::SaveState::NVRAMMismatch::Kind::AddedNow:
+        message +=
+          fmt::format(TRANSLATE_FS("System", "This save state was made without the {}; eject it first. "), name);
+        break;
+      case Arcade::SaveState::NVRAMMismatch::Kind::Contents:
+        message += fmt::format(TRANSLATE_FS("System", "The {} is a different card, or the game has written to it since "
+                                                      "this save state was made. "),
+                               name);
+        break;
+    }
+  }
+  message += TRANSLATE_SV("System", "Loading has been blocked to protect the card's data.");
+  Error::SetStringView(error, message);
+  return false;
 }
 
 bool System::LoadArcadeState(const char* path, Error* error)

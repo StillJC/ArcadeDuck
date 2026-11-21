@@ -596,6 +596,11 @@ public:
     KonamiSystem573::GetNVRAMComponents(components);
   }
 
+  std::string GetRemovableMediaName(std::string_view nvram_id) const override
+  {
+    return KonamiSystem573::GetMemoryCardName(nvram_id);
+  }
+
   bool CanSaveState(Error* error) const override { return KonamiSystem573::CanSaveState(error); }
 
   bool CanLoadState(Error* error) const override { return KonamiSystem573::CanLoadState(error); }

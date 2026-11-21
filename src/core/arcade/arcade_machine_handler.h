@@ -79,6 +79,10 @@ public:
   /// Lists every persistent NVRAM component. Contents must be the live device memory, not the disk copy.
   virtual void GetNVRAMComponents(std::vector<SaveState::NVRAMComponent>* components) const {}
 
+  /// The player-facing name of an NVRAM component that is removable media, such as a memory card; empty for the
+  /// board's own storage.
+  virtual std::string GetRemovableMediaName(std::string_view nvram_id) const { return {}; }
+
   /// Refuses saving while the board is in a condition that cannot be captured, such as an active network link.
   virtual bool CanSaveState(Error* error) const { return true; }
 

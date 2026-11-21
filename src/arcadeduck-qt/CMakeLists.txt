@@ -126,6 +126,8 @@ set(SRCS
   settingswindow.h
   settingswindow.ui
   settingwidgetbinder.h
+  memorycardsettingswidget.cpp
+  memorycardsettingswidget.h
   systemlinksettingswidget.cpp
   systemlinksettingswidget.h
   setupwizarddialog.cpp

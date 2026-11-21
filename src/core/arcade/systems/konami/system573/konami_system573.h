@@ -313,8 +313,39 @@ void GenerateAudioFrame(s32* left, s32* right);
 // Silences the mixed board output (SPU, CD audio and the digital I/O board) while OUT0's amplifier enable is clear.
 void ApplyAmplifierEnable(s32* left, s32* right);
 
-// Save states. NVRAM is the flash, the PC cards, the timekeeper's RAM and the security cassettes; the installed
-// software lives in the flash, so a state only loads over the same installation.
+// Memory cards in the GE885 reader's two ports, numbered from 0 (Player 1). The game's [ArcadeSystem573] MemoryCard1
+// and MemoryCard2 settings name the card each port holds at power-on; insertion and ejection while running use the
+// same names. Ejecting stores the card's writes first and keeps the card when they cannot be stored. These run on the
+// CPU thread and report their outcome on screen.
+[[nodiscard]] bool GameHasMemoryCardReader(const Arcade::Database::GameDefinition& game);
+[[nodiscard]] bool HasMemoryCardReader();
+// The file of the card in a port, if one is inserted.
+[[nodiscard]] std::optional<std::string> GetInsertedMemoryCard(u32 slot);
+bool InsertMemoryCard(u32 slot, std::string_view path);
+bool EjectMemoryCard(u32 slot);
+// Ejects the card in a port, or inserts the one the game's settings name.
+void ToggleMemoryCard(u32 slot);
+// Why the inserted card in a port could not be saved, while its last save attempt has failed.
+struct MemoryCardSaveFailure
+{
+  std::string reason;
+  // Another program changed the file after it was inserted; saving again fails until the file is restored or
+  // replaced with ReplaceMemoryCardFile().
+  bool changed_externally = false;
+  // The file holding the game's unsaved data, once one has been written.
+  std::string recovery_path;
+};
+[[nodiscard]] std::optional<MemoryCardSaveFailure> GetMemoryCardSaveFailure(u32 slot);
+// Overwrites a card file that another program changed with the game's data. The other program's file is first kept
+// beside it as <card>.external.mcd.
+bool ReplaceMemoryCardFile(u32 slot, Error* error);
+// "Player 1 memory card" for the save-state NVRAM component of a port; empty for other components.
+[[nodiscard]] std::string GetMemoryCardName(std::string_view nvram_id);
+// Writes a formatted, empty PlayStation memory card image.
+bool CreateBlankMemoryCard(std::string_view path, Error* error);
+
+// Save states. NVRAM is the flash, the PC cards, the timekeeper's RAM, the security cassettes and the memory cards;
+// the installed software lives in the flash, so a state only loads over the same installation.
 void GetNVRAMComponents(std::vector<Arcade::SaveState::NVRAMComponent>* components);
 // The machine was started to install software (from the CD-ROM or with the install cassette). Saving is refused
 // until it runs the installed game.
