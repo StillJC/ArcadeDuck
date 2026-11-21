@@ -3385,6 +3385,20 @@ bool System::ReadAndDecompressStateData(std::FILE* fp, std::span<u8> dst, u32 fi
   }
 }
 
+// Writes a copy of an existing save to its .bak name. The save itself stays at its path until a new one replaces it.
+// The copy is a new file, so it stays writable when the save is read-only and the next backup can replace it.
+static void BackupSaveStateFile(const char* path)
+{
+  const std::string backup_path = Path::ReplaceExtension(path, "bak");
+  Error error;
+  const std::optional<DynamicHeapArray<u8>> data = FileSystem::ReadBinaryFile(path, &error);
+  if (!data.has_value() || !FileSystem::WriteAtomicRenamedFile(backup_path, data->data(), data->size(), &error))
+  {
+    WARNING_LOG("Failed to back up save state '{}' to '{}': {}", Path::GetFileName(path),
+                Path::GetFileName(backup_path), error.GetDescription());
+  }
+}
+
 bool System::SaveState(const char* path, Error* error, bool backup_existing_save)
 {
   if (!CheckSaveStateSupport(error))
@@ -3401,33 +3415,14 @@ bool System::SaveState(const char* path, Error* error, bool backup_existing_save
 
   // TODO: Do this on a thread pool
 
-  // The previous save moves to the backup name; if the new one cannot be written, it moves back.
-  std::string backup_filename;
+  // The previous save stays at its path until the new file is complete; the backup is a copy.
   if (backup_existing_save && FileSystem::FileExists(path))
-  {
-    Error backup_error;
-    backup_filename = Path::ReplaceExtension(path, "bak");
-    if (!FileSystem::RenamePath(path, backup_filename.c_str(), &backup_error))
-    {
-      ERROR_LOG("Failed to rename save state backup '{}': {}", Path::GetFileName(backup_filename),
-                backup_error.GetDescription());
-      backup_filename.clear();
-    }
-  }
-  const auto restore_backup = [&backup_filename, path]() {
-    Error restore_error;
-    if (!backup_filename.empty() && !FileSystem::RenamePath(backup_filename.c_str(), path, &restore_error))
-    {
-      ERROR_LOG("Failed to restore save state backup '{}': {}", Path::GetFileName(backup_filename),
-                restore_error.GetDescription());
-    }
-  };
+    BackupSaveStateFile(path);
 
   auto fp = FileSystem::CreateAtomicRenamedFile(path, "wb", error);
   if (!fp)
   {
     Error::AddPrefixFmt(error, "Cannot open '{}': ", Path::GetFileName(path));
-    restore_backup();
     return false;
   }
 
@@ -3436,14 +3431,12 @@ bool System::SaveState(const char* path, Error* error, bool backup_existing_save
   if (!SaveStateBufferToFile(buffer, fp.get(), error, g_settings.save_state_compression))
   {
     FileSystem::DiscardAtomicRenamedFile(fp);
-    restore_backup();
     return false;
   }
 
   if (!FileSystem::CommitAtomicRenamedFile(fp, error))
   {
     Error::AddPrefixFmt(error, "Cannot replace '{}': ", Path::GetFileName(path));
-    restore_backup();
     return false;
   }
 
@@ -5760,11 +5753,8 @@ bool System::SaveArcadeState(const char* path, s32 slot, std::string_view label,
     return false;
 
   // The previous save stays at its path until the new file is complete; the backup is a copy.
-  if (backup_existing_save && exists &&
-      !FileSystem::CopyFilePath(path, Path::ReplaceExtension(path, "bak").c_str(), true))
-  {
-    WARNING_LOG("Failed to copy save state backup for '{}'.", Path::GetFileName(path));
-  }
+  if (backup_existing_save && exists)
+    BackupSaveStateFile(path);
 
   auto fp = FileSystem::CreateAtomicRenamedFile(path, "wb", error);
   if (!fp)
