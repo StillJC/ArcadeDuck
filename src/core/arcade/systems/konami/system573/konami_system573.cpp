@@ -302,9 +302,11 @@ constexpr std::array<InputBit, 20> DMX_INPUTS = {{
 }};
 
 // Three congas (left, centre, right) with three pads each; every pad has two sensors, spread over IN1-IN3. The
-// second coin switch line carries one of the right conga's sensors.
-constexpr std::array<InputBit, 20> MAMBOAGG_INPUTS = {{
+// second coin switch line carries one of the right conga's sensors. Start and the select buttons stay on the first
+// player's start and left/right lines.
+constexpr std::array<InputBit, 22> MAMBOAGG_INPUTS = {{
   {BASE_IO_MISC, 8, 0, "Coin"},          {BASE_IO_JAMMA, 15, 0, "Start"},
+  {BASE_IO_JAMMA, 8, 0, "SelectLeft"},   {BASE_IO_JAMMA, 9, 0, "SelectRight"},
   {BASE_IO_JAMMA, 13, 0, "Button1"},     {BASE_IO_JAMMA, 7, 0, "Button1"},
   {BASE_IO_JAMMA, 11, 0, "Button2"},     {BASE_IO_JAMMA, 2, 0, "Button2"},
   {BASE_IO_MISC, 9, 0, "Button3"},       {BASE_IO_JAMMA, 5, 0, "Button3"},

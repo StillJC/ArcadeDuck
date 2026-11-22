@@ -649,6 +649,12 @@ controlLayouts:
       - key: "Sensor"
         displayName: "Right Conga Pad 3"
         kind: "button"
+      - key: "SelectLeft"
+        displayName: "Select Left"
+        kind: "button"
+      - key: "SelectRight"
+        displayName: "Select Right"
+        kind: "button"
 
   gtrfrks_guitar:
     displayName: "Guitar Freaks Guitar"
