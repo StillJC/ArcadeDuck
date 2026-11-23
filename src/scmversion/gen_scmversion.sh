@@ -73,12 +73,11 @@ echo "Writing ${VERSION_FILE} for ${HASH}..."
 
 cat > "$VERSION_FILE" << EOF_SCM
 ${SIGNATURE_LINE}
-#include "arcadeduck_version.h"
 const char* g_scm_hash_str = "${HASH}";
 const char* g_scm_branch_str = "${BRANCH}";
 const char* g_scm_tag_str = "${TAG}";
 const char* g_scm_date_str = "${DATE}";
 const char* g_scm_build_str = "${BUILD}";
 const char* g_scm_version_id_str = "${VERSION}-build${BUILD}-g${SHORT_HASH}${DIRTY_SUFFIX}";
-const char* g_scm_version_str = ARCADEDUCK_PRODUCT_NAME " v${VERSION} (Build ${BUILD}, g${SHORT_HASH}${DIRTY_SUFFIX})";
+const char* g_scm_version_str = "ArcadeDuck v${VERSION} (Build ${BUILD}, g${SHORT_HASH}${DIRTY_SUFFIX})";
 EOF_SCM

@@ -75,14 +75,13 @@ EXIT /B 0
 
 ECHO Updating %VERSIONFILE% for %HASH%...
 (ECHO %SIGNATURELINE%
-ECHO #include "arcadeduck_version.h"
 ECHO const char* g_scm_hash_str = "%HASH%";
 ECHO const char* g_scm_branch_str = "%BRANCH%";
 ECHO const char* g_scm_tag_str = "%TAG%";
 ECHO const char* g_scm_date_str = "%CDATE%";
 ECHO const char* g_scm_build_str = "%BUILD%";
 ECHO const char* g_scm_version_id_str = "%VERSION%-build%BUILD%-g%SHORT_HASH%%DIRTY_SUFFIX%";
-ECHO const char* g_scm_version_str = ARCADEDUCK_PRODUCT_NAME " v%VERSION% (Build %BUILD%, g%SHORT_HASH%%DIRTY_SUFFIX%)";
+ECHO const char* g_scm_version_str = "ArcadeDuck v%VERSION% (Build %BUILD%, g%SHORT_HASH%%DIRTY_SUFFIX%)";
 )>%VERSIONFILE%
 
 EXIT /B 0
