@@ -33,6 +33,9 @@ public:
   void Reset();
   PacketResult ProcessPacket(std::span<const u8> packet);
 
+  // Quiz panels wire their four answer buttons to the player's UP/DOWN/LEFT/RIGHT switch inputs.
+  void SetButtonsOnDirectionLines(bool enabled) { m_buttons_on_direction_lines = enabled; }
+
   bool SetLEDFirmware(std::span<const u8> firmware);
   void ResetLED();
   void AdvanceLED(u32 source_clocks, u32 source_clock_hz);
@@ -55,7 +58,7 @@ public:
   void SaveLEDFlash();
 
   // Whether a save state can be taken now. With the LED PCB running, saving waits until:
-  //   - the LED C77 has answered the profile handshake,
+  //   - the LED C77 has answered the profile handshake, or a status (71/04) that closed setup without one,
   //   - the LED data is in place: the game has switched the LED to display mode (71/08) since the last upload
   //     that changed the flash (first-boot installation ends this way; an installed board goes straight to
   //     display mode), or every committed upload since the handshake rewrote identical data,
@@ -74,8 +77,35 @@ public:
   // The Cyber Lead board attached to the running machine, used for LED presentation.
   static NamcoCyberLead* GetActive();
   static void SetActive(NamcoCyberLead* device);
+  static bool IsLEDHardwareActive();
 
-  // True for database games whose cabinet uses the Cyber Lead I/O board.
+  // What the game software does with the LED board (database property cyberLeadLed).
+  enum class LEDCapability : u8
+  {
+    None,    // no LED commands; the panel can only play the board's factory display
+    Upload,  // installs its own LED data (71/02, 71/05, 71/06, 71/08)
+    Enable,  // closes LED setup without an upload (71/04), selecting the factory display
+    Control, // selects scenes with 71/01 control bytes without a profile
+  };
+
+  // Whether the game runs in a Cyber Lead cabinet. Native titles use the CL1-I/OB as their normal I/O board
+  // (ioBoard: cyberlead); compatible titles (cyberLeadCabinet: compatible) keep their own I/O unless Cyber Lead LED
+  // hardware emulation is enabled, which attaches the cabinet's CL1-I/OB and LED PCB.
+  enum class CabinetSupport : u8
+  {
+    None,
+    Native,
+    Compatible,
+  };
+
+  static LEDCapability GetLEDCapability(std::string_view serial);
+  static CabinetSupport GetCabinetSupport(std::string_view serial);
+
+  // Whether the CL1-I/OB JVS node is attached for this game. Native titles always have it, even with the LED
+  // hardware disabled; compatible titles only when the LED hardware is enabled.
+  static bool IsCabinetAttached(std::string_view serial, bool led_hardware_enabled);
+
+  // True for database games that can run in a Cyber Lead cabinet.
   static bool IsCyberLeadGame(std::string_view serial);
 
 private:
@@ -165,6 +195,7 @@ private:
   bool LEDReplyAccepted() const;
 
   u8 m_address = UINT8_C(0xFF);
+  bool m_buttons_on_direction_lines = false;
   std::array<u16, 2> m_coin_counter{};
   std::array<u16, 2> m_coin_used{};
   std::array<bool, 2> m_coin_previous{};

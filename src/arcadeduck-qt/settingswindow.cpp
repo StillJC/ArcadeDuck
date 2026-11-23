@@ -25,6 +25,7 @@
 
 #include "core/achievements.h"
 #include "core/arcade/arcade_control_registry.h"
+#include "core/arcade/arcade_input.h"
 #include "core/arcade/arcade_database.h"
 #include "core/arcade/devices/jvs/namco_cyberlead.h"
 #include "core/game_database.h"
@@ -34,6 +35,7 @@
 #include "util/ini_settings_interface.h"
 
 #include "common/assert.h"
+#include "common/error.h"
 #include "common/file_system.h"
 #include "common/log.h"
 
@@ -397,10 +399,60 @@ QWidget* SettingsWindow::createArcadeOperatorPage()
   }
   else if (has_cyber_lead_led)
   {
-    description->setText(tr("Namco Cyber Lead cabinet LED panel (96 x 16 dot matrix).\n"
+    using Arcade::JVS::NamcoCyberLead;
+    const NamcoCyberLead::CabinetSupport cabinet_support = NamcoCyberLead::GetCabinetSupport(m_game_serial);
+
+    QString led_behavior;
+    switch (NamcoCyberLead::GetLEDCapability(m_game_serial))
+    {
+      case NamcoCyberLead::LEDCapability::Upload:
+        led_behavior = tr("This game installs its own LED graphics into the panel. Some games first ask the operator "
+                          "whether to transfer them; if the transfer is declined, the panel keeps the board's factory "
+                          "display.");
+        break;
+      case NamcoCyberLead::LEDCapability::Enable:
+        led_behavior = tr("This game enables the panel without installing graphics, so the panel plays the Cyber "
+                          "Lead board's factory display.");
+        break;
+      case NamcoCyberLead::LEDCapability::Control:
+        led_behavior = tr("This game selects the panel's scenes directly without installing graphics.");
+        break;
+      case NamcoCyberLead::LEDCapability::None:
+        led_behavior = tr("This game sends no LED commands. In a Cyber Lead cabinet the panel plays the board's "
+                          "factory display (cabinet default) once the I/O board's own setup timeout expires, about a "
+                          "minute after the game addresses the cabinet's JVS I/O.");
+        break;
+    }
+
+    description->setText(tr("Namco Cyber Lead cabinet LED panel (96 x 16 dot matrix). %1\n"
                             "Attached modes reserve space above or below the game image. Separate Window can be "
                             "placed on another monitor. The firmware-backed display needs namco_cyberlead_led.zip "
-                            "(or loose cl1-leda.ic5) in the BIOS folder."));
+                            "(or loose cl1-leda.ic5) in the BIOS folder.")
+                           .arg(led_behavior));
+
+    QCheckBox* hardware_check = new QCheckBox(group);
+    hardware_check->setChecked(
+      getBoolValue("ArcadeMachine", "NamcoSystem12CyberLeadLEDHardwareEnabled", false).value_or(false));
+    connect(hardware_check, &QCheckBox::toggled, this, [this](bool checked) {
+      setBoolSettingValue("ArcadeMachine", "NamcoSystem12CyberLeadLEDHardwareEnabled", checked);
+    });
+    const QString hardware_label = tr("Enable LED Hardware Emulation:");
+    form->addRow(hardware_label, hardware_check);
+    if (cabinet_support == NamcoCyberLead::CabinetSupport::Compatible)
+    {
+      registerWidgetHelp(hardware_check, hardware_label, tr("Disabled"),
+                         tr("Connects the game to a Namco Cyber Lead cabinet's JVS I/O board and runs its LED firmware "
+                            "board. When disabled the game keeps its original I/O. On System 12 the cabinet's JVS "
+                            "controls replace the motherboard inputs; on System 10 the game decides whether it reads "
+                            "the cabinet's JVS controls or its own board inputs. ArcadeDuck drives both from the same "
+                            "controller bindings. Restart the game after changing this setting."));
+    }
+    else
+    {
+      registerWidgetHelp(hardware_check, hardware_label, tr("Disabled"),
+                         tr("Runs the Cyber Lead LED firmware board. Restart the game after changing this setting. "
+                            "Cabinet JVS controls remain available when it is disabled."));
+    }
 
     QComboBox* mode_combo = new QComboBox(group);
     mode_combo->addItem(tr("Off"), 0);
@@ -515,11 +567,19 @@ QWidget* SettingsWindow::createArcadeOperatorPage()
     registerWidgetHelp(fullscreen_check, fullscreen_label, tr("Unchecked"),
                        tr("Makes the separate Cyber Lead LED window frameless and fills the selected monitor."));
 
-    const auto update_separate_window_options = [mode_combo, monitor_combo, fullscreen_check]() {
-      const bool enabled = mode_combo->currentData().toInt() == 3;
-      monitor_combo->setEnabled(enabled);
-      fullscreen_check->setEnabled(enabled);
+    const auto update_separate_window_options = [hardware_check, mode_combo, size_combo, color_combo,
+                                                 mode_a_binding, mode_b_binding, monitor_combo, fullscreen_check]() {
+      const bool hardware_enabled = hardware_check->isChecked();
+      mode_combo->setEnabled(hardware_enabled);
+      size_combo->setEnabled(hardware_enabled);
+      color_combo->setEnabled(hardware_enabled);
+      mode_a_binding->setEnabled(hardware_enabled);
+      mode_b_binding->setEnabled(hardware_enabled);
+      const bool separate_window = hardware_enabled && mode_combo->currentData().toInt() == 3;
+      monitor_combo->setEnabled(separate_window);
+      fullscreen_check->setEnabled(separate_window);
     };
+    connect(hardware_check, &QCheckBox::toggled, this, update_separate_window_options);
     connect(mode_combo, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
             [this, mode_combo, update_separate_window_options](int index) {
               setIntSettingValue("ArcadeMachine", "NamcoSystem12CyberLeadLEDMode",
@@ -566,7 +626,7 @@ QWidget* SettingsWindow::createArcadeControlsPage()
       INISettingsInterface profile_settings(System::GetInputProfilePath(legacy_profile_name));
       if (FileSystem::FileExists(profile_settings.GetFileName().c_str()) && profile_settings.Load())
       {
-        ControllerSettingsWindow::copyArcadeControllerConfiguration(m_sif.get(), profile_settings, profile);
+        ArcadeInput::CopyControllerConfiguration(m_sif.get(), profile_settings, profile);
         copied_legacy_profile = true;
       }
     }
@@ -574,7 +634,7 @@ QWidget* SettingsWindow::createArcadeControlsPage()
     if (!copied_legacy_profile)
     {
       const auto lock = Host::GetSettingsLock();
-      ControllerSettingsWindow::copyArcadeControllerConfiguration(
+      ArcadeInput::CopyControllerConfiguration(
         m_sif.get(), *Host::Internal::GetBaseSettingsLayer(), profile);
     }
   }
@@ -1163,7 +1223,7 @@ void SettingsWindow::openGamePropertiesDialog(const std::string& path, const std
     arcade_game = Arcade::Database::IdentifyArchive(path);
 
   const std::string real_serial = arcade_game ? arcade_game->id : serial;
-  std::string ini_filename = System::GetGameSettingsPath(real_serial);
+  const std::string ini_filename = System::GetGameSettingsPath(real_serial);
 
   // Reuse an existing dialog for the same per-set settings file.
   for (SettingsWindow* dialog : s_open_game_properties_dialogs)
@@ -1179,9 +1239,13 @@ void SettingsWindow::openGamePropertiesDialog(const std::string& path, const std
     }
   }
 
-  std::unique_ptr<INISettingsInterface> sif = std::make_unique<INISettingsInterface>(std::move(ini_filename));
-  if (FileSystem::FileExists(sif->GetFileName().c_str()))
-    sif->Load();
+  Error error;
+  std::unique_ptr<INISettingsInterface> sif = System::LoadGameSettings(real_serial, &error);
+  if (!sif)
+  {
+    Host::ReportErrorAsync(tr("Game Settings Error").toStdString(), error.GetDescription());
+    return;
+  }
 
   SettingsWindow* dialog = new SettingsWindow(path, real_serial, nullptr, std::move(sif));
   dialog->show();

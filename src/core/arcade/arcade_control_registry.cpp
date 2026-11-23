@@ -22,10 +22,8 @@ constexpr std::array<ArcadeControllerTypeInfo, 8> s_controller_type_infos = {{
   {ArcadeControllerType::Turntable, "turntable", "beatmania IIDX Controls", "turntable"},
 }};
 
-constexpr std::array<std::pair<std::string_view, std::string_view>, 7> s_layout_aliases = {{
+constexpr std::array<std::pair<std::string_view, std::string_view>, 5> s_layout_aliases = {{
   {"glpracr2", "glpracr"},
-  {"tekken3", "tekken"},
-  {"tektagt", "tekken"},
   {"sfex2", "sfex"},
   {"fgtlayer", "sfex"},
   {"soulclbr", "souledge"},
