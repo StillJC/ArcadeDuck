@@ -119,9 +119,6 @@ bool GameList::GetArcadeListEntry(const std::string& path, Entry* entry)
     return false;
   }
 
-  if (!Arcade::Database::IsGameEnabled(*game))
-    return false;
-
   if (game->status == Arcade::Database::WorkingStatus::NotWorking)
   {
     INFO_LOG("ArcadeDatabase.GameList ignored_not_working set='{}' archive='{}'", game->id,
@@ -289,12 +286,6 @@ namespace GameList {
 static void CollapseArcadeCloneEntries()
 {
   std::unique_lock lock(s_mutex);
-  s_entries.erase(std::remove_if(s_entries.begin(), s_entries.end(), [](const Entry& entry) {
-                    const Arcade::Database::GameDefinition* const game = Arcade::Database::GetGame(entry.serial);
-                    return !game || !Arcade::Database::IsGameEnabled(*game);
-                  }),
-                  s_entries.end());
-
   std::vector<std::string_view> visible_parent_ids;
   s_gnet_game_paths.clear();
   for (const Entry& entry : s_entries)

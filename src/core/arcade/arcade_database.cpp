@@ -1432,24 +1432,6 @@ const GameDefinition* GetGame(std::string_view id)
   return (iterator != s_game_lookup.end()) ? &s_games[iterator->second] : nullptr;
 }
 
-bool IsGameEnabled(const GameDefinition& game)
-{
-  if (game.system_id == "konami_twinkle")
-    return true;
-  if (game.system_id != "konami_system573")
-    return false;
-
-  static constexpr std::array<std::string_view, 8> rhythm_profiles = {
-    "ddr", "ddrsolo", "ddrkara", "gtrfrks", "drmn", "dmx", "mamboagg", "mrtlbeat"};
-  for (const Property& property : game.properties)
-  {
-    if (property.name == "inputProfile")
-      return std::find(rhythm_profiles.begin(), rhythm_profiles.end(), property.value) != rhythm_profiles.end();
-  }
-
-  return false;
-}
-
 std::vector<const GameDefinition*> GetClones(std::string_view parent_id)
 {
   EnsureLoaded();
