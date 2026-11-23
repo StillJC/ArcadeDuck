@@ -3,6 +3,8 @@
 
 #include "core/arcade/devices/video/jlip_player.h"
 
+#include "util/state_wrapper.h"
+
 #include "common/log.h"
 
 #include <algorithm>
@@ -161,6 +163,15 @@ void Device::SendReply(ReplyStatus status)
   reply[FRAME_STATUS] = static_cast<u8>(status);
   reply[FRAME_CHECKSUM] = CalculateChecksum(reply.data());
   m_reply_handler(reply);
+}
+
+bool Device::DoState(StateWrapper& sw)
+{
+  sw.DoArray(m_frame.data(), m_frame.size());
+  sw.Do(&m_frame_length);
+  if (!DiscPlayer::DoState(sw, m_state) || (sw.IsReading() && m_frame_length > FRAME_SIZE))
+    return false;
+  return !sw.HasError();
 }
 
 } // namespace JlipPlayer

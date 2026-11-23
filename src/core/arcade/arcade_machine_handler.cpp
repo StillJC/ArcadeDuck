@@ -326,6 +326,31 @@ public:
     return KonamiTwinkle::Initialize(*m_bios, *m_content, GetContextPersistenceDirectory(context), error);
   }
 
+  bool SupportsSaveStates(const Database::GameDefinition& game) const override { return true; }
+
+  u32 GetStateVersion() const override { return 1; }
+
+  // Version 74 added the RF5C400 RAM below the wave RAM, which the sound CPU only fills at boot. An older state would
+  // resume with the coin and system voices silent.
+  u32 GetOldestLoadableSaveStateVersion() const override { return 74; }
+
+  // The RF5C400 mix already runs close to full scale (8th Style gameplay about -13 dBFS RMS with peaks over it), so
+  // a boost only drives the host limiter.
+  s32 GetHostOutputGainDB() const override { return 0; }
+
+  void GetNVRAMComponents(std::vector<SaveState::NVRAMComponent>* components) const override
+  {
+    KonamiTwinkle::GetNVRAMComponents(components);
+  }
+
+  bool CanSaveState(Error* error) const override { return KonamiTwinkle::CanSaveState(error); }
+
+  bool CanLoadState(Error* error) const override { return KonamiTwinkle::CanLoadState(error); }
+
+  size_t GetExtraStateSize() const override { return KonamiTwinkle::GetExtraStateSize(); }
+
+  bool DoState(StateWrapper& sw) override { return KonamiTwinkle::DoState(sw); }
+
   const BIOS::Image* GetBIOSImageForSystemIdentity() const override
   {
     return m_bios.has_value() ? &m_bios.value() : nullptr;
@@ -382,20 +407,19 @@ public:
 
     KonamiSystem573::LogSetContent(*m_storage, *m_peripherals);
 
-    // The drive holds one disc. Sets released with a separate installation disc are installed from it before they
-    // are played: with the install cassette where the set has one and the system starting from the CD-ROM drive, the
-    // game's own installer writes the flash, then the runtime disc is played from flash. An install disc that is an
-    // upgrade kit goes on with the game cassette, over the base software the runtime disc installs with the install
-    // cassette. With Disc = auto the installed software decides how the machine is set up; Disc = runtime or install
-    // leave the cassette and the startup device to their own settings.
+    // Installation uses either the runtime CD or a separate install disc, with the install cassette where present.
+    // Upgrade kits use the game cassette after the base software has been installed from the runtime CD.
+    // Disc = auto selects the cassette and startup device from the installed revision; runtime/install use the settings.
     std::string_view disc_role = "runtime";
     bool automatic = false;
     KonamiSystem573::PendingInstall pending = KonamiSystem573::PendingInstall::None;
     const bool has_install_disc = (Database::GetMediaByRole(*context.game_definition, "install") != nullptr);
+    const bool has_install_cassette = (m_storage->install_cassette.type != KonamiSystem573::SecurityDeviceType::None &&
+                                       !m_storage->install_cassette.image.empty());
     const std::string disc_setting = Host::GetBaseStringSettingValue("ArcadeSystem573", "Disc", "auto");
     if (StringUtil::EqualNoCase(disc_setting, "auto"))
     {
-      automatic = has_install_disc;
+      automatic = has_install_disc || has_install_cassette;
       if (automatic)
       {
         const std::optional<KonamiSystem573::PendingInstall> install = KonamiSystem573::GetPendingInstall(
@@ -406,7 +430,8 @@ public:
         pending = *install;
         if (pending != KonamiSystem573::PendingInstall::None)
         {
-          disc_role = (pending == KonamiSystem573::PendingInstall::BaseSoftware) ? "runtime" : "install";
+          if (has_install_disc && pending != KonamiSystem573::PendingInstall::BaseSoftware)
+            disc_role = "install";
           INFO_LOG("System 573 set '{}' is not installed; starting the installer on its {} disc.",
                    context.canonical_game_id, disc_role);
           Host::AddOSDMessage("The game is not installed yet: starting its installer. Start the game again once the "
@@ -432,8 +457,6 @@ public:
     }
 
     // The connector takes one cassette. Playing uses the game's own; installing from CD needs the install one.
-    const bool has_install_cassette = (m_storage->install_cassette.type != KonamiSystem573::SecurityDeviceType::None &&
-                                       !m_storage->install_cassette.image.empty());
     m_inserted_cassette = KonamiSystem573::InsertedCassette::Game;
     m_startup_device = KonamiSystem573::StartupDevice::Flash;
     if (automatic)
@@ -555,10 +578,45 @@ public:
       return false;
     }
 
+    // Installing runs from the CD-ROM or with the install cassette, and writes the flash a state is matched against.
+    KonamiSystem573::SetInstallSession(m_startup_device == KonamiSystem573::StartupDevice::CDROM ||
+                                       m_inserted_cassette == KonamiSystem573::InsertedCassette::Install);
+
     VERBOSE_LOG("KonamiSystem573.Loader dispatch_ready canonical_set='{}' profile='{}' bios_variant='{}'",
                 context.canonical_game_id, context.game_definition->hardware_profile, m_bios_variant);
     return true;
   }
+
+  bool SupportsSaveStates(const Database::GameDefinition& game) const override { return true; }
+
+  u32 GetStateVersion() const override { return 1; }
+
+  // Version 73 is also the System 12 settings DAC format, without the per-block MDEC state that the Rhythm Test
+  // Builds wrote in their System 573 version 73 states, so the two cannot be told apart.
+  u32 GetOldestLoadableSaveStateVersion() const override { return 74; }
+
+  void GetNVRAMComponents(std::vector<SaveState::NVRAMComponent>* components) const override
+  {
+    KonamiSystem573::GetNVRAMComponents(components);
+  }
+
+  std::string GetRemovableMediaName(std::string_view nvram_id) const override
+  {
+    return KonamiSystem573::GetMemoryCardName(nvram_id);
+  }
+
+  bool CanSaveState(Error* error) const override { return KonamiSystem573::CanSaveState(error); }
+
+  bool CanLoadState(Error* error) const override { return KonamiSystem573::CanLoadState(error); }
+
+  bool IsSaveReadinessPending(std::string* message) const override
+  {
+    return KonamiSystem573::IsSaveReadinessPending(message);
+  }
+
+  size_t GetExtraStateSize() const override { return KonamiSystem573::GetExtraStateSize(); }
+
+  bool DoState(StateWrapper& sw) override { return KonamiSystem573::DoState(sw); }
 
   const BIOS::Image* GetBIOSImageForSystemIdentity() const override
   {

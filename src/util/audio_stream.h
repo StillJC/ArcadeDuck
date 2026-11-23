@@ -28,6 +28,7 @@ enum class AudioBackend : u8
   Null,
   Cubeb,
   SDL,
+  WASAPIExclusive,
   Count
 };
 
@@ -247,6 +248,11 @@ private:
                                                              Error* error);
   static std::unique_ptr<AudioStream> CreateSDLAudioStream(u32 sample_rate, const AudioStreamParameters& parameters,
                                                            Error* error);
+#ifdef _WIN32
+  static std::unique_ptr<AudioStream> CreateWASAPIExclusiveAudioStream(u32 sample_rate,
+                                                                       const AudioStreamParameters& parameters,
+                                                                       const char* device_name, Error* error);
+#endif
 
   ALWAYS_INLINE bool IsExpansionEnabled() const { return m_parameters.expansion_mode != AudioExpansionMode::Disabled; }
   ALWAYS_INLINE bool IsStretchEnabled() const { return m_parameters.stretch_mode != AudioStretchMode::Off; }
@@ -270,6 +276,8 @@ private:
   u32 LowLatencyGetEffectiveTargetFrames() const;
   u32 LowLatencyGetBackendQuantumFrames() const;
   u32 LowLatencyGetMaximumTargetFrames() const;
+  u32 LowLatencyGetFloorTargetFrames() const;
+  void LowLatencyDecayTarget();
   void LowLatencyObserveCallback(u32 num_frames);
   void LowLatencyHandleUnderrun(u32 available_frames, u32 requested_frames);
 
@@ -293,7 +301,11 @@ private:
   u32 m_low_latency_adaptive_promotions = 0;
 
   u64 m_low_latency_underrun_window_start_time = 0;
-  u32 m_low_latency_underruns_in_window = 0;
+  u32 m_low_latency_underrun_seconds_in_window = 0;
+  u32 m_low_latency_underrun_last_second = 0;
+  u64 m_low_latency_last_underrun_time = 0; // Audio callback thread only.
+  u64 m_low_latency_last_decay_time = 0;    // Audio callback thread only.
+  float m_low_latency_decay_interval = 0.0f; // Audio callback thread only.
 
   void* m_soundtouch = nullptr;
 

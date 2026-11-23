@@ -8,6 +8,8 @@
 
 #include <array>
 
+class StateWrapper;
+
 namespace KonamiSystem573 {
 
 // Punch Mania punching pads.
@@ -31,6 +33,8 @@ public:
   void Update(const std::array<bool, NUM_PADS>& punched, u64 now);
 
   [[nodiscard]] SerialADC& GetADC() { return m_adc; }
+
+  bool DoState(StateWrapper& sw);
 
 private:
   void Advance(u64 now);

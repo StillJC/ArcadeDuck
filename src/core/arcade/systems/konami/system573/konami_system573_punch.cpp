@@ -3,6 +3,8 @@
 
 #include "core/arcade/systems/konami/system573/konami_system573_punch.h"
 
+#include "util/state_wrapper.h"
+
 #include <algorithm>
 
 namespace KonamiSystem573 {
@@ -64,6 +66,18 @@ void PunchPads::Advance(u64 now)
     // The potentiometer reads inverted against VREF.
     m_adc.SetChannel(pad, static_cast<u8>(255.0f - m_position[pad]));
   }
+}
+
+bool PunchPads::DoState(StateWrapper& sw)
+{
+  if (!m_adc.DoState(sw))
+    return false;
+  sw.Do(&m_last_update);
+  sw.DoArray(m_position.data(), m_position.size());
+  sw.DoArray(m_motor.data(), m_motor.size());
+  for (bool& punched : m_punched)
+    sw.Do(&punched);
+  return !sw.HasError();
 }
 
 } // namespace KonamiSystem573

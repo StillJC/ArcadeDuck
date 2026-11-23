@@ -11,6 +11,7 @@
 #include <vector>
 
 class Error;
+class StateWrapper;
 
 namespace KonamiSystem573 {
 
@@ -22,6 +23,9 @@ bool LoadPersistentImage(std::string_view path, size_t size, std::span<const u8>
 bool ReadPersistentImage(std::string_view path, size_t size, std::span<const u8> seed, std::vector<u8>* data,
                          Error* error);
 bool SavePersistentImage(std::string_view path, std::span<const u8> data, Error* error);
+
+// Formats a 128 KiB PlayStation memory card image as an empty card.
+void FormatMemoryCardImage(std::span<u8> image);
 
 // An array of Fujitsu 29F016A flash chips as wired on the System 573 main board and its PCMCIA cards.
 // The chips are used in pairs on a 16-bit bus (lower chip on D0-D7, upper chip on D8-D15). Each pair is a
@@ -47,6 +51,12 @@ public:
   // 'offset' is the byte offset inside the 4 MiB bank window. Widths of 1, 2 and 4 bytes are supported.
   [[nodiscard]] u32 Read(u32 bank, u32 offset, u32 width) const;
   void Write(u32 bank, u32 offset, u32 width, u32 value);
+
+  // True while every chip is in array-read mode, so no command sequence is part-way through.
+  [[nodiscard]] bool IsIdle() const;
+
+  // The command state of each chip. The contents are matched by fingerprint instead.
+  bool DoState(StateWrapper& sw);
 
 private:
   enum class State : u8
@@ -94,6 +104,14 @@ public:
 
   [[nodiscard]] u8 Read(u32 address) const;
   void Write(u32 address, u8 value);
+
+  // The battery-backed RAM without the clock registers. The clock follows the host time, so its registers are not
+  // persistent data for save-state matching.
+  [[nodiscard]] std::span<const u8> GetNVRAM() const { return std::span<const u8>(m_data.data(), NVRAM_SIZE); }
+
+  // The control register and the latched clock registers of an access in progress. The clock itself keeps running on
+  // the host time, as it does while the cabinet is off.
+  bool DoState(StateWrapper& sw);
 
 private:
   static constexpr u32 REG_CONTROL = 0x1ff8;

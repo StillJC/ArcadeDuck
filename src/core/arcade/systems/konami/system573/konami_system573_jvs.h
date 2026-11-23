@@ -10,6 +10,8 @@
 #include <span>
 #include <vector>
 
+class StateWrapper;
+
 namespace KonamiSystem573 {
 
 enum class JVSDeviceType : u8
@@ -34,11 +36,24 @@ public:
   static constexpr u32 PAYLOAD_SIZE_MAX = 255;
   // Sync, destination and length followed by the payload and its checksum.
   static constexpr u32 PACKET_SIZE_MAX = 3 + PAYLOAD_SIZE_MAX;
+  // The reader's two PlayStation memory card ports. A card holds 1024 sectors of 128 bytes.
+  static constexpr u32 MEMORY_CARD_SLOTS = 2;
+  static constexpr u32 MEMORY_CARD_SIZE = 0x20000;
 
   void Reset();
   // Adds a node to the end of the chain. Nodes come up unassigned. A memory card reader can have a security plate
   // fitted to its first plate connector (CN63).
   void AddDevice(JVSDeviceType type, bool security_plate = false);
+
+  // Inserts a card image (MEMORY_CARD_SIZE bytes) into a reader port, or removes the card with an empty image.
+  void SetMemoryCard(u32 slot, std::vector<u8> data);
+  [[nodiscard]] bool HasMemoryCard(u32 slot) const { return m_cards[slot].has_value(); }
+  [[nodiscard]] std::span<const u8> GetMemoryCardData(u32 slot) const { return m_cards[slot]->data; }
+  // Whether sectors were written since the image was last stored.
+  [[nodiscard]] bool IsMemoryCardDirty(u32 slot) const { return m_cards[slot].has_value() && m_cards[slot]->dirty; }
+  void ClearMemoryCardDirty(u32 slot) { m_cards[slot]->dirty = false; }
+  // Counts the write jobs that changed the card's contents.
+  [[nodiscard]] u32 GetMemoryCardWriteCount(u32 slot) const { return m_cards[slot]->write_count; }
 
   void WriteWord(u16 value);
   // Takes the next word of the reply; 0 when there is none.
@@ -47,6 +62,10 @@ public:
   // Low once every node has an address; high with no node on the bus.
   [[nodiscard]] bool GetSense() const;
   [[nodiscard]] bool IsReplyReady() const { return m_rx_read < m_rx_size; }
+
+  // Packets in flight and every node's state, including the reader's RAM and the uploaded firmware it runs. Card
+  // images are external media and are not part of the state; only whether each port holds a card and its FLAG are.
+  bool DoState(StateWrapper& sw);
 
 private:
   // Status byte and reports of one reply packet (the packet payload).
@@ -82,6 +101,16 @@ private:
     std::optional<SecurityPlate> plate;
   };
 
+  // A memory card in a reader port. Its FLAG byte reports "no write yet" (0x08) from power-up until the first sector
+  // write; the firmware completes a read of such a card without its OK bit.
+  struct MemoryCard
+  {
+    std::vector<u8> data;
+    bool no_write_yet = true;
+    bool dirty = false;
+    u32 write_count = 0;
+  };
+
   enum class CommandResult : u8
   {
     Ok,
@@ -99,6 +128,7 @@ private:
   void ClearReply();
 
   std::vector<Node> m_nodes;
+  std::array<std::optional<MemoryCard>, MEMORY_CARD_SLOTS> m_cards;
   std::array<u8, PACKET_SIZE_MAX + 2> m_tx{};
   u32 m_tx_size = 0;
   std::array<u8, PACKET_SIZE_MAX + 2> m_rx{};

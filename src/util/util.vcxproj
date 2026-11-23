@@ -185,6 +185,7 @@
     <ClCompile Include="postprocessing_shader_fx.cpp" />
     <ClCompile Include="postprocessing_shader_glsl.cpp" />
     <ClCompile Include="sdl_audio_stream.cpp" />
+    <ClCompile Include="wasapi_exclusive_audio_stream.cpp" />
     <ClCompile Include="sdl_input_source.cpp" />
     <ClCompile Include="shadergen.cpp" />
     <ClCompile Include="page_fault_handler.cpp" />

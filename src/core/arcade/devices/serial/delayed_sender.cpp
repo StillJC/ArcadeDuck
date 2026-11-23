@@ -6,6 +6,8 @@
 #include "core/system.h"
 #include "core/timing_event.h"
 
+#include "util/state_wrapper.h"
+
 #include <algorithm>
 #include <utility>
 
@@ -58,6 +60,36 @@ void DelayedSender::DeliverEvent(void* param, TickCount, TickCount)
   bytes.swap(self->m_pending);
   for (const u8 byte : bytes)
     self->m_deliver(byte);
+}
+
+bool DelayedSender::DoState(StateWrapper& sw)
+{
+  // A reply is a few frames at most; anything larger is not a state this device can be in.
+  static constexpr u32 MAX_PENDING_BYTES = 4096;
+
+  u32 count = static_cast<u32>(m_pending.size());
+  sw.Do(&count);
+  if (sw.IsReading())
+  {
+    if (sw.HasError() || count > MAX_PENDING_BYTES)
+      return false;
+    m_pending.resize(count);
+  }
+  sw.DoBytes(m_pending.data(), m_pending.size());
+
+  bool event_active = m_event->IsActive();
+  sw.Do(&event_active);
+  if (sw.IsReading())
+  {
+    if (sw.HasError() || event_active != !m_pending.empty())
+      return false;
+
+    if (event_active)
+      m_event->Schedule(std::max<TickCount>(System::GetTicksPerSecond() / m_response_time_divisor, 1));
+    else
+      m_event->Deactivate();
+  }
+  return !sw.HasError();
 }
 
 } // namespace Serial

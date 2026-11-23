@@ -9,6 +9,7 @@
 #include "audiosettingswidget.h"
 #include "consolesettingswidget.h"
 #include "controllersettingswindow.h"
+#include "memorycardsettingswidget.h"
 #include "systemlinksettingswidget.h"
 
 #include "achievementsettingswidget.h"
@@ -28,6 +29,7 @@
 #include "core/arcade/arcade_input.h"
 #include "core/arcade/arcade_database.h"
 #include "core/arcade/devices/jvs/namco_cyberlead.h"
+#include "core/arcade/systems/konami/system573/konami_system573.h"
 #include "core/game_database.h"
 #include "core/host.h"
 #include "core/system.h"
@@ -141,6 +143,15 @@ void SettingsWindow::addPages()
               tr("<strong>Controls</strong><hr>Configure input mappings for this game."));
 
     const Arcade::Database::GameDefinition* const arcade_game = Arcade::Database::GetGame(m_game_serial);
+    if (arcade_game && KonamiSystem573::GameHasMemoryCardReader(*arcade_game))
+    {
+      addWidget(new MemoryCardSettingsWidget(this, m_game_serial, m_ui.settingsContainer), tr("Memory Cards"),
+                QStringLiteral(":/icons/arcadeduck/savestate.png"),
+                tr("<strong>Memory Card Settings</strong><hr>Choose the PlayStation memory card each player uses with "
+                   "this game's memory card reader, create blank cards, and insert or eject cards while the game "
+                   "runs."));
+    }
+
     if (arcade_game && arcade_game->supports_system_link)
     {
       addWidget(

@@ -3,6 +3,8 @@
 
 #include "core/arcade/devices/video/ascii_player.h"
 
+#include "util/state_wrapper.h"
+
 #include "common/log.h"
 
 #include <cstring>
@@ -141,6 +143,16 @@ void Device::ProcessFrame()
     // SET carries a player setting the picture does not depend on.
     DEV_LOG("[ASCII] unknown command '{}' parameter '{}'", command, parameter);
   }
+}
+
+bool Device::DoState(StateWrapper& sw)
+{
+  sw.DoArray(m_body.data(), m_body.size());
+  sw.Do(&m_body_length);
+  sw.Do(&m_in_frame);
+  if (!DiscPlayer::DoState(sw, m_state) || (sw.IsReading() && m_body_length > BODY_SIZE))
+    return false;
+  return !sw.HasError();
 }
 
 } // namespace AsciiPlayer

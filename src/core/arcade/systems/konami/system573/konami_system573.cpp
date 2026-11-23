@@ -19,14 +19,21 @@
 #include "core/arcade/arcade_database.h"
 #include "core/arcade/arcade_input.h"
 #include "core/arcade/arcade_output.h"
+#include "core/arcade/arcade_rom_loader.h"
+#include "core/arcade/arcade_save_state.h"
 #include "core/bus.h"
+#include "core/cdrom.h"
 #include "core/dma.h"
+#include "core/host.h"
 #include "core/interrupt_controller.h"
+#include "core/settings.h"
 #include "core/sio.h"
 #include "core/system.h"
 #include "core/timing_event.h"
 
 #include "util/cd_image.h"
+#include "util/imgui_manager.h"
+#include "util/state_wrapper.h"
 
 #include "common/error.h"
 #include "common/file_system.h"
@@ -91,6 +98,15 @@ constexpr u16 BASE_IO_STATUS_SERIAL_LINE = UINT16_C(0x4000);
 constexpr u16 BASE_IO_STATUS_STARTUP_CDROM = UINT16_C(0x0008);
 constexpr u16 BANK_CONTROL_ZS01_SDA = UINT16_C(0x0040);
 constexpr u32 CASSETTE_SLOT_COUNT = 2;
+// Save-state NVRAM component names of the memory cards in the reader's ports.
+constexpr std::array<std::string_view, JVSBus::MEMORY_CARD_SLOTS> MEMORY_CARD_IDS = {"memcard1", "memcard2"};
+constexpr std::array<const char*, JVSBus::MEMORY_CARD_SLOTS> MEMORY_CARD_SETTING_KEYS = {"MemoryCard1", "MemoryCard2"};
+
+std::string GetMemoryCardName(u32 slot)
+{
+  return fmt::format(TRANSLATE_FS("KonamiSystem573", "Player {} memory card"), slot + 1);
+}
+
 constexpr u32 CASSETTE_GAME = 0;
 constexpr u32 CASSETTE_INSTALL = 1;
 
@@ -286,9 +302,11 @@ constexpr std::array<InputBit, 20> DMX_INPUTS = {{
 }};
 
 // Three congas (left, centre, right) with three pads each; every pad has two sensors, spread over IN1-IN3. The
-// second coin switch line carries one of the right conga's sensors.
-constexpr std::array<InputBit, 20> MAMBOAGG_INPUTS = {{
+// second coin switch line carries one of the right conga's sensors. Start and the select buttons stay on the first
+// player's start and left/right lines.
+constexpr std::array<InputBit, 22> MAMBOAGG_INPUTS = {{
   {BASE_IO_MISC, 8, 0, "Coin"},          {BASE_IO_JAMMA, 15, 0, "Start"},
+  {BASE_IO_JAMMA, 8, 0, "SelectLeft"},   {BASE_IO_JAMMA, 9, 0, "SelectRight"},
   {BASE_IO_JAMMA, 13, 0, "Button1"},     {BASE_IO_JAMMA, 7, 0, "Button1"},
   {BASE_IO_JAMMA, 11, 0, "Button2"},     {BASE_IO_JAMMA, 2, 0, "Button2"},
   {BASE_IO_MISC, 9, 0, "Button3"},       {BASE_IO_JAMMA, 5, 0, "Button3"},
@@ -1774,6 +1792,78 @@ struct ATAPIState
     UpdateIRQ();
   }
 
+  bool DoState(StateWrapper& sw)
+  {
+    sw.Do(&reset_asserted);
+    sw.Do(&feature);
+    sw.Do(&error);
+    sw.Do(&sector_count);
+    sw.Do(&sector_number);
+    sw.Do(&cylinder_low);
+    sw.Do(&cylinder_high);
+    sw.Do(&device_head);
+    sw.Do(&status);
+    sw.Do(&command);
+    sw.Do(&device_control);
+    sw.Do(&identify_active);
+    sw.Do(&identify_word_index);
+    sw.DoArray(packet.data(), packet.size());
+    sw.Do(&packet_byte_index);
+    sw.Do(&packet_active);
+    sw.Do(&sense.key);
+    sw.Do(&sense.asc);
+    sw.Do(&sense.ascq);
+    sw.DoArray(response.data(), response.size());
+    sw.Do(&response_size);
+    sw.Do(&response_position);
+    sw.Do(&response_block_end);
+    sw.Do(&byte_count_limit);
+    sw.Do(&response_active);
+    sw.Do(&mode_sense_10_audio_word_index);
+    sw.Do(&mode_sense_10_audio_active);
+    sw.Do(&read_capacity_word_index);
+    sw.Do(&read_capacity_active);
+    sw.DoArray(data_out.data(), data_out.size());
+    sw.Do(&data_out_size);
+    sw.Do(&data_out_position);
+    sw.Do(&data_out_active);
+    sw.DoArray(data_buffer.data(), data_buffer.size());
+    sw.Do(&disc_data_position);
+    sw.Do(&disc_lba);
+    sw.Do(&disc_sectors_remaining);
+    sw.Do(&disc_read_active);
+    sw.Do(&completion_irq_pending);
+    sw.Do(&irq_pending);
+
+    bool event_active = data_ready_event->IsActive();
+    sw.Do(&event_active);
+    if (sw.IsReading())
+    {
+      if (sw.HasError() || packet_byte_index > packet.size() || response_size > response.size() ||
+          response_position > response.size() || response_block_end > response.size() ||
+          data_out_size > data_out.size() || data_out_position > data_out.size() ||
+          disc_data_position > data_buffer.size() || identify_word_index > 256)
+      {
+        return false;
+      }
+
+      if (event_active)
+        data_ready_event->Schedule(1);
+      else
+        data_ready_event->Deactivate();
+    }
+
+    if (!cdda.DoState(sw))
+      return false;
+
+    if (sw.IsReading())
+    {
+      UpdateDMARequest();
+      UpdateIRQ();
+    }
+    return !sw.HasError();
+  }
+
   void UpdateIRQ() const
   {
     const bool irq_enabled = (device_control & UINT8_C(0x02)) == 0;
@@ -1879,6 +1969,14 @@ public:
   [[nodiscard]] u8 GetMotor() const { return m_motor; }
   [[nodiscard]] u8 GetBrake() const { return m_brake; }
 
+  bool DoState(StateWrapper& sw)
+  {
+    sw.Do(&m_start);
+    sw.Do(&m_motor);
+    sw.Do(&m_brake);
+    return !sw.HasError();
+  }
+
 private:
   u32 m_start = 0;
   u8 m_motor = 0;
@@ -1911,7 +2009,7 @@ struct RuntimeState
   {
     return internal_flash.IsDirty() || timekeeper.IsDirty() || (pccard[0].has_value() && pccard[0]->IsDirty()) ||
            (pccard[1].has_value() && pccard[1]->IsDirty()) || cassettes[CASSETTE_GAME].IsDirty() ||
-           cassettes[CASSETTE_INSTALL].IsDirty();
+           cassettes[CASSETTE_INSTALL].IsDirty() || jvs.IsMemoryCardDirty(0) || jvs.IsMemoryCardDirty(1);
   }
 
   // Writable storage is written back shortly after the last change rather than on every access.
@@ -1926,30 +2024,45 @@ struct RuntimeState
 
   void FlushStorage()
   {
+    // A state being restored has already been matched against the files; nothing is written meanwhile.
+    if (Arcade::SaveState::IsRestoring())
+      return;
+
     Error error;
-    const auto save = [&](FlashMemory& flash, const std::string& path) {
+    const auto save = [&](FlashMemory& flash, const std::string& path, Arcade::SaveState::PersistentFile& file) {
       if (!flash.IsDirty())
         return;
 
       if (SavePersistentImage(path, flash.GetData(), &error))
+      {
         flash.ClearDirty();
+        file.RecordDiskContents(flash.GetData());
+      }
       else
+      {
         ERROR_LOG("Failed to save System 573 storage '{}': {}", path, error.GetDescription());
+      }
     };
 
-    save(internal_flash, flash_path);
+    save(internal_flash, flash_path, flash_file);
     for (u32 slot = 0; slot < pccard.size(); slot++)
     {
       if (pccard[slot].has_value())
-        save(*pccard[slot], pccard_paths[slot]);
+        save(*pccard[slot], pccard_paths[slot], pccard_files[slot]);
     }
 
     if (timekeeper.IsDirty())
     {
-      if (SavePersistentImage(timekeeper_path, timekeeper.Serialize(), &error))
+      const std::vector<u8> image = timekeeper.Serialize();
+      if (SavePersistentImage(timekeeper_path, image, &error))
+      {
         timekeeper.ClearDirty();
+        timekeeper_file.RecordDiskContents(image);
+      }
       else
+      {
         ERROR_LOG("Failed to save System 573 storage '{}': {}", timekeeper_path, error.GetDescription());
+      }
     }
 
     for (u32 slot = 0; slot < CASSETTE_SLOT_COUNT; slot++)
@@ -1959,10 +2072,95 @@ struct RuntimeState
         continue;
 
       if (SavePersistentImage(cassette_paths[slot], cassette.GetImage(), &error))
+      {
         cassette.ClearDirty();
+        cassette_files[slot].RecordDiskContents(cassette.GetImage());
+      }
       else
+      {
         ERROR_LOG("Failed to save System 573 storage '{}': {}", cassette_paths[slot], error.GetDescription());
+      }
     }
+
+    // A card that could not be written is tried again only after the game writes to it again.
+    for (u32 slot = 0; slot < JVSBus::MEMORY_CARD_SLOTS; slot++)
+    {
+      if (jvs.IsMemoryCardDirty(slot) && memory_card_failed_write_count[slot] != jvs.GetMemoryCardWriteCount(slot))
+        StoreMemoryCard(slot);
+    }
+  }
+
+  // Writes a card's changes to its file. A file changed by another program since it was last read or written is not
+  // overwritten; the card stays dirty so the session's writes are not lost.
+  bool StoreMemoryCard(u32 slot)
+  {
+    if (!jvs.IsMemoryCardDirty(slot))
+      return true;
+
+    Error error;
+    const std::span<const u8> image = jvs.GetMemoryCardData(slot);
+    const bool changed_externally = !memory_card_files[slot].CheckDiskUnchanged(MEMORY_CARD_IDS[slot], &error);
+    if (changed_externally)
+    {
+      Error::SetStringView(&error, TRANSLATE_SV("KonamiSystem573", "another program changed the file after the card "
+                                                                   "was inserted"));
+    }
+    else if (SavePersistentImage(memory_card_paths[slot], image, &error))
+    {
+      jvs.ClearMemoryCardDirty(slot);
+      memory_card_files[slot].RecordDiskContents(image);
+      memory_card_failed_write_count[slot].reset();
+      memory_card_save_failures[slot].reset();
+      return true;
+    }
+
+    // A recovery copy written for an earlier failure stays recorded.
+    if (!memory_card_save_failures[slot].has_value())
+      memory_card_save_failures[slot].emplace();
+    // The reason is shown inside sentences, so a trailing period from the system's message is dropped.
+    std::string reason = error.GetDescription();
+    while (!reason.empty() && (reason.back() == '.' || reason.back() == ' '))
+      reason.pop_back();
+    memory_card_save_failures[slot]->reason = std::move(reason);
+    memory_card_save_failures[slot]->changed_externally = changed_externally;
+
+    ERROR_LOG("Failed to save memory card {} '{}': {}", slot + 1, memory_card_paths[slot], error.GetDescription());
+    if (!memory_card_failed_write_count[slot].has_value())
+    {
+      Host::AddOSDMessage(fmt::format(TRANSLATE_FS("KonamiSystem573", "The {} could not be saved to {}: {}"),
+                                      GetMemoryCardName(slot), Path::GetFileName(memory_card_paths[slot]),
+                                      error.GetDescription()),
+                          Host::OSD_ERROR_DURATION);
+    }
+    memory_card_failed_write_count[slot] = jvs.GetMemoryCardWriteCount(slot);
+    return false;
+  }
+
+  // Writes the unsaved contents of a card whose file cannot be written to a new file beside it.
+  void SaveMemoryCardRecoveryCopy(u32 slot)
+  {
+    if (memory_card_recovery_write_count[slot] == jvs.GetMemoryCardWriteCount(slot))
+      return;
+
+    const std::string_view base = Path::StripExtension(memory_card_paths[slot]);
+    std::string path = fmt::format("{}.unsaved.mcd", base);
+    for (u32 n = 2; FileSystem::FileExists(path.c_str()); n++)
+      path = fmt::format("{}.unsaved-{}.mcd", base, n);
+
+    Error error;
+    if (!SavePersistentImage(path, jvs.GetMemoryCardData(slot), &error))
+    {
+      ERROR_LOG("Failed to save the unsaved memory card {} data to '{}': {}", slot + 1, path, error.GetDescription());
+      return;
+    }
+
+    memory_card_recovery_write_count[slot] = jvs.GetMemoryCardWriteCount(slot);
+    if (memory_card_save_failures[slot].has_value())
+      memory_card_save_failures[slot]->recovery_path = path;
+    WARNING_LOG("Unsaved memory card {} data written to '{}'", slot + 1, path);
+    Host::AddOSDMessage(fmt::format(TRANSLATE_FS("KonamiSystem573", "The unsaved data of the {} was written to {}."),
+                                    GetMemoryCardName(slot), Path::GetFileName(path)),
+                        Host::OSD_ERROR_DURATION);
   }
 
   // Only the inserted cassette is connected to the security lines.
@@ -2003,6 +2201,23 @@ struct RuntimeState
   std::array<std::string, PCCARD_SLOT_COUNT> pccard_paths;
   std::unique_ptr<TimingEvent> flush_event;
   bool flush_pending = false;
+  // The bytes each persistence file held when last read or written, for the save-state NVRAM check.
+  Arcade::SaveState::PersistentFile flash_file;
+  std::array<Arcade::SaveState::PersistentFile, PCCARD_SLOT_COUNT> pccard_files;
+  Arcade::SaveState::PersistentFile timekeeper_file;
+  std::array<Arcade::SaveState::PersistentFile, CASSETTE_SLOT_COUNT> cassette_files;
+  // Memory card images in the reader's ports: the files of the inserted cards.
+  bool memory_card_reader = false;
+  std::array<std::string, JVSBus::MEMORY_CARD_SLOTS> memory_card_paths;
+  std::array<Arcade::SaveState::PersistentFile, JVSBus::MEMORY_CARD_SLOTS> memory_card_files;
+  // A card whose file could not be written stays dirty and is tried again after the game's next write to it: the
+  // write count at the failure is kept. The failure is shown on screen once.
+  std::array<std::optional<u32>, JVSBus::MEMORY_CARD_SLOTS> memory_card_failed_write_count;
+  // The write count of the contents last written to a recovery copy, so repeated failures make one copy per change.
+  std::array<std::optional<u32>, JVSBus::MEMORY_CARD_SLOTS> memory_card_recovery_write_count;
+  // The last failed save of each card, cleared when a save succeeds or the card is inserted or ejected.
+  std::array<std::optional<MemoryCardSaveFailure>, JVSBus::MEMORY_CARD_SLOTS> memory_card_save_failures;
+  bool install_session = false;
   LoadedStorage storage;
   SetPeripherals peripherals;
   u16 bank_control = 0;
@@ -2370,117 +2585,6 @@ constexpr std::array<SubBoardDescriptor, 8> SUB_BOARDS = {{
     return in_bios_directory;
 
   return {};
-}
-
-bool LoadGameROMMember(const char* archive_path, const Arcade::Database::ROMDefinition& rom, std::vector<u8>* data,
-                       Error* error)
-{
-  unzFile zf = MinizipHelpers::OpenUnzFile(archive_path);
-  if (!zf)
-  {
-    Error::SetStringFmt(error, "Failed to open Konami System 573 set archive '{}'.", archive_path);
-    return false;
-  }
-
-  if (unzGoToFirstFile(zf) != UNZ_OK)
-  {
-    unzClose(zf);
-    Error::SetStringFmt(error, "Konami System 573 set archive '{}' is empty or unreadable.", archive_path);
-    return false;
-  }
-
-  for (;;)
-  {
-    unz_file_info64 file_info = {};
-    char member_name[512] = {};
-    if (unzGetCurrentFileInfo64(zf, &file_info, member_name, sizeof(member_name), nullptr, 0, nullptr, 0) != UNZ_OK)
-    {
-      unzClose(zf);
-      Error::SetStringFmt(error, "Failed reading file information from Konami System 573 set archive '{}'.",
-                          archive_path);
-      return false;
-    }
-
-    member_name[sizeof(member_name) - 1] = '\0';
-    if (StringUtil::EqualNoCase(member_name, rom.name))
-    {
-      if (file_info.uncompressed_size != rom.size)
-      {
-        unzClose(zf);
-        Error::SetStringFmt(error, "Konami System 573 ROM '{}' has size {}, expected {} bytes.", rom.name,
-                            file_info.uncompressed_size, rom.size);
-        return false;
-      }
-      if (rom.has_crc32 && static_cast<u32>(file_info.crc) != rom.crc32)
-      {
-        unzClose(zf);
-        Error::SetStringFmt(error, "Konami System 573 ROM '{}' has CRC32 {:08x}, expected {:08x}.", rom.name,
-                            static_cast<u32>(file_info.crc), rom.crc32);
-        return false;
-      }
-      if (unzOpenCurrentFile(zf) != UNZ_OK)
-      {
-        unzClose(zf);
-        Error::SetStringFmt(error, "Failed to decompress Konami System 573 ROM '{}' from '{}'.", rom.name,
-                            archive_path);
-        return false;
-      }
-
-      data->resize(rom.size);
-      size_t read_offset = 0;
-      while (read_offset < data->size())
-      {
-        const int bytes_read = unzReadCurrentFile(zf, data->data() + read_offset,
-                                                  static_cast<unsigned>(data->size() - read_offset));
-        if (bytes_read <= 0)
-        {
-          unzCloseCurrentFile(zf);
-          unzClose(zf);
-          Error::SetStringFmt(error, "Failed reading Konami System 573 ROM '{}' from '{}'.", rom.name, archive_path);
-          return false;
-        }
-        read_offset += static_cast<size_t>(bytes_read);
-      }
-
-      const int close_result = unzCloseCurrentFile(zf);
-      unzClose(zf);
-      if (close_result != UNZ_OK)
-      {
-        Error::SetStringFmt(error, "CRC validation failed for Konami System 573 ROM '{}' in '{}'.", rom.name,
-                            archive_path);
-        return false;
-      }
-
-      if (!rom.sha1.empty())
-      {
-        auto digest = SHA1Digest::GetDigest(std::span<const u8>(data->data(), data->size()));
-        const std::string digest_string = SHA1Digest::DigestToString(digest);
-        if (!StringUtil::EqualNoCase(digest_string, rom.sha1))
-        {
-          Error::SetStringFmt(error, "Konami System 573 ROM '{}' has SHA-1 {}, expected {}.", rom.name,
-                              digest_string, rom.sha1);
-          return false;
-        }
-      }
-
-      return true;
-    }
-
-    const int next_result = unzGoToNextFile(zf);
-    if (next_result == UNZ_END_OF_LIST_OF_FILE)
-      break;
-    if (next_result != UNZ_OK)
-    {
-      unzClose(zf);
-      Error::SetStringFmt(error, "Failed while reading Konami System 573 set archive '{}'.", archive_path);
-      return false;
-    }
-  }
-
-  unzClose(zf);
-  Error::SetStringFmt(error, "Konami System 573 set archive '{}' does not contain required ROM '{}'.", archive_path,
-                      rom.name);
-  return false;
 }
 
 bool PlaceStorageROM(const Arcade::Database::ROMDefinition& rom, std::span<const u8> source,
@@ -3075,6 +3179,13 @@ u16 BaseIOASIC::ReadRegister16(u32 byte_offset) const
   }
 }
 
+bool BaseIOASIC::DoState(StateWrapper& sw)
+{
+  sw.Do(&m_control);
+  sw.Do(&m_h8_response_index);
+  return !sw.HasError() && (!sw.IsReading() || m_h8_response_index <= m_h8_response.size());
+}
+
 bool BaseIOASIC::WriteRegister16(u32 byte_offset, u16 value)
 {
   if (byte_offset != 0x00)
@@ -3176,7 +3287,7 @@ std::optional<LoadedStorage> LoadStorageContent(const char* archive_path,
       }
 
       std::vector<u8> data;
-      if (!LoadGameROMMember(archive_path, rom, &data, error))
+      if (!Arcade::LoadGameROM(archive_path, game, rom, &data, error))
         return std::nullopt;
 
       if (is_serial)
@@ -3205,7 +3316,7 @@ std::optional<LoadedStorage> LoadStorageContent(const char* archive_path,
       }
 
       std::vector<u8> data;
-      if (!LoadGameROMMember(archive_path, rom, &data, error))
+      if (!Arcade::LoadGameROM(archive_path, game, rom, &data, error))
         return std::nullopt;
 
       if (is_timekeeper)
@@ -3237,7 +3348,7 @@ std::optional<LoadedStorage> LoadStorageContent(const char* archive_path,
     }
 
     std::vector<u8> source;
-    if (!LoadGameROMMember(archive_path, rom, &source, error))
+    if (!Arcade::LoadGameROM(archive_path, game, rom, &source, error))
       return std::nullopt;
 
     std::vector<u8> chip(STORAGE_CHIP_SIZE, UINT8_C(0xff));
@@ -3492,19 +3603,29 @@ std::optional<PendingInstall> GetPendingInstall(const Arcade::Database::GameDefi
                                                 const LoadedStorage& storage, std::string_view persistence_directory,
                                                 Error* error)
 {
-  // "GE949 VER. JAC"
   constexpr std::string_view VERSION_SEPARATOR = " VER. ";
   const std::string_view revision = game.revision;
   const size_t separator = revision.find(VERSION_SEPARATOR);
-  if (separator == std::string_view::npos || separator > INSTALL_HEADER_PRODUCT_SIZE ||
-      revision.size() < separator + VERSION_SEPARATOR.size() + 3)
+  std::string_view product;
+  std::string_view version;
+  if (separator != std::string_view::npos && separator > 0 && separator <= INSTALL_HEADER_PRODUCT_SIZE &&
+      revision.size() >= separator + VERSION_SEPARATOR.size() + 3)
+  {
+    product = revision.substr(0, separator);
+    version = revision.substr(separator + VERSION_SEPARATOR.size(), 3);
+  }
+  else if (separator == std::string_view::npos && revision.size() == 8 && revision.front() == 'G')
+  {
+    // Compact board revisions such as GCA37JAA contain a five-character product and a three-character version.
+    product = revision.substr(0, 5);
+    version = revision.substr(5, 3);
+  }
+  else
   {
     Error::SetStringFmt(error, "Konami System 573 set '{}' has no revision to check its installation against.",
                         game.id);
     return std::nullopt;
   }
-  const std::string_view product = revision.substr(0, separator);
-  const std::string_view version = revision.substr(separator + VERSION_SEPARATOR.size(), 3);
 
   std::vector<u8> image;
   if (!ReadPersistentImage(Path::Combine(persistence_directory, "flash"), INTERNAL_FLASH_SIZE, storage.internal_flash,
@@ -3650,6 +3771,8 @@ static bool InitializeStorage(RuntimeState& runtime, std::string_view persistenc
   std::vector<u8> contents;
   if (!LoadPersistentImage(runtime.flash_path, INTERNAL_FLASH_SIZE, storage.internal_flash, &contents, error))
     return false;
+  runtime.flash_file.SetPath(runtime.flash_path);
+  runtime.flash_file.RecordDiskContents(contents);
   runtime.internal_flash.Assign(std::move(contents));
 
   std::array<bool, PCCARD_SLOT_COUNT> card_existed{};
@@ -3667,6 +3790,8 @@ static bool InitializeStorage(RuntimeState& runtime, std::string_view persistenc
     {
       return false;
     }
+    runtime.pccard_files[slot].SetPath(runtime.pccard_paths[slot]);
+    runtime.pccard_files[slot].RecordDiskContents(contents);
     runtime.pccard[slot].emplace().Assign(std::move(contents));
   }
 
@@ -3679,6 +3804,8 @@ static bool InitializeStorage(RuntimeState& runtime, std::string_view persistenc
   {
     return false;
   }
+  runtime.timekeeper_file.SetPath(runtime.timekeeper_path);
+  runtime.timekeeper_file.RecordDiskContents(contents);
   if (!runtime.timekeeper.Initialize(contents, {}))
   {
     Error::SetStringFmt(error, "System 573 timekeeper image '{}' is not valid.", runtime.timekeeper_path);
@@ -3705,6 +3832,8 @@ static bool InitializeStorage(RuntimeState& runtime, std::string_view persistenc
       return false;
     }
 
+    runtime.cassette_files[slot].SetPath(runtime.cassette_paths[slot]);
+    runtime.cassette_files[slot].RecordDiskContents(contents);
     if (!IsSameCassetteIdentity(source.type, contents, source.image))
     {
       Error::SetStringFmt(error, "System 573 security cassette image '{}' does not belong to this set's cassette.",
@@ -3748,6 +3877,78 @@ static void InitializeJVS(RuntimeState& runtime)
   {
     if (board.board == SubBoard::MemoryCardReader)
       runtime.jvs.AddDevice(JVSDeviceType::MemoryCardReader, runtime.peripherals.reader_security_plate);
+  }
+}
+
+// Inserts a card image into a reader port. A relative path is taken from the data directory. A file that is missing,
+// not a raw 128 KiB card or already in the other port is refused with the reason shown.
+static bool LoadMemoryCard(RuntimeState& runtime, u32 slot, std::string_view setting_path)
+{
+  // Relative paths are relative to the data folder. The canonical spelling is kept, so the same file given with other
+  // separators or ".." components (or letter case, on Windows) is recognized.
+  const std::string path = Path::Canonicalize(
+    Path::IsAbsolute(setting_path) ? std::string(setting_path) : Path::Combine(EmuFolders::DataRoot, setting_path));
+  const u32 other = slot ^ 1;
+  Error error;
+  std::optional<DynamicHeapArray<u8>> image;
+#ifdef _WIN32
+  const bool same_file = StringUtil::EqualNoCase(path, runtime.memory_card_paths[other]);
+#else
+  const bool same_file = (path == runtime.memory_card_paths[other]);
+#endif
+  if (runtime.jvs.HasMemoryCard(other) && same_file)
+  {
+    Error::SetStringView(&error, fmt::format(TRANSLATE_FS("KonamiSystem573", "it is already inserted as the {}"),
+                                             GetMemoryCardName(other)));
+  }
+  else if ((image = FileSystem::ReadBinaryFile(path.c_str(), &error)).has_value() &&
+           image->size() != JVSBus::MEMORY_CARD_SIZE)
+  {
+    Error::SetStringView(&error,
+                         fmt::format(TRANSLATE_FS("KonamiSystem573", "it is {} bytes; a memory card image is {} bytes"),
+                                     image->size(), JVSBus::MEMORY_CARD_SIZE));
+    image.reset();
+  }
+
+  if (!image.has_value())
+  {
+    ERROR_LOG("Memory card {} '{}' is not inserted: {}", slot + 1, path, error.GetDescription());
+    Host::AddOSDMessage(fmt::format(TRANSLATE_FS("KonamiSystem573", "The {} was not inserted: {}: {}"),
+                                    GetMemoryCardName(slot), Path::GetFileName(path), error.GetDescription()),
+                        Host::OSD_ERROR_DURATION);
+    return false;
+  }
+
+  std::vector<u8> data(image->begin(), image->end());
+  runtime.memory_card_paths[slot] = path;
+  runtime.memory_card_files[slot] = {};
+  runtime.memory_card_files[slot].SetPath(path);
+  runtime.memory_card_files[slot].RecordDiskContents(data);
+  runtime.memory_card_failed_write_count[slot].reset();
+  runtime.memory_card_recovery_write_count[slot].reset();
+  runtime.memory_card_save_failures[slot].reset();
+  runtime.jvs.SetMemoryCard(slot, std::move(data));
+  INFO_LOG("Memory card {} inserted: '{}'", slot + 1, path);
+  Host::AddOSDMessage(
+    fmt::format(TRANSLATE_FS("KonamiSystem573", "{} inserted: {}"), GetMemoryCardName(slot), Path::GetFileName(path)),
+    Host::OSD_INFO_DURATION);
+  return true;
+}
+
+// Inserts the cards the game's settings name into the reader's ports at power-on.
+static void InitializeMemoryCards(RuntimeState& runtime)
+{
+  runtime.memory_card_reader =
+    std::any_of(runtime.peripherals.sub_boards.begin(), runtime.peripherals.sub_boards.end(),
+                [](const SubBoardContent& board) { return board.board == SubBoard::MemoryCardReader; });
+  if (!runtime.memory_card_reader)
+    return;
+
+  for (u32 slot = 0; slot < JVSBus::MEMORY_CARD_SLOTS; slot++)
+  {
+    const std::string path = Host::GetStringSettingValue("ArcadeSystem573", MEMORY_CARD_SETTING_KEYS[slot], "");
+    if (!path.empty())
+      LoadMemoryCard(runtime, slot, path);
   }
 }
 
@@ -3850,6 +4051,7 @@ bool Initialize(const BIOS::Image& bios, const H8Response& h8_response, LoadedSt
   s_runtime->cabinet_inputs = FindCabinetInputs(s_runtime->peripherals.input_profile);
   InitializeExpansionBoards(*s_runtime);
   InitializeJVS(*s_runtime);
+  InitializeMemoryCards(*s_runtime);
   if (!s_runtime->peripherals.link_session.empty() && !s_runtime->msu.has_value() &&
       !s_runtime->link.emplace().Open(s_runtime->peripherals.link_session))
   {
@@ -3946,6 +4148,11 @@ void Shutdown()
     DMA::SetRequest(DMA::Channel::PIO, false);
     s_runtime->atapi.ClearIRQ();
     s_runtime->FlushStorage();
+    for (u32 slot = 0; slot < JVSBus::MEMORY_CARD_SLOTS; slot++)
+    {
+      if (s_runtime->jvs.IsMemoryCardDirty(slot) && !s_runtime->StoreMemoryCard(slot))
+        s_runtime->SaveMemoryCardRecoveryCopy(slot);
+    }
   }
   SIO::AttachDevice(nullptr);
   s_runtime.reset();
@@ -3954,6 +4161,180 @@ void Shutdown()
 bool IsActive()
 {
   return s_runtime.has_value();
+}
+
+bool GameHasMemoryCardReader(const Arcade::Database::GameDefinition& game)
+{
+  const std::string* sub_boards = FindGameProperty(game, "subBoards");
+  if (!sub_boards)
+    return false;
+
+  for (const std::string_view token : StringUtil::SplitString(*sub_boards, ',', true))
+  {
+    const SubBoardDescriptor* descriptor = FindSubBoard(token);
+    if (descriptor && descriptor->board == SubBoard::MemoryCardReader)
+      return true;
+  }
+  return false;
+}
+
+bool HasMemoryCardReader()
+{
+  return s_runtime.has_value() && s_runtime->memory_card_reader;
+}
+
+std::optional<std::string> GetInsertedMemoryCard(u32 slot)
+{
+  if (!HasMemoryCardReader() || !s_runtime->jvs.HasMemoryCard(slot))
+    return std::nullopt;
+  return s_runtime->memory_card_paths[slot];
+}
+
+bool InsertMemoryCard(u32 slot, std::string_view path)
+{
+  if (!HasMemoryCardReader())
+    return false;
+
+  if (s_runtime->jvs.HasMemoryCard(slot))
+  {
+    Host::AddOSDMessage(fmt::format(TRANSLATE_FS("KonamiSystem573", "Eject the {} before inserting another card."),
+                                    GetMemoryCardName(slot)),
+                        Host::OSD_WARNING_DURATION);
+    return false;
+  }
+
+  if (path.empty())
+  {
+    Host::AddOSDMessage(fmt::format(TRANSLATE_FS("KonamiSystem573", "No card file is selected for the {} in this "
+                                                                    "game's Memory Cards settings."),
+                                    GetMemoryCardName(slot)),
+                        Host::OSD_WARNING_DURATION);
+    return false;
+  }
+
+  return LoadMemoryCard(*s_runtime, slot, path);
+}
+
+bool EjectMemoryCard(u32 slot)
+{
+  if (!HasMemoryCardReader() || !s_runtime->jvs.HasMemoryCard(slot))
+    return false;
+
+  // The card's writes are stored first. A card that cannot be stored stays in its port, and its unsaved contents are
+  // also written beside its file.
+  if (!s_runtime->StoreMemoryCard(slot))
+  {
+    s_runtime->SaveMemoryCardRecoveryCopy(slot);
+    const MemoryCardSaveFailure& failure = s_runtime->memory_card_save_failures[slot].value();
+    const std::string saved_to =
+      failure.recovery_path.empty() ?
+        std::string(TRANSLATE_SV("KonamiSystem573", "The game's data could not be written to a recovery file either; "
+                                                    "it is kept on the inserted card.")) :
+        fmt::format(TRANSLATE_FS("KonamiSystem573", "The game's data was written to {}."),
+                    Path::GetFileName(failure.recovery_path));
+    const std::string_view next_step =
+      failure.changed_externally ?
+        TRANSLATE_SV("KonamiSystem573", "Restore the file, or use Replace File on the game's Memory Cards page, then "
+                                        "eject again.") :
+        TRANSLATE_SV("KonamiSystem573", "Fix the problem, then eject again.");
+    Host::AddOSDMessage(fmt::format(TRANSLATE_FS("KonamiSystem573", "The {} stays inserted because it could not be "
+                                                                    "saved: {}. {} {}"),
+                                    GetMemoryCardName(slot), failure.reason, saved_to, next_step),
+                        Host::OSD_ERROR_DURATION);
+    return false;
+  }
+
+  INFO_LOG("Memory card {} ejected: '{}'", slot + 1, s_runtime->memory_card_paths[slot]);
+  s_runtime->jvs.SetMemoryCard(slot, {});
+  s_runtime->memory_card_paths[slot].clear();
+  s_runtime->memory_card_files[slot] = {};
+  s_runtime->memory_card_failed_write_count[slot].reset();
+  s_runtime->memory_card_recovery_write_count[slot].reset();
+  s_runtime->memory_card_save_failures[slot].reset();
+  Host::AddOSDMessage(fmt::format(TRANSLATE_FS("KonamiSystem573", "{} ejected."), GetMemoryCardName(slot)),
+                      Host::OSD_INFO_DURATION);
+  return true;
+}
+
+void ToggleMemoryCard(u32 slot)
+{
+  if (!HasMemoryCardReader())
+    return;
+
+  if (s_runtime->jvs.HasMemoryCard(slot))
+    EjectMemoryCard(slot);
+  else
+    InsertMemoryCard(slot, Host::GetStringSettingValue("ArcadeSystem573", MEMORY_CARD_SETTING_KEYS[slot], ""));
+}
+
+std::optional<MemoryCardSaveFailure> GetMemoryCardSaveFailure(u32 slot)
+{
+  if (!HasMemoryCardReader() || !s_runtime->jvs.HasMemoryCard(slot))
+    return std::nullopt;
+  return s_runtime->memory_card_save_failures[slot];
+}
+
+bool ReplaceMemoryCardFile(u32 slot, Error* error)
+{
+  if (!HasMemoryCardReader() || !s_runtime->jvs.HasMemoryCard(slot) ||
+      !s_runtime->memory_card_save_failures[slot].has_value() ||
+      !s_runtime->memory_card_save_failures[slot]->changed_externally)
+  {
+    Error::SetStringView(error, TRANSLATE_SV("KonamiSystem573", "The card file was not changed by another program."));
+    return false;
+  }
+
+  // The other program's file is kept before it is overwritten. A file that is gone has nothing to keep.
+  const std::string& path = s_runtime->memory_card_paths[slot];
+  const std::string_view base = Path::StripExtension(path);
+  std::string kept_path;
+  if (FileSystem::FileExists(path.c_str()))
+  {
+    kept_path = fmt::format("{}.external.mcd", base);
+    for (u32 n = 2; FileSystem::FileExists(kept_path.c_str()); n++)
+      kept_path = fmt::format("{}.external-{}.mcd", base, n);
+    if (!FileSystem::CopyFilePath(path.c_str(), kept_path.c_str(), false))
+    {
+      Error::SetStringFmt(error, TRANSLATE_FS("KonamiSystem573", "The other program's file could not be kept as {}."),
+                          Path::GetFileName(kept_path));
+      return false;
+    }
+  }
+
+  const std::span<const u8> image = s_runtime->jvs.GetMemoryCardData(slot);
+  if (!SavePersistentImage(path, image, error))
+    return false;
+
+  INFO_LOG("Memory card {} file '{}' replaced; the other program's file was kept as '{}'", slot + 1, path, kept_path);
+  s_runtime->jvs.ClearMemoryCardDirty(slot);
+  s_runtime->memory_card_files[slot].RecordDiskContents(image);
+  s_runtime->memory_card_failed_write_count[slot].reset();
+  s_runtime->memory_card_save_failures[slot].reset();
+  Host::AddOSDMessage(
+    kept_path.empty() ?
+      fmt::format(TRANSLATE_FS("KonamiSystem573", "The {} was saved to {}."), GetMemoryCardName(slot),
+                  Path::GetFileName(path)) :
+      fmt::format(TRANSLATE_FS("KonamiSystem573", "The {} was saved to {}. The other program's file was kept as {}."),
+                  GetMemoryCardName(slot), Path::GetFileName(path), Path::GetFileName(kept_path)),
+    Host::OSD_INFO_DURATION);
+  return true;
+}
+
+std::string GetMemoryCardName(std::string_view nvram_id)
+{
+  for (u32 slot = 0; slot < JVSBus::MEMORY_CARD_SLOTS; slot++)
+  {
+    if (nvram_id == MEMORY_CARD_IDS[slot])
+      return GetMemoryCardName(slot);
+  }
+  return {};
+}
+
+bool CreateBlankMemoryCard(std::string_view path, Error* error)
+{
+  std::vector<u8> image(JVSBus::MEMORY_CARD_SIZE);
+  FormatMemoryCardImage(image);
+  return SavePersistentImage(path, image, error);
 }
 
 void ProcessFrame()
@@ -3989,6 +4370,16 @@ void GenerateAudioFrame(s32* left, s32* right)
   }
 
   s_runtime->dio->GenerateAudioFrame(left, right, System::GetGlobalTickCounter());
+}
+
+void ApplyAmplifierEnable(s32* left, s32* right)
+{
+  // The sources keep running (CD audio, the decoder and its play counter) while the amplifier is off.
+  if (s_runtime.has_value() && !s_runtime->base_io.IsAmplifierEnabled())
+  {
+    *left = 0;
+    *right = 0;
+  }
 }
 
 [[nodiscard]] static u32 ReadExpansionWindow(u32 width, u32 byte_offset)
@@ -4309,6 +4700,8 @@ bool WriteEXP1(u32 width, u32 offset, u32 value)
         return false;
 
       s_runtime->jvs.WriteWord(static_cast<u16>(value));
+      if (s_runtime->jvs.IsMemoryCardDirty(0) || s_runtime->jvs.IsMemoryCardDirty(1))
+        s_runtime->NotifyStorageWrite();
       return true;
 
     case EXP1Target::Expansion:
@@ -4327,6 +4720,194 @@ bool WriteEXP1(u32 width, u32 offset, u32 value)
     default:
       return false;
   }
+}
+
+void GetNVRAMComponents(std::vector<Arcade::SaveState::NVRAMComponent>* components)
+{
+  if (!s_runtime.has_value())
+    return;
+
+  const RuntimeState& r = *s_runtime;
+  components->push_back({"flash", r.internal_flash.GetData(), &r.flash_file});
+  static constexpr std::array<std::string_view, PCCARD_SLOT_COUNT> PCCARD_IDS = {"pccard1", "pccard2"};
+  for (u32 slot = 0; slot < PCCARD_SLOT_COUNT; slot++)
+  {
+    if (r.pccard[slot].has_value())
+      components->push_back({PCCARD_IDS[slot], r.pccard[slot]->GetData(), &r.pccard_files[slot]});
+  }
+  components->push_back({"m48t58", r.timekeeper.GetNVRAM(), &r.timekeeper_file});
+  static constexpr std::array<std::string_view, CASSETTE_SLOT_COUNT> CASSETTE_IDS = {"cassette_game",
+                                                                                     "cassette_install"};
+  for (u32 slot = 0; slot < CASSETTE_SLOT_COUNT; slot++)
+  {
+    if (!r.cassette_paths[slot].empty() && r.cassettes[slot].HasMemory())
+      components->push_back({CASSETTE_IDS[slot], r.cassettes[slot].GetImage(), &r.cassette_files[slot]});
+  }
+  for (u32 slot = 0; slot < JVSBus::MEMORY_CARD_SLOTS; slot++)
+  {
+    if (r.jvs.HasMemoryCard(slot))
+      components->push_back({MEMORY_CARD_IDS[slot], r.jvs.GetMemoryCardData(slot), &r.memory_card_files[slot]});
+  }
+}
+
+void SetInstallSession(bool installing)
+{
+  if (s_runtime.has_value())
+    s_runtime->install_session = installing;
+}
+
+bool CanLoadState(Error* error)
+{
+  if (!s_runtime.has_value())
+    return false;
+
+  const RuntimeState& r = *s_runtime;
+  if (r.install_session)
+  {
+    Error::SetStringView(error, TRANSLATE_SV("System", "Save states are not available while the game is being "
+                                                       "installed. Once the installation has finished, start the game "
+                                                       "again to save or load."));
+    return false;
+  }
+  if (r.link.has_value())
+  {
+    Error::SetStringView(error, TRANSLATE_SV("System", "Save states are not available while System Link is enabled "
+                                                       "for this game. Turn System Link off in the game's properties "
+                                                       "to save or load."));
+    return false;
+  }
+  if (r.msu.has_value())
+  {
+    Error::SetStringView(error, TRANSLATE_SV("System", "Save states are not available for games that use the "
+                                                       "multisession unit."));
+    return false;
+  }
+  return true;
+}
+
+bool IsSaveReadinessPending(std::string* message)
+{
+  if (!s_runtime.has_value() || !CanLoadState(nullptr))
+    return false;
+
+  const RuntimeState& r = *s_runtime;
+  bool busy = !r.internal_flash.IsIdle();
+  for (const std::optional<FlashMemory>& card : r.pccard)
+    busy |= (card.has_value() && !card->IsIdle());
+  if (!busy)
+    return false;
+
+  *message = TRANSLATE_STR("System", "The game is writing to its flash memory. The state will be saved as soon as "
+                                     "it finishes.");
+  return true;
+}
+
+bool CanSaveState(Error* error)
+{
+  if (!CanLoadState(error))
+    return false;
+
+  std::string message;
+  if (IsSaveReadinessPending(&message))
+  {
+    Error::SetStringView(error, message);
+    return false;
+  }
+  return true;
+}
+
+size_t GetExtraStateSize()
+{
+  if (!s_runtime.has_value())
+    return 0;
+
+  // The digital I/O board's DRAM and configuration upload, plus room for the other devices and buffers.
+  size_t size = 1u << 20;
+  if (s_runtime->dio.has_value())
+    size += 2 * DigitalIOBoard::RAM_SIZE;
+  return size;
+}
+
+bool DoState(StateWrapper& sw)
+{
+  if (!s_runtime.has_value())
+    return false;
+
+  RuntimeState& r = *s_runtime;
+  u32 inserted_cassette = r.inserted_cassette;
+  bool startup_from_cdrom = r.startup_from_cdrom;
+  sw.Do(&inserted_cassette);
+  sw.Do(&startup_from_cdrom);
+  if (sw.HasError() || inserted_cassette != r.inserted_cassette || startup_from_cdrom != r.startup_from_cdrom)
+    return false;
+
+  sw.Do(&r.bank_control);
+  sw.Do(&r.security_latch);
+  sw.Do(&r.pad_sample_tick);
+  sw.Do(&r.lamp_latch);
+  sw.Do(&r.input_sample_tick);
+  bool flush_active = r.flush_event->IsActive();
+  sw.Do(&flush_active);
+  if (sw.HasError())
+    return false;
+
+  if (!sw.DoMarker("S573BaseIO") || !r.base_io.DoState(sw) || !r.main_adc.DoState(sw))
+    return false;
+  if (!sw.DoMarker("S573Storage") || !r.timekeeper.DoState(sw) || !r.internal_flash.DoState(sw))
+    return false;
+  for (std::optional<FlashMemory>& card : r.pccard)
+  {
+    bool present = card.has_value();
+    sw.Do(&present);
+    if (sw.HasError() || present != card.has_value() || (present && !card->DoState(sw)))
+      return false;
+  }
+  if (!sw.DoMarker("S573Cassettes"))
+    return false;
+  for (Cassette& cassette : r.cassettes)
+  {
+    if (!cassette.DoState(sw))
+      return false;
+  }
+  if (!sw.DoMarker("S573ATAPI") || !r.atapi.DoState(sw))
+    return false;
+
+  // Boards fitted to the set. Each one's presence comes from the set and must match.
+  const auto do_board = [&sw](auto& board, const char* marker) {
+    bool present = board.has_value();
+    sw.Do(&present);
+    if (sw.HasError() || present != board.has_value())
+      return false;
+    return !present || (sw.DoMarker(marker) && board->DoState(sw));
+  };
+  if (!do_board(r.aio, "S573AnalogIO") || !do_board(r.dio, "S573DigitalIO") || !do_board(r.stage, "S573Stage") ||
+      !do_board(r.punch, "S573Punch") || !do_board(r.fishing, "S573Fishing") || !do_board(r.martial, "S573Martial"))
+  {
+    return false;
+  }
+
+  if (!sw.DoMarker("S573JVS") || !r.jvs.DoState(sw))
+    return false;
+  if (!sw.DoMarker("S573SIOLine") || !SIO::DoLineState(sw))
+    return false;
+
+  if (sw.IsReading())
+  {
+    // Storage that is ahead of its files stays queued for writing; a write still pending is picked up again by the
+    // next change or at shutdown.
+    r.flush_pending = false;
+    if (flush_active)
+      r.flush_event->Schedule(ATAPI_IDLE_EVENT_DELAY);
+    else
+      r.flush_event->Deactivate();
+
+    // Outputs are published again from their restored values, and inputs are sampled from the host again.
+    r.output_values.fill(-1);
+    r.test_pressed = false;
+    r.service_pressed = false;
+    r.player_pressed = {};
+  }
+  return !sw.HasError();
 }
 
 } // namespace KonamiSystem573

@@ -8,6 +8,8 @@
 
 #include <array>
 
+class StateWrapper;
+
 namespace AsciiPlayer {
 
 // The control side of the JVC XV-S1100 DVD player, which takes its commands as text. 7th and 8th Style use it when
@@ -24,6 +26,8 @@ public:
   void ReceiveByte(u8 data);
 
   const DiscPlayer::State& GetState() const { return m_state; }
+
+  bool DoState(StateWrapper& sw);
 
 private:
   // Everything between STX and ETX: '>', command, 'c', parameter and checksum.

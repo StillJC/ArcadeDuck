@@ -189,6 +189,7 @@ static void ResetThrottler();
 /// Throttles the system, i.e. sleeps until it's time to execute the next frame.
 static void Throttle(Common::Timer::Value current_time);
 static void UpdatePerformanceCounters();
+static void StepArcadeInputFrame();
 static void AccumulatePreFrameSleepTime();
 static void UpdatePreFrameSleepTime();
 static void UpdateDisplayVSync();
@@ -2472,10 +2473,6 @@ void System::FrameDone()
     return;
   }
 
-  if (NamcoSystem10::IsActive() || SonyZN::IsMawasundaActive() || NamcoSystem11::IsFamilyBowlActive() ||
-      KonamiSystem573::IsActive())
-    ArcadeInput::Update();
-
   if (SonyZN::IsActive())
     SonyZN::ProcessFrame();
 
@@ -2487,9 +2484,6 @@ void System::FrameDone()
     ResetSystem();
     return;
   }
-
-  if (Konami::IsGQActive())
-    Konami::ProcessGQFrame();
 
   if (Konami::IsGVActive() && Konami::ProcessGVFrame())
   {
@@ -2678,9 +2672,21 @@ void System::RunFrameHostWork()
   ProcessPendingArcadeSave();
   Host::PumpMessagesOnCPUThread();
   InputManager::PollSources();
+  StepArcadeInputFrame();
   g_gpu->RestoreDeviceContext();
   if (s_system_executing)
     CheckForAndExitExecution();
+}
+
+// Arcade controls that move once per frame (rotary counters, trackballs, axis- and button-driven motion, sliders) are
+// stepped right after the frame's input poll, so the frame about to run sees input that arrived before it.
+void System::StepArcadeInputFrame()
+{
+  if (NamcoSystem10::IsActive() || SonyZN::IsMawasundaActive() || NamcoSystem11::IsFamilyBowlActive() ||
+      KonamiSystem573::IsActive() || KonamiTwinkle::IsActive() || Konami::IsGVActive() || Konami::IsGQActive())
+  {
+    ArcadeInput::Update();
+  }
 }
 
 void System::SetThrottleFrequency(float frequency)
@@ -3424,6 +3430,20 @@ bool System::ReadAndDecompressStateData(std::FILE* fp, std::span<u8> dst, u32 fi
   }
 }
 
+// Writes a copy of an existing save to its .bak name. The save itself stays at its path until a new one replaces it.
+// The copy is a new file, so it stays writable when the save is read-only and the next backup can replace it.
+static void BackupSaveStateFile(const char* path)
+{
+  const std::string backup_path = Path::ReplaceExtension(path, "bak");
+  Error error;
+  const std::optional<DynamicHeapArray<u8>> data = FileSystem::ReadBinaryFile(path, &error);
+  if (!data.has_value() || !FileSystem::WriteAtomicRenamedFile(backup_path, data->data(), data->size(), &error))
+  {
+    WARNING_LOG("Failed to back up save state '{}' to '{}': {}", Path::GetFileName(path),
+                Path::GetFileName(backup_path), error.GetDescription());
+  }
+}
+
 bool System::SaveState(const char* path, Error* error, bool backup_existing_save)
 {
   if (!CheckSaveStateSupport(error))
@@ -3440,16 +3460,9 @@ bool System::SaveState(const char* path, Error* error, bool backup_existing_save
 
   // TODO: Do this on a thread pool
 
+  // The previous save stays at its path until the new file is complete; the backup is a copy.
   if (backup_existing_save && FileSystem::FileExists(path))
-  {
-    Error backup_error;
-    const std::string backup_filename = Path::ReplaceExtension(path, "bak");
-    if (!FileSystem::RenamePath(path, backup_filename.c_str(), &backup_error))
-    {
-      ERROR_LOG("Failed to rename save state backup '{}': {}", Path::GetFileName(backup_filename),
-                backup_error.GetDescription());
-    }
-  }
+    BackupSaveStateFile(path);
 
   auto fp = FileSystem::CreateAtomicRenamedFile(path, "wb", error);
   if (!fp)
@@ -3463,6 +3476,12 @@ bool System::SaveState(const char* path, Error* error, bool backup_existing_save
   if (!SaveStateBufferToFile(buffer, fp.get(), error, g_settings.save_state_compression))
   {
     FileSystem::DiscardAtomicRenamedFile(fp);
+    return false;
+  }
+
+  if (!FileSystem::CommitAtomicRenamedFile(fp, error))
+  {
+    Error::AddPrefixFmt(error, "Cannot replace '{}': ", Path::GetFileName(path));
     return false;
   }
 
@@ -5415,10 +5434,12 @@ s32 System::GetAudioOutputVolume()
 
 s32 System::GetAudioOutputGainDB()
 {
-  static constexpr s32 ARCADE_CABINET_BASELINE_GAIN_DB = 12;
-  return IsArcadeVideoTiming() ?
-           (ARCADE_CABINET_BASELINE_GAIN_DB + g_settings.audio_arcade_gain_adjustment_db) :
-           0;
+  if (!IsArcadeVideoTiming())
+    return 0;
+
+  const s32 board_gain_db =
+    s_arcade_machine_handler ? s_arcade_machine_handler->GetHostOutputGainDB() : Arcade::DEFAULT_HOST_OUTPUT_GAIN_DB;
+  return board_gain_db + g_settings.audio_arcade_gain_adjustment_db;
 }
 
 void System::UpdateVolume()
@@ -5645,9 +5666,11 @@ std::string System::BuildArcadeIdentityRecord(const Arcade::BootContext& context
 
 Arcade::SaveState::Hash System::GetArcadeIdentity(u32 state_version)
 {
-  // The CPU clock can change during a session, and pending event timestamps depend on it.
+  // A save made by an older format that this build upgrades on load carries that format's identity.
   std::string record = s_arcade_identity_record;
   fmt::format_to(std::back_inserter(record), "state_version={}\n", state_version);
+
+  // The CPU clock can change during a session, and pending event timestamps depend on it.
   s_arcade_machine_handler->AppendStateIdentity(&record);
   fmt::format_to(std::back_inserter(record), "cpu_clock={}:{}:{}\n", static_cast<bool>(g_settings.cpu_overclock_active),
                  g_settings.cpu_overclock_numerator, g_settings.cpu_overclock_denominator);
@@ -5775,11 +5798,8 @@ bool System::SaveArcadeState(const char* path, s32 slot, std::string_view label,
     return false;
 
   // The previous save stays at its path until the new file is complete; the backup is a copy.
-  if (backup_existing_save && exists &&
-      !FileSystem::CopyFilePath(path, Path::ReplaceExtension(path, "bak").c_str(), true))
-  {
-    WARNING_LOG("Failed to copy save state backup for '{}'.", Path::GetFileName(path));
-  }
+  if (backup_existing_save && exists)
+    BackupSaveStateFile(path);
 
   auto fp = FileSystem::CreateAtomicRenamedFile(path, "wb", error);
   if (!fp)
@@ -5794,13 +5814,17 @@ bool System::SaveArcadeState(const char* path, s32 slot, std::string_view label,
     return false;
   }
 
-  // Closing commits the rename; confirm the file at the path is the one just written.
-  fp.reset();
+  // Committing replaces the previous save only when the new file is complete; confirm the file at the path is the one
+  // just written.
+  Error commit_error;
   Arcade::SaveState::Metadata written;
-  if (!Arcade::SaveState::ReadFileMetadata(path, &written, nullptr) || written.save_id != metadata.save_id)
+  if (!FileSystem::CommitAtomicRenamedFile(fp, &commit_error) ||
+      !Arcade::SaveState::ReadFileMetadata(path, &written, nullptr) || written.save_id != metadata.save_id)
   {
     Error::SetStringFmt(error, TRANSLATE_FS("System", "Failed to write '{}'. Any previous save there is unchanged."),
                         Path::GetFileName(path));
+    if (commit_error.IsValid())
+      Error::AddSuffixFmt(error, " ({})", commit_error.GetDescription());
     return false;
   }
 
@@ -6044,10 +6068,18 @@ void System::RejectArcadeLoad(std::string_view message, Error* error)
 bool System::PreflightArcadeState(const SaveStateBuffer& buffer, const Arcade::SaveState::Metadata& metadata,
                                   Error* error)
 {
-  if (buffer.version < ARCADE_SAVE_STATE_MINIMUM_VERSION || buffer.version > SAVE_STATE_VERSION)
+  if (buffer.version > SAVE_STATE_VERSION || buffer.version < ARCADE_SAVE_STATE_OLDEST_UPGRADABLE_VERSION)
   {
     Error::SetStringFmt(error, TRANSLATE_FS("System", "This save state uses format version {}; this build uses {}."),
                         buffer.version, SAVE_STATE_VERSION);
+    return false;
+  }
+
+  if (buffer.version < s_arcade_machine_handler->GetOldestLoadableSaveStateVersion())
+  {
+    Error::SetStringView(error, TRANSLATE_SV("System", "This save state was made by an older version of ArcadeDuck that "
+                                                       "did not save all of this board's memory. Start the game normally "
+                                                       "and make a new save."));
     return false;
   }
 
@@ -6057,6 +6089,9 @@ bool System::PreflightArcadeState(const SaveStateBuffer& buffer, const Arcade::S
                         metadata.game_title, metadata.game_id);
     return false;
   }
+
+  if (!s_arcade_machine_handler->CanLoadState(error))
+    return false;
 
   if (metadata.handler_id != s_arcade_handler_id ||
       metadata.handler_state_version != s_arcade_machine_handler->GetStateVersion())
@@ -6108,20 +6143,57 @@ bool System::PreflightArcadeState(const SaveStateBuffer& buffer, const Arcade::S
 
   std::vector<Arcade::SaveState::NVRAMComponent> components;
   GetArcadeNVRAMComponents(&components);
-  bool nvram_matches = Arcade::SaveState::CompareNVRAM(components, metadata.nvram, nullptr);
+  std::vector<Arcade::SaveState::NVRAMMismatch> mismatches =
+    Arcade::SaveState::FindNVRAMMismatches(components, metadata.nvram);
+  std::vector<std::string_view> changed_files;
   for (const Arcade::SaveState::NVRAMComponent& component : components)
   {
     if (!component.file || !component.file->CheckDiskUnchanged(component.id, nullptr))
-      nvram_matches = false;
+      changed_files.push_back(component.id);
   }
 
-  if (!nvram_matches)
+  if (mismatches.empty() && changed_files.empty())
+    return true;
+
+  // When only removable media (memory cards) differ, they are named; anything else is the cabinet's own NVRAM.
+  const auto media_name = [](std::string_view id) { return s_arcade_machine_handler->GetRemovableMediaName(id); };
+  if (std::any_of(changed_files.begin(), changed_files.end(),
+                  [&](std::string_view id) { return media_name(id).empty(); }) ||
+      std::any_of(mismatches.begin(), mismatches.end(), [&](const auto& m) { return media_name(m.id).empty(); }))
   {
     Error::SetStringView(error, TRANSLATE_SV("System", ARCADE_NVRAM_MISMATCH_MESSAGE));
     return false;
   }
 
-  return true;
+  std::string message;
+  for (const std::string_view id : changed_files)
+  {
+    message += fmt::format(TRANSLATE_FS("System", "The {} file was changed outside ArcadeDuck since it was inserted. "),
+                           media_name(id));
+  }
+  for (const Arcade::SaveState::NVRAMMismatch& mismatch : mismatches)
+  {
+    const std::string name = media_name(mismatch.id);
+    switch (mismatch.kind)
+    {
+      case Arcade::SaveState::NVRAMMismatch::Kind::MissingNow:
+        message +=
+          fmt::format(TRANSLATE_FS("System", "This save state expects the {}, but no card is inserted. "), name);
+        break;
+      case Arcade::SaveState::NVRAMMismatch::Kind::AddedNow:
+        message +=
+          fmt::format(TRANSLATE_FS("System", "This save state was made without the {}; eject it first. "), name);
+        break;
+      case Arcade::SaveState::NVRAMMismatch::Kind::Contents:
+        message += fmt::format(TRANSLATE_FS("System", "The {} is a different card, or the game has written to it since "
+                                                      "this save state was made. "),
+                               name);
+        break;
+    }
+  }
+  message += TRANSLATE_SV("System", "Loading has been blocked to protect the card's data.");
+  Error::SetStringView(error, message);
+  return false;
 }
 
 bool System::LoadArcadeState(const char* path, Error* error)

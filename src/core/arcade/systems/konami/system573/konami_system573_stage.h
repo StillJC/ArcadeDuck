@@ -7,6 +7,8 @@
 
 #include <array>
 
+class StateWrapper;
+
 namespace KonamiSystem573 {
 
 // GN845-PWB(B) stage boards of Dance Dance Revolution cabinets, one per player stage.
@@ -27,6 +29,8 @@ public:
 
   // The IN2 panel bits as the game reads them through the boards.
   [[nodiscard]] u16 ReadPanels(u16 panels) const;
+
+  bool DoState(StateWrapper& sw);
 
 private:
   struct Board

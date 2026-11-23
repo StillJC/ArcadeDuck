@@ -3,6 +3,8 @@
 
 #include "core/arcade/systems/konami/system573/konami_system573_jvs.h"
 
+#include "util/state_wrapper.h"
+
 #include "common/log.h"
 
 #include <algorithm>
@@ -52,6 +54,9 @@ constexpr u32 READER_RAM_SIZE = 0x80000;
 constexpr u32 READER_TRANSFER_MAX = 0x80;
 constexpr u32 CARD_SECTOR_SIZE = 128;
 constexpr u32 CARD_SECTORS = 0x400;
+// 74 and 75 select the reader port with the top bit of the sector number.
+constexpr u32 CARD_SLOT_SHIFT = 15;
+constexpr u32 CARD_SECTOR_MASK = 0x7fff;
 constexpr u32 PLATE_SIZE = 0x200;
 constexpr u32 PLATE_CONFIG_SIZE = 5;
 constexpr u8 PLATE_SLOT_CN63 = 0;
@@ -70,6 +75,8 @@ constexpr u16 READER_PLATE_READ_WRITE_BUSY = 0x0800;
 constexpr u16 READER_PLATE_CONFIG_BUSY = 0x1000;
 constexpr u16 READER_PLATE_MASS_PROGRAM_BUSY = 0x2000;
 constexpr u16 READER_PLATE_PASSWORD_BUSY = 0x4000;
+// A card job completed and the card's FLAG did not report "no write yet".
+constexpr u16 READER_CARD_OK = 0x8000;
 // Completion of a card job keeps everything but the busy bits and 0x8000, then adds the result's bit.
 constexpr u16 READER_CARD_COMPLETION_KEEP = 0x79ff;
 
@@ -140,9 +147,27 @@ void JVSBus::Reset()
     }
   }
 
+  // The cards power up with the cabinet.
+  for (std::optional<MemoryCard>& card : m_cards)
+  {
+    if (card.has_value())
+      card->no_write_yet = true;
+  }
+
   m_tx_size = 0;
   m_rx_size = 0;
   m_rx_read = 0;
+}
+
+void JVSBus::SetMemoryCard(u32 slot, std::vector<u8> data)
+{
+  if (data.empty())
+  {
+    m_cards[slot].reset();
+    return;
+  }
+
+  m_cards[slot].emplace().data = std::move(data);
 }
 
 void JVSBus::AddDevice(JVSDeviceType type, bool security_plate)
@@ -373,8 +398,8 @@ JVSBus::CommandResult JVSBus::ExecuteCommand(Node& node, std::span<const u8> com
 // Vendor commands of the memory card reader. The boot ROM knows only 70 (RAM read, write and execute); 70 02 starts
 // the uploaded firmware, which keeps the node address and adds 71-77; its reset returns to the boot ROM without an
 // address. Firmware jobs complete at once.
-// No memory card is inserted, so card jobs end with "no response". Plate jobs end with "no device" unless the set
-// fits a plate to CN63.
+// Card jobs transfer whole sectors between the card in the selected port and the reader RAM; an empty port gives
+// "no response". Plate jobs end with "no device" unless the set fits a plate to CN63.
 JVSBus::CommandResult JVSBus::ExecuteReaderCommand(Node& node, std::span<const u8> command, u32& consumed,
                                                    Reply& reply)
 {
@@ -582,15 +607,46 @@ JVSBus::CommandResult JVSBus::ExecuteReaderCommand(Node& node, std::span<const u
         return report(REPORT_BUSY);
 
       const bool read = (command[0] == CMD_READER_CARD_READ);
-      const u32 sector = ReadBE16(command, read ? 1 : 4) & 0x7fff;
+      const u32 sector_word = ReadBE16(command, read ? 1 : 4);
+      const u32 slot = sector_word >> CARD_SLOT_SHIFT;
+      const u32 sector = sector_word & CARD_SECTOR_MASK;
       const u32 ram = ReadBE24(command, read ? 3 : 1);
       const u32 count = ReadBE16(command, 6);
       if (count == 0 || sector + count > CARD_SECTORS || ram + count * CARD_SECTOR_SIZE > READER_RAM_SIZE)
         return report(REPORT_PARAMETER_ERROR);
 
-      // No card answers: a read ends with "no response", a write with "write failed".
-      node.status = static_cast<u16>((node.status & READER_CARD_COMPLETION_KEEP) |
-                                     (read ? READER_CARD_NO_RESPONSE : READER_CARD_WRITE_FAILED));
+      // Without a card a read ends with "no response" and a write with "write failed". A read of a card completes
+      // OK unless its FLAG reports "no write yet"; a write clears that FLAG and ends with the firmware's verify read
+      // of sector 0, which then completes OK.
+      u16 result;
+      std::optional<MemoryCard>& card = m_cards[slot];
+      if (!card.has_value())
+      {
+        result = read ? READER_CARD_NO_RESPONSE : READER_CARD_WRITE_FAILED;
+      }
+      else
+      {
+        u8* const card_data = card->data.data() + sector * CARD_SECTOR_SIZE;
+        u8* const ram_data = node.ram.data() + ram;
+        const u32 size = count * CARD_SECTOR_SIZE;
+        if (read)
+        {
+          std::copy_n(card_data, size, ram_data);
+        }
+        else
+        {
+          if (!std::equal(ram_data, ram_data + size, card_data))
+          {
+            card->dirty = true;
+            card->write_count++;
+          }
+          std::copy_n(ram_data, size, card_data);
+          card->no_write_yet = false;
+        }
+        result = card->no_write_yet ? 0 : READER_CARD_OK;
+      }
+
+      node.status = static_cast<u16>((node.status & READER_CARD_COMPLETION_KEEP) | result);
       return report(REPORT_NORMAL);
     }
 
@@ -632,6 +688,70 @@ void JVSBus::QueueReply(const Reply& reply)
 
   m_rx_size = size;
   m_rx_read = 0;
+}
+
+bool JVSBus::DoState(StateWrapper& sw)
+{
+  u32 node_count = static_cast<u32>(m_nodes.size());
+  sw.Do(&node_count);
+  if (sw.HasError() || node_count != m_nodes.size())
+    return false;
+
+  for (Node& node : m_nodes)
+  {
+    u8 type = static_cast<u8>(node.type);
+    u32 ram_size = static_cast<u32>(node.ram.size());
+    bool has_plate = node.plate.has_value();
+    sw.Do(&type);
+    sw.Do(&ram_size);
+    sw.Do(&has_plate);
+    if (sw.HasError() || type != static_cast<u8>(node.type) || ram_size != node.ram.size() ||
+        has_plate != node.plate.has_value())
+    {
+      return false;
+    }
+
+    sw.Do(&node.address);
+    sw.Do(&node.reset_count);
+    sw.DoArray(node.last_reply.data.data(), node.last_reply.data.size());
+    sw.Do(&node.last_reply.size);
+    sw.DoBytes(node.ram.data(), node.ram.size());
+    sw.Do(&node.firmware_running);
+    sw.Do(&node.status);
+    for (auto& password : node.plate_password)
+      sw.DoArray(password.data(), password.size());
+    if (node.plate.has_value())
+    {
+      sw.DoArray(node.plate->data.data(), node.plate->data.size());
+      sw.DoArray(node.plate->config.data(), node.plate->config.size());
+    }
+    if (sw.IsReading() && node.last_reply.size > node.last_reply.data.size())
+      return false;
+  }
+
+  if (sw.GetVersion() >= 76)
+  {
+    for (std::optional<MemoryCard>& card : m_cards)
+    {
+      bool present = card.has_value();
+      bool no_write_yet = present && card->no_write_yet;
+      sw.Do(&present);
+      sw.Do(&no_write_yet);
+      if (sw.HasError() || present != card.has_value())
+        return false;
+      if (present)
+        card->no_write_yet = no_write_yet;
+    }
+  }
+
+  sw.DoArray(m_tx.data(), m_tx.size());
+  sw.Do(&m_tx_size);
+  sw.DoArray(m_rx.data(), m_rx.size());
+  sw.Do(&m_rx_size);
+  sw.Do(&m_rx_read);
+  if (sw.IsReading() && (m_tx_size > m_tx.size() || m_rx_size > m_rx.size() || m_rx_read > m_rx_size))
+    return false;
+  return !sw.HasError();
 }
 
 } // namespace KonamiSystem573

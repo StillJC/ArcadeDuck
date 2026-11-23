@@ -13,6 +13,7 @@
 #include <string_view>
 
 class Error;
+class StateWrapper;
 
 namespace KonamiSystem573 {
 
@@ -86,6 +87,8 @@ public:
   // Level of the line, true when high.
   [[nodiscard]] bool ReadLine(u64 now);
 
+  bool DoState(StateWrapper& sw);
+
 private:
   enum class Phase : u8
   {
@@ -146,6 +149,9 @@ public:
   [[nodiscard]] bool IsDirty() const { return m_dirty; }
   void ClearDirty() { m_dirty = false; }
 
+  // Bus and command state. The memory image is persistent and matched by fingerprint instead.
+  bool DoState(StateWrapper& sw);
+
 protected:
   enum class Direction : u8
   {
@@ -180,6 +186,9 @@ protected:
   virtual Direction OnTransmitAcknowledge(bool acknowledged) = 0;
 
   void MarkDirty() { m_dirty = true; }
+
+  // The command state of the device behind the bus.
+  virtual bool DoDeviceState(StateWrapper& sw) = 0;
 
 private:
   enum class Phase : u8
@@ -259,6 +268,7 @@ protected:
   Direction GetDirection() const override;
   u8 GetTransmitByte() override;
   Direction OnTransmitAcknowledge(bool acknowledged) override;
+  bool DoDeviceState(StateWrapper& sw) override;
 
 private:
   enum class Phase : u8
@@ -326,6 +336,7 @@ protected:
   Direction GetDirection() const override;
   u8 GetTransmitByte() override;
   Direction OnTransmitAcknowledge(bool acknowledged) override;
+  bool DoDeviceState(StateWrapper& sw) override;
 
 private:
   enum class Phase : u8
@@ -406,6 +417,7 @@ protected:
   Direction GetDirection() const override;
   u8 GetTransmitByte() override;
   Direction OnTransmitAcknowledge(bool acknowledged) override;
+  bool DoDeviceState(StateWrapper& sw) override;
 
 private:
   enum class Phase : u8
@@ -472,6 +484,8 @@ public:
   [[nodiscard]] std::span<const u8> GetImage() const;
   [[nodiscard]] bool IsDirty() const;
   void ClearDirty();
+
+  bool DoState(StateWrapper& sw);
 
 private:
   [[nodiscard]] static bool IsCompatibleImage(SecurityDeviceType type, std::span<const u8> image);

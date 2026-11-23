@@ -5,6 +5,7 @@
     <ClCompile Include="arcadecontrollerbindingwidget.cpp" />
     <ClCompile Include="gamelistwidget.cpp" />
     <ClCompile Include="settingswindow.cpp" />
+    <ClCompile Include="memorycardsettingswidget.cpp" />
     <ClCompile Include="systemlinksettingswidget.cpp" />
     <ClCompile Include="consolesettingswidget.cpp" />
     <ClCompile Include="qthost.cpp" />
@@ -71,6 +72,9 @@
       <Filter>moc</Filter>
     </ClCompile>
     <ClCompile Include="$(IntDir)moc_consolesettingswidget.cpp">
+      <Filter>moc</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IntDir)moc_memorycardsettingswidget.cpp">
       <Filter>moc</Filter>
     </ClCompile>
     <ClCompile Include="$(IntDir)moc_controllerglobalsettingswidget.cpp">
@@ -163,6 +167,7 @@
     <ClInclude Include="qtutils.h" />
     <ClInclude Include="arcadecontrollerbindingwidget.h" />
     <ClInclude Include="settingwidgetbinder.h" />
+    <QtMoc Include="memorycardsettingswidget.h" />
     <ClInclude Include="systemlinksettingswidget.h" />
     <ClInclude Include="resource.h" />
     <ClInclude Include="controllersettingwidgetbinder.h" />

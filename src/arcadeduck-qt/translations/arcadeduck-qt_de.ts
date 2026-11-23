@@ -10054,6 +10054,18 @@ Rekursives Durchsuchen benötigt mehr Zeit, erkennt allerdings auch Dateien in U
         <source>Volume Down</source>
         <translation>Lautstärke reduzieren</translation>
     </message>
+    <message>
+        <source>Memory Cards</source>
+        <translation>Memory Cards</translation>
+    </message>
+    <message>
+        <source>Insert/Eject Player 1 Memory Card</source>
+        <translation>Memory Card von Spieler 1 einlegen/auswerfen</translation>
+    </message>
+    <message>
+        <source>Insert/Eject Player 2 Memory Card</source>
+        <translation>Memory Card von Spieler 2 einlegen/auswerfen</translation>
+    </message>
 </context>
 <context>
     <name>InputBindingDialog</name>
@@ -10393,6 +10405,109 @@ Rekursives Durchsuchen benötigt mehr Zeit, erkennt allerdings auch Dateien in U
         <location filename="../interfacesettingswidget.cpp" line="141"/>
         <source>Unavailable</source>
         <translation>Nicht verfügbar</translation>
+    </message>
+</context>
+<context>
+    <name>KonamiSystem573</name>
+    <message>
+        <location filename="../../core/arcade/systems/konami/system573/konami_system573.cpp" line="107"/>
+        <source>Player {} memory card</source>
+        <translation>Memory Card von Spieler {}</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/systems/konami/system573/konami_system573.cpp" line="3927"/>
+        <source>{} inserted: {}</source>
+        <translation>{} eingelegt: {}</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/systems/konami/system573/konami_system573.cpp" line="4225"/>
+        <source>The game&apos;s data could not be written to a recovery file either; it is kept on the inserted card.</source>
+        <translation>Die Daten des Spiels konnten auch nicht in eine Wiederherstellungsdatei geschrieben werden; sie bleiben auf der eingelegten Karte.</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/systems/konami/system573/konami_system573.cpp" line="4227"/>
+        <source>The game&apos;s data was written to {}.</source>
+        <translation>Die Daten des Spiels wurden in {} geschrieben.</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/systems/konami/system573/konami_system573.cpp" line="4231"/>
+        <source>Restore the file, or use Replace File on the game&apos;s Memory Cards page, then eject again.</source>
+        <translation>Stellen Sie die Datei wieder her oder verwenden Sie Datei ersetzen auf der Seite Memory Cards des Spiels und werfen Sie die Karte dann erneut aus.</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/systems/konami/system573/konami_system573.cpp" line="4233"/>
+        <source>Fix the problem, then eject again.</source>
+        <translation>Beheben Sie das Problem und werfen Sie die Karte dann erneut aus.</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/systems/konami/system573/konami_system573.cpp" line="4234"/>
+        <source>The {} stays inserted because it could not be saved: {}. {} {}</source>
+        <translation>Die {} bleibt eingelegt, weil sie nicht gespeichert werden konnte: {}. {} {}</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/systems/konami/system573/konami_system573.cpp" line="4248"/>
+        <source>{} ejected.</source>
+        <translation>{} ausgeworfen.</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/systems/konami/system573/konami_system573.cpp" line="4277"/>
+        <source>The card file was not changed by another program.</source>
+        <translation>Die Kartendatei wurde nicht von einem anderen Programm geändert.</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/systems/konami/system573/konami_system573.cpp" line="4292"/>
+        <source>The other program&apos;s file could not be kept as {}.</source>
+        <translation>Die Datei des anderen Programms konnte nicht als {} aufbewahrt werden.</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/systems/konami/system573/konami_system573.cpp" line="4309"/>
+        <source>The {} was saved to {}.</source>
+        <translation>Die {} wurde in {} gespeichert.</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/systems/konami/system573/konami_system573.cpp" line="4311"/>
+        <source>The {} was saved to {}. The other program&apos;s file was kept as {}.</source>
+        <translation>Die {} wurde in {} gespeichert. Die Datei des anderen Programms wurde als {} aufbewahrt.</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/systems/konami/system573/konami_system573.cpp" line="3910"/>
+        <source>The {} was not inserted: {}: {}</source>
+        <translation>Die {} wurde nicht eingelegt: {}: {}</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/systems/konami/system573/konami_system573.cpp" line="3895"/>
+        <source>it is already inserted as the {}</source>
+        <translation>sie ist bereits als {} eingelegt</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/systems/konami/system573/konami_system573.cpp" line="3902"/>
+        <source>it is {} bytes; a memory card image is {} bytes</source>
+        <translation>sie ist {} Bytes groß; ein Memory-Card-Abbild hat {} Bytes</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/systems/konami/system573/konami_system573.cpp" line="4194"/>
+        <source>Eject the {} before inserting another card.</source>
+        <translation>Werfen Sie die {} aus, bevor Sie eine andere Karte einlegen.</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/systems/konami/system573/konami_system573.cpp" line="4202"/>
+        <source>No card file is selected for the {} in this game&apos;s Memory Cards settings.</source>
+        <translation>In den Memory-Card-Einstellungen dieses Spiels ist keine Kartendatei für die {} ausgewählt.</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/systems/konami/system573/konami_system573.cpp" line="2124"/>
+        <source>The {} could not be saved to {}: {}</source>
+        <translation>Die {} konnte nicht in {} gespeichert werden: {}</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/systems/konami/system573/konami_system573.cpp" line="2155"/>
+        <source>The unsaved data of the {} was written to {}.</source>
+        <translation>Die ungespeicherten Daten der {} wurden in {} geschrieben.</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/systems/konami/system573/konami_system573.cpp" line="2103"/>
+        <source>another program changed the file after the card was inserted</source>
+        <translation>ein anderes Programm hat die Datei nach dem Einlegen der Karte geändert</translation>
     </message>
 </context>
 <context>
@@ -11567,6 +11682,168 @@ Diese Aktion kann nicht rückgängig gemacht werden.</translation>
         <location filename="../../util/media_capture.cpp" line="2876"/>
         <source>FFmpeg</source>
         <translation>FFmpeg</translation>
+    </message>
+</context>
+<context>
+    <name>MemoryCardSettingsWidget</name>
+    <message>
+        <location filename="../memorycardsettingswidget.cpp" line="36"/>
+        <source>PlayStation Memory Cards (*.mcd *.mcr)</source>
+        <translation>PlayStation-Memory-Cards (*.mcd *.mcr)</translation>
+    </message>
+    <message>
+        <location filename="../memorycardsettingswidget.cpp" line="47"/>
+        <source>Player 1 Memory Card</source>
+        <translation>Memory Card von Spieler 1</translation>
+    </message>
+    <message>
+        <location filename="../memorycardsettingswidget.cpp" line="47"/>
+        <source>Player 2 Memory Card</source>
+        <translation>Memory Card von Spieler 2</translation>
+    </message>
+    <message>
+        <location filename="../memorycardsettingswidget.cpp" line="54"/>
+        <source>No card</source>
+        <translation>Keine Karte</translation>
+    </message>
+    <message>
+        <location filename="../memorycardsettingswidget.cpp" line="57"/>
+        <source>Card file:</source>
+        <translation>Kartendatei:</translation>
+    </message>
+    <message>
+        <location filename="../memorycardsettingswidget.cpp" line="60"/>
+        <source>Browse...</source>
+        <translation>Durchsuchen...</translation>
+    </message>
+    <message>
+        <location filename="../memorycardsettingswidget.cpp" line="61"/>
+        <source>Create Blank Card...</source>
+        <translation>Leere Karte erstellen...</translation>
+    </message>
+    <message>
+        <location filename="../memorycardsettingswidget.cpp" line="62"/>
+        <source>Clear</source>
+        <translation>Leeren</translation>
+    </message>
+    <message>
+        <location filename="../memorycardsettingswidget.cpp" line="63"/>
+        <location filename="../memorycardsettingswidget.cpp" line="237"/>
+        <source>Insert</source>
+        <translation>Einlegen</translation>
+    </message>
+    <message>
+        <location filename="../memorycardsettingswidget.cpp" line="64"/>
+        <source>Replace File...</source>
+        <translation>Datei ersetzen...</translation>
+    </message>
+    <message>
+        <location filename="../memorycardsettingswidget.cpp" line="182"/>
+        <location filename="../memorycardsettingswidget.cpp" line="203"/>
+        <source>Replace Memory Card File</source>
+        <translation>Memory-Card-Datei ersetzen</translation>
+    </message>
+    <message>
+        <location filename="../memorycardsettingswidget.cpp" line="183"/>
+        <source>Another program changed %1 after the card was inserted. Replace the file with the game&apos;s data?
+
+The other program&apos;s version is kept beside it as a .external.mcd file.</source>
+        <translation>Ein anderes Programm hat %1 nach dem Einlegen der Karte geändert. Die Datei durch die Daten des Spiels ersetzen?
+
+Die Version des anderen Programms wird daneben als .external.mcd-Datei aufbewahrt.</translation>
+    </message>
+    <message>
+        <location filename="../memorycardsettingswidget.cpp" line="204"/>
+        <source>The file could not be replaced: %1</source>
+        <translation>Die Datei konnte nicht ersetzt werden: %1</translation>
+    </message>
+    <message>
+        <location filename="../memorycardsettingswidget.cpp" line="237"/>
+        <source>Eject</source>
+        <translation>Auswerfen</translation>
+    </message>
+    <message>
+        <location filename="../memorycardsettingswidget.cpp" line="77"/>
+        <source>Status:</source>
+        <translation>Status:</translation>
+    </message>
+    <message>
+        <location filename="../memorycardsettingswidget.cpp" line="118"/>
+        <location filename="../memorycardsettingswidget.cpp" line="125"/>
+        <source>Select Memory Card</source>
+        <translation>Memory Card auswählen</translation>
+    </message>
+    <message>
+        <location filename="../memorycardsettingswidget.cpp" line="119"/>
+        <source>All Files (*)</source>
+        <translation>Alle Dateien (*)</translation>
+    </message>
+    <message>
+        <location filename="../memorycardsettingswidget.cpp" line="126"/>
+        <source>%1 is not a raw PlayStation memory card image: it must be exactly 131,072 bytes.</source>
+        <translation>%1 ist kein rohes PlayStation-Memory-Card-Abbild: Es muss genau 131.072 Bytes groß sein.</translation>
+    </message>
+    <message>
+        <location filename="../memorycardsettingswidget.cpp" line="137"/>
+        <location filename="../memorycardsettingswidget.cpp" line="147"/>
+        <location filename="../memorycardsettingswidget.cpp" line="157"/>
+        <source>Create Blank Memory Card</source>
+        <translation>Leere Memory Card erstellen</translation>
+    </message>
+    <message>
+        <location filename="../memorycardsettingswidget.cpp" line="148"/>
+        <source>%1 is inserted in the running game. Eject it first.</source>
+        <translation>%1 ist im laufenden Spiel eingelegt. Werfen Sie sie zuerst aus.</translation>
+    </message>
+    <message>
+        <location filename="../memorycardsettingswidget.cpp" line="158"/>
+        <source>The memory card could not be created: %1</source>
+        <translation>Die Memory Card konnte nicht erstellt werden: %1</translation>
+    </message>
+    <message>
+        <location filename="../memorycardsettingswidget.cpp" line="241"/>
+        <source>The game is not running.</source>
+        <translation>Das Spiel läuft nicht.</translation>
+    </message>
+    <message>
+        <location filename="../memorycardsettingswidget.cpp" line="246"/>
+        <source>Inserted: %1. Not saved: %2. The card stays inserted until it can be saved.</source>
+        <translation>Eingelegt: %1. Nicht gespeichert: %2. Die Karte bleibt eingelegt, bis sie gespeichert werden kann.</translation>
+    </message>
+    <message>
+        <location filename="../memorycardsettingswidget.cpp" line="252"/>
+        <source>The game&apos;s data is still on the inserted card.</source>
+        <translation>Die Daten des Spiels befinden sich weiterhin auf der eingelegten Karte.</translation>
+    </message>
+    <message>
+        <location filename="../memorycardsettingswidget.cpp" line="256"/>
+        <source>The game&apos;s unsaved data was written to %1.</source>
+        <translation>Die ungespeicherten Daten des Spiels wurden in %1 geschrieben.</translation>
+    </message>
+    <message>
+        <location filename="../memorycardsettingswidget.cpp" line="261"/>
+        <source>Restore the file and press Eject, or press Replace File to overwrite it.</source>
+        <translation>Stellen Sie die Datei wieder her und klicken Sie auf Auswerfen, oder klicken Sie auf Datei ersetzen, um sie zu überschreiben.</translation>
+    </message>
+    <message>
+        <location filename="../memorycardsettingswidget.cpp" line="262"/>
+        <source>Fix the problem (for example, make the file writable), then press Eject to try again.</source>
+        <translation>Beheben Sie das Problem (machen Sie die Datei zum Beispiel beschreibbar) und klicken Sie dann erneut auf Auswerfen.</translation>
+    </message>
+    <message>
+        <location filename="../memorycardsettingswidget.cpp" line="268"/>
+        <source>Inserted: %1</source>
+        <translation>Eingelegt: %1</translation>
+    </message>
+    <message>
+        <location filename="../memorycardsettingswidget.cpp" line="272"/>
+        <source>No card inserted.</source>
+        <translation>Keine Karte eingelegt.</translation>
+    </message>
+    <message>
+        <location filename="../memorycardsettingswidget.cpp" line="88"/>
+        <source>Each player&apos;s card is a raw 128 KiB PlayStation memory card image (.mcd or .mcr). The selected card is inserted when the game starts. While the game runs, use Insert and Eject here or the Insert/Eject Memory Card hotkeys; selecting a different file does not change a card that is already inserted. Eject a card before removing or copying its file: ejecting saves what the game has written. The same card can be used by several games, but not in both ports at once.</source>
+        <translation>Die Karte jedes Spielers ist ein rohes 128-KiB-Abbild einer PlayStation-Memory-Card (.mcd oder .mcr). Die ausgewählte Karte wird beim Spielstart eingelegt. Verwenden Sie während des Spiels Einlegen und Auswerfen hier oder die Tastenkürzel zum Einlegen/Auswerfen der Memory Card; die Auswahl einer anderen Datei ändert keine bereits eingelegte Karte. Werfen Sie eine Karte aus, bevor Sie ihre Datei entfernen oder kopieren: Beim Auswerfen wird gespeichert, was das Spiel geschrieben hat. Dieselbe Karte kann von mehreren Spielen verwendet werden, aber nicht gleichzeitig in beiden Anschlüssen.</translation>
     </message>
 </context>
 <context>
@@ -13714,6 +13991,14 @@ Möchten Sie fortfahren?</translation>
         <source>Close</source>
         <translation>Schließen</translation>
     </message>
+    <message>
+        <source>Memory Cards</source>
+        <translation>Memory Cards</translation>
+    </message>
+    <message>
+        <source>&lt;strong&gt;Memory Card Settings&lt;/strong&gt;&lt;hr&gt;Choose the PlayStation memory card each player uses with this game&apos;s memory card reader, create blank cards, and insert or eject cards while the game runs.</source>
+        <translation>&lt;strong&gt;Memory-Card-Einstellungen&lt;/strong&gt;&lt;hr&gt;Wählen Sie die PlayStation-Memory-Card, die jeder Spieler mit dem Kartenleser dieses Spiels verwendet, erstellen Sie leere Karten und legen Sie Karten während des Spiels ein oder werfen Sie sie aus.</translation>
+    </message>
 </context>
 <context>
     <name>SetupWizardDialog</name>
@@ -14129,6 +14414,26 @@ This may be due to your GPU not supporting the chosen renderer ({1}), or because
 {0}
 
 Dies kann daran liegen, dass Ihre GPU den gewählten Renderer ({1}) nicht unterstützt, oder daran, dass Ihre Grafiktreiber aktualisiert werden müssen.</translation>
+    </message>
+    <message>
+        <source>The {} file was changed outside ArcadeDuck since it was inserted. </source>
+        <translation>Die Datei der {} wurde seit dem Einlegen außerhalb von ArcadeDuck geändert. </translation>
+    </message>
+    <message>
+        <source>This save state expects the {}, but no card is inserted. </source>
+        <translation>Dieser Speicherstand erwartet die {}, aber es ist keine Karte eingelegt. </translation>
+    </message>
+    <message>
+        <source>This save state was made without the {}; eject it first. </source>
+        <translation>Dieser Speicherstand wurde ohne die {} erstellt; werfen Sie sie zuerst aus. </translation>
+    </message>
+    <message>
+        <source>The {} is a different card, or the game has written to it since this save state was made. </source>
+        <translation>Die {} ist eine andere Karte, oder das Spiel hat seit diesem Speicherstand auf sie geschrieben. </translation>
+    </message>
+    <message>
+        <source>Loading has been blocked to protect the card&apos;s data.</source>
+        <translation>Das Laden wurde blockiert, um die Daten der Karte zu schützen.</translation>
     </message>
 </context>
 </TS>

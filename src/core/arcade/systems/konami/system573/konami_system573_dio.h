@@ -11,21 +11,26 @@
 #include <optional>
 #include <vector>
 
+class StateWrapper;
+
 namespace KonamiSystem573 {
 
-// The control port of the MAS3507D MPEG decoder: an I2C slave on two open-drain lines. Only the bus protocol is
-// modelled (address acknowledge, byte acknowledge and read data).
-// NOTE: The volume and mute settings written through the port are not applied; the decoder plays at unity gain.
+// The control port of the MAS3507D MPEG decoder: an I2C slave on two open-drain lines. Data writes carry the
+// decoder's commands; register and memory writes are passed to the decoder, which applies the volume matrix and the
+// mute bit. Reads return zero (the decoder's frame counter is not modelled).
 class MPEGDecoderControl
 {
 public:
   static constexpr u8 ADDRESS_WRITE = 0x3a;
   static constexpr u8 ADDRESS_READ = 0x3b;
 
+  void Attach(Arcade::MAS3507D* decoder) { m_decoder = decoder; }
   void Reset();
   void SetLines(bool scl, bool sda);
   [[nodiscard]] bool GetSCL() const { return m_scl; }
   [[nodiscard]] bool GetSDA() const { return m_sda_host && m_sda_device; }
+
+  bool DoState(StateWrapper& sw);
 
 private:
   enum class Phase : u8
@@ -38,10 +43,22 @@ private:
     MasterAck,
   };
 
+  // First byte after the address: the subaddress selecting data write, data read or control write.
+  static constexpr u8 SUBADDRESS_DATA_WRITE = 0x68;
+
+  // Command selected by the high nibble of a data write's first byte.
+  enum class Command : u8
+  {
+    None,
+    WriteRegister, // 9: register address in the low nibble and the next byte's high nibble, then a 20-bit value
+    WriteMemory,   // A/B: bank 0/1, word count, start address, then 4 bytes per 20-bit word
+  };
+
   void Start();
   void Stop();
   void ClockRising();
   void ClockFalling();
+  void ReceiveDataByte(u8 value);
 
   bool m_scl = true;
   bool m_sda_host = true;
@@ -53,6 +70,15 @@ private:
   u8 m_shift = 0;
   u8 m_bit_count = 0;
   u8 m_byte_count = 0;
+
+  Arcade::MAS3507D* m_decoder = nullptr;
+  u8 m_subaddress = 0;
+  Command m_command = Command::None;
+  u32 m_command_bytes = 0; // bytes of the current data write received so far
+  u32 m_io_address = 0;
+  u32 m_io_value = 0;
+  u32 m_io_count = 0;
+  u32 m_io_bank = 0;
 };
 
 // GX894 digital I/O board, behind the 0x1F640000 expansion window of the main board.
@@ -92,6 +118,9 @@ public:
   // CRC-32 of the configuration stream received so far, for diagnostics.
   [[nodiscard]] u32 GetUploadCRC() const;
   [[nodiscard]] u32 GetUploadSize() const { return static_cast<u32>(m_stream.size()); }
+
+  // Registers, the configuration upload, the DRAM, the stream being decoded and the play counter.
+  bool DoState(StateWrapper& sw);
 
 private:
   // Status read back from the configuration port.

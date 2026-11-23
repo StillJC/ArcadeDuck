@@ -3,6 +3,8 @@
 
 #include "core/arcade/systems/konami/system573/konami_system573_stage.h"
 
+#include "util/state_wrapper.h"
+
 #include "common/log.h"
 
 Log_SetChannel(KonamiSystem573Stage);
@@ -73,6 +75,19 @@ u16 DanceStageBoards::ReadPanels(u16 panels) const
     panels = static_cast<u16>(panels & ~(low_lines << NIBBLE_SHIFT[stage]));
   }
   return panels;
+}
+
+bool DanceStageBoards::DoState(StateWrapper& sw)
+{
+  for (Board& board : m_boards)
+  {
+    sw.Do(&board.data);
+    sw.Do(&board.clock);
+    sw.Do(&board.shift);
+    sw.Do(&board.answering);
+    sw.Do(&board.step);
+  }
+  return !sw.HasError();
 }
 
 } // namespace KonamiSystem573

@@ -16,6 +16,11 @@
 
 class Error;
 class CDImage;
+class StateWrapper;
+
+namespace Arcade::SaveState {
+struct NVRAMComponent;
+}
 
 namespace Arcade::Database {
 struct FirmwareDefinition;
@@ -215,6 +220,9 @@ public:
   static constexpr u16 CONTROL_ADC_DI = 0x0001;
   static constexpr u16 CONTROL_ADC_CS = 0x0002;
   static constexpr u16 CONTROL_ADC_CLK = 0x0004;
+  // Enables the audio amplifier (System573_MiSTer's memory map; MAME does not model it). The BIOS leaves it clear,
+  // the games set it before their first sound and DrumMania clears it on entering Test mode.
+  static constexpr u16 CONTROL_AMPLIFIER = 0x0020;
   static constexpr u16 CONTROL_H8_CLK = 0x0100;
 
   void Reset();
@@ -232,6 +240,10 @@ public:
   [[nodiscard]] bool GetADCCS() const { return (m_control & CONTROL_ADC_CS) != 0; }
   [[nodiscard]] bool GetADCClock() const { return (m_control & CONTROL_ADC_CLK) != 0; }
   [[nodiscard]] bool GetH8Clock() const { return (m_control & CONTROL_H8_CLK) != 0; }
+  [[nodiscard]] bool IsAmplifierEnabled() const { return (m_control & CONTROL_AMPLIFIER) != 0; }
+
+  // The control latch and the self-test response position. Inputs are sampled from the host again.
+  bool DoState(StateWrapper& sw);
 
 private:
   u16 m_control = 0;
@@ -265,7 +277,7 @@ std::optional<SetPeripherals> LoadPeripherals(std::string_view archive_path, std
 enum class PendingInstall : u8
 {
   None,
-  Software,     // the install disc installs the software of the set's revision
+  Software,     // the runtime or install disc installs the software of the set's revision
   BaseSoftware, // the runtime disc installs the base software the install disc's upgrade kit goes on
   Kit,          // the install disc's upgrade kit goes on the installed base software
 };
@@ -297,6 +309,52 @@ void MixCDAudioFrame(s16 left, s16 right, s32* output_left, s32* output_right);
 
 // One 44.1 kHz frame of the digital I/O board's MP3 decoder.
 void GenerateAudioFrame(s32* left, s32* right);
+
+// Silences the mixed board output (SPU, CD audio and the digital I/O board) while OUT0's amplifier enable is clear.
+void ApplyAmplifierEnable(s32* left, s32* right);
+
+// Memory cards in the GE885 reader's two ports, numbered from 0 (Player 1). The game's [ArcadeSystem573] MemoryCard1
+// and MemoryCard2 settings name the card each port holds at power-on; insertion and ejection while running use the
+// same names. Ejecting stores the card's writes first and keeps the card when they cannot be stored. These run on the
+// CPU thread and report their outcome on screen.
+[[nodiscard]] bool GameHasMemoryCardReader(const Arcade::Database::GameDefinition& game);
+[[nodiscard]] bool HasMemoryCardReader();
+// The file of the card in a port, if one is inserted.
+[[nodiscard]] std::optional<std::string> GetInsertedMemoryCard(u32 slot);
+bool InsertMemoryCard(u32 slot, std::string_view path);
+bool EjectMemoryCard(u32 slot);
+// Ejects the card in a port, or inserts the one the game's settings name.
+void ToggleMemoryCard(u32 slot);
+// Why the inserted card in a port could not be saved, while its last save attempt has failed.
+struct MemoryCardSaveFailure
+{
+  std::string reason;
+  // Another program changed the file after it was inserted; saving again fails until the file is restored or
+  // replaced with ReplaceMemoryCardFile().
+  bool changed_externally = false;
+  // The file holding the game's unsaved data, once one has been written.
+  std::string recovery_path;
+};
+[[nodiscard]] std::optional<MemoryCardSaveFailure> GetMemoryCardSaveFailure(u32 slot);
+// Overwrites a card file that another program changed with the game's data. The other program's file is first kept
+// beside it as <card>.external.mcd.
+bool ReplaceMemoryCardFile(u32 slot, Error* error);
+// "Player 1 memory card" for the save-state NVRAM component of a port; empty for other components.
+[[nodiscard]] std::string GetMemoryCardName(std::string_view nvram_id);
+// Writes a formatted, empty PlayStation memory card image.
+bool CreateBlankMemoryCard(std::string_view path, Error* error);
+
+// Save states. NVRAM is the flash, the PC cards, the timekeeper's RAM, the security cassettes and the memory cards;
+// the installed software lives in the flash, so a state only loads over the same installation.
+void GetNVRAMComponents(std::vector<Arcade::SaveState::NVRAMComponent>* components);
+// The machine was started to install software (from the CD-ROM or with the install cassette). Saving is refused
+// until it runs the installed game.
+void SetInstallSession(bool installing);
+bool CanSaveState(Error* error);
+bool CanLoadState(Error* error);
+bool IsSaveReadinessPending(std::string* message);
+size_t GetExtraStateSize();
+bool DoState(StateWrapper& sw);
 
 void DMARead(u32* words, u32 word_count);
 

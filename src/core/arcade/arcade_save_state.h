@@ -96,8 +96,23 @@ struct NVRAMComponent
 
 std::vector<NVRAMFingerprint> FingerprintNVRAM(std::span<const NVRAMComponent> components);
 
-/// Compares current NVRAM against a save's fingerprints. Every difference is logged; returns false on any.
-bool CompareNVRAM(std::span<const NVRAMComponent> components, std::span<const NVRAMFingerprint> saved, Error* error);
+/// How one NVRAM component differs from a save's fingerprints.
+struct NVRAMMismatch
+{
+  enum class Kind : u8
+  {
+    MissingNow, // in the save, not present now
+    AddedNow,   // present now, not in the save
+    Contents,   // different size or contents
+  };
+
+  std::string id;
+  Kind kind;
+};
+
+/// Compares current NVRAM against a save's fingerprints. Every difference is logged and returned.
+std::vector<NVRAMMismatch> FindNVRAMMismatches(std::span<const NVRAMComponent> components,
+                                               std::span<const NVRAMFingerprint> saved);
 
 /// True while a state is being restored or rolled back. Board persistence writers must not run meanwhile.
 bool IsRestoring();

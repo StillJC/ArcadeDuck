@@ -80,7 +80,6 @@ std::string_view GetGQTitle();
 std::string_view GetGQCHDPath();
 void WriteGQCabinetOutput(u32 size, u32 offset, u32 value);
 u32 ReadGQInput(u32 size, u32 offset);
-void ProcessGQFrame();
 bool DoGQState(StateWrapper& sw);
 void GetGQNVRAMComponents(std::vector<Arcade::SaveState::NVRAMComponent>* components);
 void ResetGQArcadeInputs();

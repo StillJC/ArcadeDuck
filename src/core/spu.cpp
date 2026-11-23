@@ -578,6 +578,17 @@ void SPU::CreateOutputStream()
   s_state.audio_stream =
     AudioStream::CreateStream(g_settings.audio_backend, SAMPLE_RATE, g_settings.audio_stream_parameters,
                               g_settings.audio_driver.c_str(), g_settings.audio_output_device.c_str(), &error);
+  if (!s_state.audio_stream && g_settings.audio_backend == AudioBackend::WASAPIExclusive)
+  {
+    // Exclusive output depends on the device and on nothing else using it. Keep the game audible when it is refused.
+    WARNING_LOG("WASAPI Exclusive output is unavailable: {}. Using the default output.", error.GetDescription());
+    Host::AddOSDMessage(fmt::format("WASAPI Exclusive audio is unavailable: {}. Using the default audio output.",
+                                    error.GetDescription()),
+                        Host::OSD_WARNING_DURATION);
+    s_state.audio_stream =
+      AudioStream::CreateStream(AudioStream::DEFAULT_BACKEND, SAMPLE_RATE, g_settings.audio_stream_parameters, "",
+                                g_settings.audio_output_device.c_str(), &error);
+  }
   if (!s_state.audio_stream)
   {
     Host::ReportErrorAsync(
@@ -2706,6 +2717,9 @@ void SPU::Execute(void* param, TickCount ticks, TickCount ticks_late)
       SonyZN::GenerateAudioFrame(&sony_zn_left, &sony_zn_right);
       output_left += sony_zn_left;
       output_right += sony_zn_right;
+
+      if (system573_active)
+        KonamiSystem573::ApplyAmplifierEnable(&output_left, &output_right);
 
       *(output_frame++) = static_cast<s16>(Clamp16(output_left));
       *(output_frame++) = static_cast<s16>(Clamp16(output_right));

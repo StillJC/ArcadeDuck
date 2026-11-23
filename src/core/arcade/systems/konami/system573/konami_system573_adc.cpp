@@ -3,6 +3,8 @@
 
 #include "core/arcade/systems/konami/system573/konami_system573_adc.h"
 
+#include "util/state_wrapper.h"
+
 #include <algorithm>
 
 namespace KonamiSystem573 {
@@ -151,6 +153,31 @@ u8 SerialADC::Convert() const
   // Single-ended inputs are measured against ground (COM on the ADC0838); differential pairs against their neighbour.
   const s32 negative = m_single_ended ? 0 : m_channels[positive ^ 1];
   return static_cast<u8>(std::clamp<s32>(m_channels[positive] - negative, 0, 255));
+}
+
+bool SerialADC::DoState(StateWrapper& sw)
+{
+  sw.DoArray(m_channels.data(), m_channels.size());
+  sw.Do(&m_cs);
+  sw.Do(&m_clk);
+  sw.Do(&m_di);
+  sw.Do(&m_do);
+  sw.Do(&m_sars);
+  u8 state = static_cast<u8>(m_state);
+  sw.Do(&state);
+  sw.Do(&m_bit);
+  sw.Do(&m_single_ended);
+  sw.Do(&m_odd);
+  sw.Do(&m_select1);
+  sw.Do(&m_select0);
+  sw.Do(&m_result);
+  if (sw.IsReading())
+  {
+    if (state > static_cast<u8>(State::Finished) || m_bit > 16)
+      return false;
+    m_state = static_cast<State>(state);
+  }
+  return !sw.HasError();
 }
 
 } // namespace KonamiSystem573

@@ -493,6 +493,19 @@ void ArcadeControllerBindingWidget::addTurntableBindings(QVBoxLayout* layout)
     layout->addStretch(1);
 }
 
+const Arcade::ArcadeControlLayoutInfo* ArcadeControllerBindingWidget::getMartialBeatRightLayout() const
+{
+  const Arcade::ArcadeControlLayoutInfo* const layout_info = getLayoutInfo();
+  const Arcade::ArcadePortProfile* const right_port = m_dialog->getGamePortProfile(1);
+  if (!m_dialog->isGameControlsEditor() || m_port_number != 0 || !layout_info ||
+      layout_info->layout_key != "mrtlbeat_left" || !right_port || right_port->game_layout_key != "mrtlbeat_right")
+  {
+    return nullptr;
+  }
+
+  return Arcade::GetArcadeControlLayoutInfo(right_port->game_layout_key);
+}
+
 void ArcadeControllerBindingWidget::addBindingsPage(QVBoxLayout* layout)
 {
   const Arcade::ArcadeControllerType type = getType();
@@ -556,6 +569,21 @@ void ArcadeControllerBindingWidget::addBindingsPage(QVBoxLayout* layout)
     {
       has_coin_binding |= (binding.binding_key == "Coin");
       has_start_binding |= (binding.binding_key == "Start");
+
+      if (binding.binding_key == "SelectLeft")
+      {
+        if (const Arcade::ArcadeControlLayoutInfo* const right_layout = getMartialBeatRightLayout())
+        {
+          for (const Arcade::ArcadeControlLayoutBindingInfo& right_binding : right_layout->bindings)
+          {
+            const QString right_name = QString::fromUtf8(right_binding.display_name.data(),
+                                                        static_cast<int>(right_binding.display_name.size()));
+            form->addRow(right_name, new InputBindingWidget(this, m_dialog->getEditingSettingsInterface(),
+                                                          InputBindingInfo::Type::Button, "ArcadeControllerPort2",
+                                                          right_binding.binding_key.data()));
+          }
+        }
+      }
 
       const QString binding_name =
         QString::fromUtf8(binding.display_name.data(), static_cast<int>(binding.display_name.size()));
@@ -886,6 +914,11 @@ void ArcadeControllerBindingWidget::clearBindings()
 {
   m_dialog->beginSettingsBatch();
   clearAllBindingValues();
+  if (const Arcade::ArcadeControlLayoutInfo* const right_layout = getMartialBeatRightLayout())
+  {
+    for (const Arcade::ArcadeControlLayoutBindingInfo& binding : right_layout->bindings)
+      m_dialog->clearSettingValue("ArcadeControllerPort2", binding.binding_key.data());
+  }
   m_dialog->endSettingsBatch();
   queueRebuild();
 }

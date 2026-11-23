@@ -6,6 +6,8 @@
 #include "core/arcade/devices/storage/chd_hard_disk.h"
 #include "core/arcade/systems/konami/twinkle/konami_twinkle_sound.h"
 
+#include "util/state_wrapper.h"
+
 #include "common/error.h"
 #include "common/log.h"
 
@@ -344,6 +346,31 @@ void WriteRegister(u32 reg, u32 value)
     default:
       break;
   }
+}
+
+bool DoState(StateWrapper& sw)
+{
+  sw.Do(&s_error);
+  sw.Do(&s_features);
+  sw.Do(&s_sector_count);
+  sw.Do(&s_lba_low);
+  sw.Do(&s_lba_mid);
+  sw.Do(&s_lba_high);
+  sw.Do(&s_device_head);
+  sw.Do(&s_status);
+  sw.DoArray(s_buffer.data(), s_buffer.size());
+  sw.Do(&s_buffer_position);
+  sw.Do(&s_lba);
+  sw.Do(&s_sectors_remaining);
+  if (sw.IsReading())
+  {
+    if (sw.HasError() || s_buffer_position > SECTOR_SIZE)
+      return false;
+
+    // Hunks decoded ahead of the old position stay valid, since the disk never changes; only the queued work goes.
+    s_disk.ResetReadAhead();
+  }
+  return !sw.HasError();
 }
 
 } // namespace KonamiTwinkleATA

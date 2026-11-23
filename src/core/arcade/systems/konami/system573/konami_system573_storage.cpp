@@ -1,7 +1,13 @@
+// SPDX-FileCopyrightText: 2019-2024 Connor McLaughlin <stenzek@gmail.com>
 // SPDX-FileCopyrightText: 2026 StillJC
 // SPDX-License-Identifier: GPL-3.0-only
+//
+// FormatMemoryCardImage() is adapted from MemoryCardImage::Format() of DuckStation's src/core/memory_card_image.cpp
+// at commit 25bc8a64803df7e702db66e0f11d7b7d0fdc99f2, used under GPL-3.0.
 
 #include "core/arcade/systems/konami/system573/konami_system573_storage.h"
+
+#include "util/state_wrapper.h"
 
 #include "common/error.h"
 #include "common/file_system.h"
@@ -152,6 +158,41 @@ bool SavePersistentImage(std::string_view path, std::span<const u8> data, Error*
     return false;
 
   return FileSystem::WriteAtomicRenamedFile(path_string, data.data(), data.size(), error);
+}
+
+void FormatMemoryCardImage(std::span<u8> image)
+{
+  static constexpr u32 FRAME_SIZE = 128;
+  const auto frame = [image](u32 index) { return image.subspan(index * FRAME_SIZE, FRAME_SIZE); };
+  const auto set_checksum = [](std::span<u8> f) {
+    u8 checksum = 0;
+    for (u32 i = 0; i < FRAME_SIZE - 1; i++)
+      checksum ^= f[i];
+    f[FRAME_SIZE - 1] = checksum;
+  };
+
+  // The save blocks stay erased. Block 0 holds the header, the 15 free directory entries (free state 0xA0, no next
+  // block), the 20 empty broken-sector entries, zeroed spare frames and the write-test frame, a copy of the header.
+  std::fill(image.begin(), image.end(), UINT8_C(0xff));
+  std::fill_n(image.begin(), 63 * FRAME_SIZE, UINT8_C(0));
+  frame(0)[0] = 'M';
+  frame(0)[1] = 'C';
+  set_checksum(frame(0));
+  for (u32 index = 1; index < 16; index++)
+  {
+    frame(index)[0] = 0xa0;
+    frame(index)[8] = 0xff;
+    frame(index)[9] = 0xff;
+    set_checksum(frame(index));
+  }
+  for (u32 index = 16; index < 36; index++)
+  {
+    std::fill_n(frame(index).begin(), 4, UINT8_C(0xff));
+    frame(index)[8] = 0xff;
+    frame(index)[9] = 0xff;
+    set_checksum(frame(index));
+  }
+  std::copy_n(frame(0).begin(), FRAME_SIZE, frame(63).begin());
 }
 
 void FlashMemory::Assign(std::vector<u8> contents)
@@ -453,8 +494,12 @@ void M48T58::Write(u32 address, u8 value)
     if ((old_control & M48T58_CONTROL_WRITE) != 0 && (value & M48T58_CONTROL_WRITE) == 0)
       CommitWrite();
 
+    // The latches are released when the image is loaded, so taking or releasing one leaves nothing to save. Games
+    // take the read latch every time they look at the clock.
+    if (((old_control ^ value) & ~(M48T58_CONTROL_WRITE | M48T58_CONTROL_READ)) != 0)
+      m_dirty = true;
+
     m_data[REG_CONTROL] = value;
-    m_dirty = true;
     return;
   }
 
@@ -464,6 +509,39 @@ void M48T58::Write(u32 address, u8 value)
 
   static constexpr std::array<u8, REG_COUNT> WRITE_MASKS = {0xff, 0xff, 0x7f, 0x3f, 0x87, 0x3f, 0x1f, 0xff};
   m_latched[index] = value & WRITE_MASKS[index];
+}
+
+bool FlashMemory::IsIdle() const
+{
+  return std::all_of(m_states.begin(), m_states.end(), [](State state) { return state == State::ReadArray; });
+}
+
+bool FlashMemory::DoState(StateWrapper& sw)
+{
+  u32 count = static_cast<u32>(m_states.size());
+  sw.Do(&count);
+  if (sw.HasError() || count != m_states.size())
+    return false;
+
+  for (State& state : m_states)
+  {
+    u8 value = static_cast<u8>(state);
+    sw.Do(&value);
+    if (sw.IsReading())
+    {
+      if (value > static_cast<u8>(State::EraseUnlock2))
+        return false;
+      state = static_cast<State>(value);
+    }
+  }
+  return !sw.HasError();
+}
+
+bool M48T58::DoState(StateWrapper& sw)
+{
+  sw.Do(&m_data[REG_CONTROL]);
+  sw.DoArray(m_latched.data(), m_latched.size());
+  return !sw.HasError();
 }
 
 } // namespace KonamiSystem573

@@ -2,16 +2,33 @@
 // SPDX-FileCopyrightText: Olivier Galibert
 // SPDX-License-Identifier: GPL-3.0-only
 //
-// Input buffer size and frame handling follow MAME's BSD-3-Clause mas3507d.cpp. See THIRD-PARTY-LICENSES.txt.
+// Input buffer size, frame handling, the volume matrix addresses and the mute register follow MAME's BSD-3-Clause
+// mas3507d.cpp. See THIRD-PARTY-LICENSES.txt.
 
 #include "core/arcade/devices/audio/mas3507d.h"
 
 #include "core/arcade/third_party/minimp3/minimp3.h"
 
+#include "util/state_wrapper.h"
+
 #include <algorithm>
 #include <cstring>
+#include <type_traits>
 
 namespace Arcade {
+
+namespace {
+
+// The matrix output is played at twice the coefficient's level, as MAME plays it (mas3507d.cpp gain_to_percentage
+// adds 6 dB). It sets the decoder's level against the SPU; no board measurement is available to confirm it.
+constexpr u32 VOLUME_OUTPUT_SHIFT = 18;
+
+[[nodiscard]] s32 SignExtend20(u32 value)
+{
+  return static_cast<s32>((value & 0xfffffu) ^ 0x80000u) - 0x80000;
+}
+
+} // namespace
 
 struct MAS3507D::Decoder
 {
@@ -21,6 +38,7 @@ struct MAS3507D::Decoder
 MAS3507D::MAS3507D() : m_decoder(std::make_unique<Decoder>())
 {
   ResetPlayback();
+  ResetControl();
 }
 
 MAS3507D::~MAS3507D() = default;
@@ -35,6 +53,25 @@ void MAS3507D::ResetPlayback()
   m_sample_index = 0;
   m_frame_rate = OUTPUT_RATE;
   m_rate_phase = 0;
+}
+
+void MAS3507D::ResetControl()
+{
+  m_volume = {{VOLUME_FULL, 0, 0, VOLUME_FULL}};
+  m_muted = false;
+}
+
+void MAS3507D::WriteRegister(u32 address, u32 value)
+{
+  // MAME mutes for the value 1 only.
+  if (address == MUTE_REGISTER)
+    m_muted = (value == 1);
+}
+
+void MAS3507D::WriteMemory(u32 bank, u32 address, u32 value)
+{
+  if (bank == 1 && address >= VOLUME_LL_ADDRESS && address <= VOLUME_RR_ADDRESS)
+    m_volume[address - VOLUME_LL_ADDRESS] = SignExtend20(value);
 }
 
 void MAS3507D::WriteData(u8 value)
@@ -96,8 +133,19 @@ MAS3507D::FrameEvent MAS3507D::GenerateFrame(s32* left, s32* right)
     }
   }
 
-  *left = m_samples[m_sample_index * 2];
-  *right = m_samples[m_sample_index * 2 + 1];
+  // Left out = LL * left + RL * right, right out = LR * left + RR * right. Full level is -1.0, so the sum is negated.
+  const s64 in_left = m_samples[m_sample_index * 2];
+  const s64 in_right = m_samples[m_sample_index * 2 + 1];
+  if (m_muted)
+  {
+    *left = 0;
+    *right = 0;
+  }
+  else
+  {
+    *left = static_cast<s32>(-(m_volume[LL] * in_left + m_volume[RL] * in_right) >> VOLUME_OUTPUT_SHIFT);
+    *right = static_cast<s32>(-(m_volume[LR] * in_left + m_volume[RR] * in_right) >> VOLUME_OUTPUT_SHIFT);
+  }
 
   // Step through the frame at its own sample rate.
   m_rate_phase += m_frame_rate;
@@ -107,6 +155,37 @@ MAS3507D::FrameEvent MAS3507D::GenerateFrame(s32* left, s32* right)
     m_sample_index++;
   }
   return event;
+}
+
+bool MAS3507D::DoState(StateWrapper& sw)
+{
+  static_assert(std::is_trivially_copyable_v<mp3dec_t>);
+  sw.DoBytes(&m_decoder->state, sizeof(m_decoder->state));
+  sw.DoArray(m_buffer.data(), m_buffer.size());
+  sw.Do(&m_buffer_count);
+  sw.DoArray(m_samples.data(), m_samples.size());
+  sw.Do(&m_sample_count);
+  sw.Do(&m_sample_index);
+  sw.Do(&m_frame_rate);
+  sw.Do(&m_rate_phase);
+  if (sw.GetVersion() >= 75)
+  {
+    sw.DoArray(m_volume.data(), m_volume.size());
+    sw.Do(&m_muted);
+  }
+  else if (sw.IsReading())
+  {
+    // Older states played the decoded samples unscaled (-0.5 at the doubled output level); they keep that level until
+    // the game writes its volume.
+    ResetControl();
+    m_volume[LL] = m_volume[RR] = VOLUME_FULL / 2;
+  }
+  if (sw.IsReading() && (m_buffer_count > BUFFER_SIZE || m_sample_count > MAX_FRAME_SAMPLES ||
+                         m_frame_rate == 0 || m_frame_rate > OUTPUT_RATE * 2 || m_rate_phase >= OUTPUT_RATE))
+  {
+    return false;
+  }
+  return !sw.HasError();
 }
 
 } // namespace Arcade

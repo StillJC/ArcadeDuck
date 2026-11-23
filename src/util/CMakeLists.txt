@@ -219,6 +219,7 @@ if(WIN32)
     win32_raw_input_source.h
     xinput_source.cpp
     xinput_source.h
+    wasapi_exclusive_audio_stream.cpp
   )
   target_link_libraries(util PRIVATE d3d12ma)
   target_link_libraries(util PRIVATE d3d11.lib d3d12.lib d3dcompiler.lib dxgi.lib winmm.lib Dwmapi.lib winhttp.lib)

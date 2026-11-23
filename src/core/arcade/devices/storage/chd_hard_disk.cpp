@@ -14,9 +14,12 @@
 
 #include <algorithm>
 #include <array>
+#include <condition_variable>
 #include <cstdio>
 #include <cstring>
+#include <mutex>
 #include <string>
+#include <thread>
 #include <unordered_map>
 #include <vector>
 
@@ -26,6 +29,21 @@ namespace Arcade::Storage {
 namespace {
 
 constexpr u32 SECTOR_SIZE = 512;
+
+// A game that loads from the disk reads thousands of hunks within a few frames, and each one has to be decompressed.
+// Once the reads run in sequence, worker threads decompress the hunks ahead of the one being read.
+constexpr u32 READ_AHEAD_BYTES = 16 * 1024 * 1024;
+constexpr u32 READ_AHEAD_MIN_HUNKS = 64;
+constexpr u32 READ_AHEAD_MAX_HUNKS = 8192;
+constexpr u32 READ_AHEAD_MAX_WORKERS = 3;
+constexpr u32 READ_AHEAD_SEQUENTIAL_HUNKS = 2;
+
+enum class SlotState : u8
+{
+  Empty,
+  Decoding,
+  Ready,
+};
 
 } // namespace
 
@@ -42,6 +60,142 @@ struct CHDHardDisk::Impl
   u32 current_hunk = UINT32_MAX;
   std::unordered_map<u32, std::array<u8, SECTOR_SIZE>> write_overlay;
 
+  // Read-ahead. A slot holds hunk (index % slot count); the tag says which hunk that currently is.
+  struct Worker
+  {
+    chd_file* chd = nullptr;
+    std::thread thread;
+  };
+  std::vector<Worker> workers;
+  std::mutex read_ahead_mutex;
+  std::condition_variable work_available;
+  std::condition_variable hunk_ready;
+  std::vector<u8> slot_data;
+  std::vector<u32> slot_hunk;
+  std::vector<SlotState> slot_state;
+  u32 slot_count = 0;
+  u32 next_claim = 0;
+  u32 claim_end = 0;
+  u32 sequential_hunks = 0;
+  bool stop_workers = false;
+
+  void StartReadAhead()
+  {
+    slot_count = std::clamp(READ_AHEAD_BYTES / hunk_bytes, READ_AHEAD_MIN_HUNKS, READ_AHEAD_MAX_HUNKS);
+    const u32 worker_count =
+      std::clamp<u32>(std::thread::hardware_concurrency() / 2, 2, READ_AHEAD_MAX_WORKERS + 1) - 1;
+    for (u32 i = 0; i < worker_count; i++)
+    {
+      // Each worker decompresses through a handle of its own.
+      auto fp = FileSystem::OpenManagedSharedCFile(path.c_str(), "rb", FileSystem::FileShareMode::DenyWrite, nullptr);
+      chd_file* worker_chd = nullptr;
+      if (!fp || chd_open_file(fp.get(), CHD_OPEN_READ | CHD_OPEN_TRANSFER_FILE, nullptr, &worker_chd) != CHDERR_NONE)
+        break;
+
+      fp.release();
+      workers.push_back({worker_chd, {}});
+    }
+    if (workers.empty())
+    {
+      slot_count = 0;
+      return;
+    }
+
+    slot_data.resize(static_cast<size_t>(slot_count) * hunk_bytes);
+    slot_hunk.assign(slot_count, UINT32_MAX);
+    slot_state.assign(slot_count, SlotState::Empty);
+    for (Worker& worker : workers)
+      worker.thread = std::thread(&Impl::ReadAheadThread, this, worker.chd);
+  }
+
+  void StopReadAhead()
+  {
+    {
+      std::lock_guard lock(read_ahead_mutex);
+      stop_workers = true;
+    }
+    work_available.notify_all();
+    for (Worker& worker : workers)
+    {
+      if (worker.thread.joinable())
+        worker.thread.join();
+      chd_close(worker.chd);
+    }
+    workers.clear();
+  }
+
+  ~Impl() { StopReadAhead(); }
+
+  void ReadAheadThread(chd_file* worker_chd)
+  {
+    std::vector<u8> buffer(hunk_bytes);
+    std::unique_lock lock(read_ahead_mutex);
+    for (;;)
+    {
+      work_available.wait(lock, [this]() { return stop_workers || next_claim < claim_end; });
+      if (stop_workers)
+        return;
+
+      const u32 hunk = next_claim++;
+      const u32 slot = hunk % slot_count;
+      if (slot_hunk[slot] == hunk && slot_state[slot] != SlotState::Empty)
+        continue;
+
+      slot_hunk[slot] = hunk;
+      slot_state[slot] = SlotState::Decoding;
+      lock.unlock();
+      const bool ok = (chd_read(worker_chd, hunk, buffer.data()) == CHDERR_NONE);
+      lock.lock();
+
+      // The slot may have been given to a later hunk in the meantime.
+      if (slot_hunk[slot] == hunk)
+      {
+        if (ok)
+          std::memcpy(&slot_data[static_cast<size_t>(slot) * hunk_bytes], buffer.data(), hunk_bytes);
+        slot_state[slot] = ok ? SlotState::Ready : SlotState::Empty;
+        hunk_ready.notify_all();
+      }
+    }
+  }
+
+  // Returns true if the hunk came from the read-ahead, and moves the read-ahead on.
+  bool TakeReadAheadHunk(u32 hunk)
+  {
+    if (workers.empty())
+      return false;
+
+    std::unique_lock lock(read_ahead_mutex);
+    const u32 slot = hunk % slot_count;
+    hunk_ready.wait(lock, [&]() { return slot_hunk[slot] != hunk || slot_state[slot] != SlotState::Decoding; });
+    const bool taken = (slot_hunk[slot] == hunk && slot_state[slot] == SlotState::Ready);
+    if (taken)
+      std::memcpy(hunk_buffer.data(), &slot_data[static_cast<size_t>(slot) * hunk_bytes], hunk_bytes);
+
+    sequential_hunks = (current_hunk != UINT32_MAX && hunk == current_hunk + 1) ? (sequential_hunks + 1) : 0;
+    if (sequential_hunks >= READ_AHEAD_SEQUENTIAL_HUNKS)
+    {
+      // Slots of hunks behind this one are free, so the workers may run a full cache ahead of it.
+      next_claim = std::max(next_claim, hunk + 1);
+      claim_end = std::min(hunk + slot_count, hunk_count);
+      if (next_claim < claim_end)
+        work_available.notify_all();
+    }
+    else
+    {
+      next_claim = hunk + 1;
+      claim_end = hunk + 1;
+    }
+    return taken;
+  }
+
+  void ResetReadAhead()
+  {
+    std::lock_guard lock(read_ahead_mutex);
+    claim_end = next_claim;
+    sequential_hunks = 0;
+    current_hunk = UINT32_MAX;
+  }
+
   bool LoadHunk(u32 hunk)
   {
     if (!chd || hunk >= hunk_count)
@@ -50,6 +204,14 @@ struct CHDHardDisk::Impl
     if (current_hunk == hunk)
       return true;
 
+    if (TakeReadAheadHunk(hunk))
+    {
+      current_hunk = hunk;
+      return true;
+    }
+
+    // The buffer is overwritten from here on, so it holds no hunk if the read fails.
+    current_hunk = UINT32_MAX;
     const chd_error err = chd_read(chd, hunk, hunk_buffer.data());
     if (err != CHDERR_NONE)
     {
@@ -169,6 +331,7 @@ bool CHDHardDisk::Open(const char* path, Error* error)
   impl->sectors_per_hunk = header->hunkbytes / SECTOR_SIZE;
   impl->hunk_buffer.resize(header->hunkbytes);
   impl->current_hunk = UINT32_MAX;
+  impl->StartReadAhead();
   m_impl = std::move(impl);
 
   VERBOSE_LOG("Arcade CHD hard-disk opened path='{}' cylinders={} heads={} sectors={} bytes_per_sector={} blocks={} "
@@ -184,6 +347,7 @@ void CHDHardDisk::Close()
   if (!m_impl)
     return;
 
+  m_impl->StopReadAhead();
   if (m_impl->chd)
   {
     VERBOSE_LOG("Arcade CHD hard-disk closed path='{}' overlay_sectors={}", m_impl->path, m_impl->write_overlay.size());
@@ -283,6 +447,12 @@ void CHDHardDisk::ClearWriteOverlay()
   if (!m_impl->write_overlay.empty())
     VERBOSE_LOG("Arcade CHD hard-disk overlay cleared sectors={}", m_impl->write_overlay.size());
   m_impl->write_overlay.clear();
+}
+
+void CHDHardDisk::ResetReadAhead()
+{
+  if (m_impl)
+    m_impl->ResetReadAhead();
 }
 
 bool CHDHardDisk::DoWriteOverlayState(StateWrapper& sw)

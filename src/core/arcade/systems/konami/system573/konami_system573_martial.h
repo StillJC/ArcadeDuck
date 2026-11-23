@@ -9,6 +9,8 @@
 #include <span>
 #include <vector>
 
+class StateWrapper;
+
 namespace KonamiSystem573 {
 
 // Martial Beat cabinet I/O on the console's second serial port, at 38400 bit/s.
@@ -28,6 +30,9 @@ public:
   void ProcessFrame();
 
   void OnByteTransmitted(u8 data) override;
+
+  // The request being received. Bytes already sent back are on the SIO line, which the board saves.
+  bool DoState(StateWrapper& sw);
 
 private:
   void ReceivePacket();

@@ -5,6 +5,7 @@
 
 #include "core/arcade/arcade_database.h"
 #include "core/arcade/arcade_input.h"
+#include "core/arcade/arcade_rom_loader.h"
 #include "core/arcade/systems/konami/twinkle/konami_twinkle_link.h"
 #include "core/arcade/systems/konami/twinkle/konami_twinkle_rtc.h"
 #include "core/arcade/systems/konami/twinkle/konami_twinkle_scsi.h"
@@ -13,18 +14,22 @@
 #include "core/arcade/systems/konami/twinkle/konami_twinkle_sound.h"
 #include "core/arcade/systems/konami/twinkle/konami_twinkle_uart.h"
 #include "core/arcade/systems/konami/twinkle/konami_twinkle_video.h"
+#include "core/arcade/arcade_save_state.h"
 #include "core/bus.h"
 #include "core/cpu_core.h"
 #include "core/host.h"
+#include "core/settings.h"
+#include "core/sio.h"
 #include "core/system.h"
 
 #include "common/error.h"
 #include "common/file_system.h"
 #include "common/log.h"
 #include "common/md5_digest.h"
-#include "common/minizip_helpers.h"
-#include "common/sha1_digest.h"
+#include "common/path.h"
 #include "common/string_util.h"
+
+#include "util/state_wrapper.h"
 
 #include <algorithm>
 #include <array>
@@ -109,53 +114,34 @@ bool InRange(u32 offset, u32 base, u32 size)
   return offset >= base && offset < (base + size);
 }
 
-bool LoadROMMember(const char* archive_path, const Arcade::Database::ROMDefinition& rom, std::vector<u8>* data,
-                   Error* error)
+// Split and merged sets leave the ROMs they share with the board out of the set archive, so a ROM is looked for in
+// the set, its parent sets and then the BIOS archive. Members are matched by name or checksum.
+bool LoadSetROM(const char* archive_path, const Arcade::Database::GameDefinition& game,
+                const Arcade::Database::ROMDefinition& rom, std::vector<u8>* data, Error* error)
 {
-  unzFile zf = MinizipHelpers::OpenUnzFile(archive_path);
-  if (!zf)
+  std::vector<std::string> archive_paths = Arcade::Database::GetROMArchiveSearchPaths(archive_path, game);
+  const auto add_path = [&archive_paths](std::string path) {
+    if (path.empty() || !FileSystem::FileExists(path.c_str()))
+      return;
+
+    const bool duplicate = std::any_of(archive_paths.begin(), archive_paths.end(), [&path](const std::string& other) {
+      return StringUtil::EqualNoCase(other, path);
+    });
+    if (!duplicate)
+      archive_paths.push_back(std::move(path));
+  };
+
+  const Arcade::Database::SystemDefinition* const system = Arcade::Database::GetSystem(game.system_id);
+  const Arcade::Database::FirmwareDefinition* const firmware =
+    system ? Arcade::Database::ResolveFirmwareProfile(*system) : nullptr;
+  if (firmware)
   {
-    Error::SetStringFmt(error, "Failed to open Konami Twinkle set archive '{}'.", archive_path);
-    return false;
+    add_path(Path::Combine(EmuFolders::Bios, Path::ReplaceExtension(firmware->archive_name, "zip")));
+    add_path(Path::Combine(EmuFolders::Bios, Path::ReplaceExtension(firmware->archive_name, "7z")));
+    add_path(Arcade::Database::GetIndexedArchivePath(firmware->archive_name));
   }
 
-  if (unzLocateFile(zf, rom.name.c_str(), 2) != UNZ_OK)
-  {
-    unzClose(zf);
-    Error::SetStringFmt(error, "Konami Twinkle set archive '{}' does not contain '{}'.", archive_path, rom.name);
-    return false;
-  }
-
-  unz_file_info64 file_info = {};
-  if (unzGetCurrentFileInfo64(zf, &file_info, nullptr, 0, nullptr, 0, nullptr, 0) != UNZ_OK ||
-      file_info.uncompressed_size != rom.size || (rom.has_crc32 && static_cast<u32>(file_info.crc) != rom.crc32))
-  {
-    unzClose(zf);
-    Error::SetStringFmt(error, "Konami Twinkle ROM '{}' has an unexpected size or CRC32.", rom.name);
-    return false;
-  }
-
-  data->resize(rom.size);
-  const bool read_ok = unzOpenCurrentFile(zf) == UNZ_OK &&
-                       unzReadCurrentFile(zf, data->data(), static_cast<unsigned>(data->size())) ==
-                         static_cast<int>(data->size());
-  const bool close_ok = unzCloseCurrentFile(zf) == UNZ_OK;
-  unzClose(zf);
-  if (!read_ok || !close_ok)
-  {
-    Error::SetStringFmt(error, "Failed reading Konami Twinkle ROM '{}' from '{}'.", rom.name, archive_path);
-    return false;
-  }
-
-  auto digest = SHA1Digest::GetDigest(*data);
-  const std::string sha1 = SHA1Digest::DigestToString(digest);
-  if (!rom.sha1.empty() && !StringUtil::EqualNoCase(sha1, rom.sha1))
-  {
-    Error::SetStringFmt(error, "Konami Twinkle ROM '{}' has SHA-1 {}, expected {}.", rom.name, sha1, rom.sha1);
-    return false;
-  }
-
-  return true;
+  return Arcade::LoadROMFromArchives(archive_paths, rom, data, error);
 }
 
 // Write-only ports whose effects (watchdog, lamps, video DAC and mixer) are not emulated.
@@ -302,7 +288,7 @@ std::optional<BIOS::Image> LoadBIOS(const char* archive_path, const Arcade::Data
   }
 
   std::vector<u8> data;
-  if (!LoadROMMember(archive_path, *bios_rom, &data, error))
+  if (!LoadSetROM(archive_path, game, *bios_rom, &data, error))
     return std::nullopt;
 
   BIOS::Image image{};
@@ -355,7 +341,7 @@ std::optional<LoadedContent> LoadContent(const char* archive_path, const Arcade:
       return std::nullopt;
     }
 
-    if (!LoadROMMember(archive_path, *security, &content.security_image, error))
+    if (!LoadSetROM(archive_path, game, *security, &content.security_image, error))
       return std::nullopt;
   }
 
@@ -367,7 +353,7 @@ std::optional<LoadedContent> LoadContent(const char* archive_path, const Arcade:
     return std::nullopt;
   }
 
-  if (!LoadROMMember(archive_path, *sound_program, &content.sound_program, error))
+  if (!LoadSetROM(archive_path, game, *sound_program, &content.sound_program, error))
     return std::nullopt;
 
   // The sound program is stored with each pair of bytes swapped relative to the 68000's byte order.
@@ -451,6 +437,7 @@ void Reset()
   KonamiTwinkleLink::Reset();
   KonamiTwinkleVideo::Reset();
   KonamiTwinkleSecurity::Reset();
+  KonamiTwinkleRTC::Reset();
   s_cabinet_io_index = 0;
   s_watchdog_strobe_ticks = static_cast<u64>(System::GetGlobalTickCounter());
   s_turntable_origin_set.fill(false);
@@ -475,7 +462,6 @@ void Shutdown()
 
 bool ProcessFrame()
 {
-  ArcadeInput::Update();
   KonamiTwinkleLink::ProcessFrame();
 
   const u64 elapsed = static_cast<u64>(System::GetGlobalTickCounter()) - s_watchdog_strobe_ticks;
@@ -606,6 +592,72 @@ void WriteEXP1(u32 width, u32 offset, u32 value)
     return;
 
   ReportFirstAccess(true, width, offset, value);
+}
+
+void GetNVRAMComponents(std::vector<Arcade::SaveState::NVRAMComponent>* components)
+{
+  KonamiTwinkleRTC::GetNVRAMComponents(components);
+}
+
+bool CanSaveState(Error* error)
+{
+  if (KonamiTwinkleLink::IsActive())
+  {
+    Error::SetStringView(error, TRANSLATE_SV("System", "Save states are not available while System Link is enabled "
+                                                       "for this game. Turn System Link off in the game's properties "
+                                                       "to save or load."));
+    return false;
+  }
+  return true;
+}
+
+bool CanLoadState(Error* error)
+{
+  return CanSaveState(error);
+}
+
+size_t GetExtraStateSize()
+{
+  return KonamiTwinkleSound::GetStateSize() + DPRAM_SIZE + 0x10000;
+}
+
+bool DoState(StateWrapper& sw)
+{
+  if (!s_active)
+    return false;
+
+  sw.Do(&s_cabinet_io_index);
+  sw.Do(&s_watchdog_strobe_ticks);
+  sw.Do(&s_external_video_enabled);
+  bool player_on_sio1 = s_player_on_sio1;
+  sw.Do(&player_on_sio1);
+  if (sw.HasError() || player_on_sio1 != s_player_on_sio1)
+    return false;
+
+  if (sw.IsReading())
+  {
+    // The turntables take their origin from the next host reading, as they do after a reset.
+    s_turntable_origin_set.fill(false);
+  }
+
+  if (!sw.DoMarker("TwinkleRTC") || !KonamiTwinkleRTC::DoState(sw))
+    return false;
+  if (!sw.DoMarker("TwinkleSCSI") || !KonamiTwinkleScsi::DoState(sw))
+    return false;
+  if (!sw.DoMarker("TwinkleSound") || !KonamiTwinkleSound::DoState(sw))
+    return false;
+  if (!sw.DoMarker("TwinkleVideo") || !KonamiTwinkleVideo::DoState(sw))
+    return false;
+  if (!sw.DoMarker("TwinkleUART") || !KonamiTwinkleUART::DoState(sw))
+    return false;
+  if (s_player_on_sio1 && (!sw.DoMarker("TwinkleSIO1") || !KonamiTwinkleSIO1::DoState(sw)))
+    return false;
+  if (!sw.DoMarker("TwinkleSIOLine") || !SIO::DoLineState(sw))
+    return false;
+  if (!sw.DoMarker("TwinkleSecurity") || !KonamiTwinkleSecurity::DoState(sw))
+    return false;
+
+  return !sw.HasError();
 }
 
 } // namespace KonamiTwinkle

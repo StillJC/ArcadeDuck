@@ -8,6 +8,8 @@
 #include "core/arcade/systems/konami/twinkle/konami_twinkle_video.h"
 #include "core/sio.h"
 
+#include "util/state_wrapper.h"
+
 #include "common/log.h"
 
 #include <array>
@@ -76,6 +78,14 @@ public:
 
   const DiscPlayer::State& GetPlayerState() const { return m_player.GetState(); }
 
+  bool DoState(StateWrapper& sw)
+  {
+    if (!m_player.DoState(sw) || !m_reply.DoState(sw))
+      return false;
+    sw.Do(&m_rts);
+    return !sw.HasError();
+  }
+
   void UpdateModemLines()
   {
     // The player is powered whenever the cabinet is, and it takes the host's request to send as permission to answer
@@ -114,6 +124,11 @@ void Shutdown()
 const DiscPlayer::State& GetPlayerState()
 {
   return s_link.GetPlayerState();
+}
+
+bool DoState(StateWrapper& sw)
+{
+  return s_link.DoState(sw);
 }
 
 } // namespace KonamiTwinkleSIO1

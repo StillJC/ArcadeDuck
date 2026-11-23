@@ -7,6 +7,8 @@
 
 #include <array>
 
+class StateWrapper;
+
 namespace KonamiSystem573 {
 
 // National Semiconductor ADC0834 / ADC0838 8-bit serial A/D converter.
@@ -38,6 +40,8 @@ public:
 
   [[nodiscard]] bool GetData() const { return m_do; }
   [[nodiscard]] bool GetSARS() const { return m_sars; }
+
+  bool DoState(StateWrapper& sw);
 
 private:
   enum class State : u8

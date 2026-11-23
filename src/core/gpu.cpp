@@ -819,7 +819,7 @@ float GPU::ComputeDisplayAspectRatio() const
   else if (System::IsArcadeVideoTiming() &&
            g_settings.display_aspect_ratio == DisplayAspectRatio::Auto)
   {
-    return 4.0f / 3.0f;
+    return KonamiTwinkle::IsActive() ? (16.0f / 9.0f) : (4.0f / 3.0f);
   }
   else if (g_settings.display_aspect_ratio == DisplayAspectRatio::Auto)
   {

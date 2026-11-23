@@ -256,9 +256,10 @@ std::vector<NVRAMFingerprint> FingerprintNVRAM(std::span<const NVRAMComponent> c
   return out;
 }
 
-bool CompareNVRAM(std::span<const NVRAMComponent> components, std::span<const NVRAMFingerprint> saved, Error* error)
+std::vector<NVRAMMismatch> FindNVRAMMismatches(std::span<const NVRAMComponent> components,
+                                               std::span<const NVRAMFingerprint> saved)
 {
-  bool matches = true;
+  std::vector<NVRAMMismatch> mismatches;
   for (const NVRAMComponent& c : components)
   {
     const auto it =
@@ -266,14 +267,14 @@ bool CompareNVRAM(std::span<const NVRAMComponent> components, std::span<const NV
     if (it == saved.end())
     {
       ERROR_LOG("NVRAM mismatch: component '{}' is present now but not in the save.", c.id);
-      matches = false;
+      mismatches.push_back({std::string(c.id), NVRAMMismatch::Kind::AddedNow});
       continue;
     }
 
     if (it->size != c.contents.size())
     {
       ERROR_LOG("NVRAM mismatch: component '{}' size {} in save, {} now.", c.id, it->size, c.contents.size());
-      matches = false;
+      mismatches.push_back({std::string(c.id), NVRAMMismatch::Kind::Contents});
       continue;
     }
 
@@ -282,7 +283,7 @@ bool CompareNVRAM(std::span<const NVRAMComponent> components, std::span<const NV
     {
       ERROR_LOG("NVRAM mismatch: component '{}' contents differ (save {} current {}).", c.id,
                 FormatHash(it->hash).substr(0, 16), FormatHash(current).substr(0, 16));
-      matches = false;
+      mismatches.push_back({std::string(c.id), NVRAMMismatch::Kind::Contents});
     }
   }
 
@@ -291,14 +292,11 @@ bool CompareNVRAM(std::span<const NVRAMComponent> components, std::span<const NV
     if (std::none_of(components.begin(), components.end(), [&fp](const NVRAMComponent& c) { return c.id == fp.id; }))
     {
       ERROR_LOG("NVRAM mismatch: component '{}' is in the save but not present now.", fp.id);
-      matches = false;
+      mismatches.push_back({fp.id, NVRAMMismatch::Kind::MissingNow});
     }
   }
 
-  if (!matches)
-    Error::SetStringView(error, "NVRAM contents differ from the save state.");
-
-  return matches;
+  return mismatches;
 }
 
 bool IsRestoring()
@@ -486,12 +484,16 @@ bool RewriteSlot(const char* path, s32 slot, std::string_view label, Error* erro
     return false;
   }
 
-  // Closing commits the rename; confirm the file at the path is the one just written.
-  out.reset();
+  // Committing replaces the save only when the new file is complete; confirm the file at the path is the one just
+  // written.
+  Error commit_error;
   Metadata written;
-  if (!ReadFileMetadata(path, &written, nullptr) || written.save_id != metadata.save_id)
+  if (!FileSystem::CommitAtomicRenamedFile(out, &commit_error) || !ReadFileMetadata(path, &written, nullptr) ||
+      written.save_id != metadata.save_id)
   {
     Error::SetStringFmt(error, "Failed to write '{}'. The save there is unchanged.", Path::GetFileName(path));
+    if (commit_error.IsValid())
+      Error::AddSuffixFmt(error, " ({})", commit_error.GetDescription());
     return false;
   }
 

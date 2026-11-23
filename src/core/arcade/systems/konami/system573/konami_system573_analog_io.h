@@ -7,6 +7,8 @@
 
 #include <array>
 
+class StateWrapper;
+
 namespace KonamiSystem573 {
 
 // GX700-PWB(F) analog I/O board, behind the 0x1F640000 expansion window of the main board.
@@ -26,6 +28,8 @@ public:
 
   // Output line n is bit n % 8 of latch n / 8, in the cabinet wiring order of the latch bits.
   [[nodiscard]] bool GetOutputLine(u32 line) const;
+
+  bool DoState(StateWrapper& sw);
 
 private:
   std::array<u8, NUM_LATCHES> m_latches{};

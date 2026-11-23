@@ -793,6 +793,13 @@ void ControllerSettingsWindow::createWidgets()
         continue;
       }
 
+      if (m_controls_only && m_game_control_profile && port == 1 &&
+          m_game_control_profile->ports[0].game_layout_key == "mrtlbeat_left" &&
+          m_game_control_profile->ports[1].game_layout_key == "mrtlbeat_right")
+      {
+        continue;
+      }
+
       if (m_first_controller_category_index < 0)
         m_first_controller_category_index = m_ui.settingsCategory->count();
 

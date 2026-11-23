@@ -67,6 +67,7 @@ static struct tm FormatLocalTime(time_t t)
 
 namespace ImGuiManager {
 static void FormatProcessorStat(SmallStringBase& text, double usage, double time);
+static void DrawBuildWatermark(float scale);
 static void DrawPerformanceOverlay(float& position_y, float scale, float margin, float spacing);
 static void DrawMediaCaptureOverlay(float& position_y, float scale, float margin, float spacing);
 static void DrawFrameTimeOverlay(float& position_y, float scale, float margin, float spacing);
@@ -447,6 +448,7 @@ void ImGuiManager::RenderTextOverlays()
     const float margin = std::ceil(10.0f * scale);
     const float spacing = std::ceil(5.0f * scale);
     float position_y = margin;
+    DrawBuildWatermark(scale);
     DrawPerformanceOverlay(position_y, scale, margin, spacing);
     DrawFrameTimeOverlay(position_y, scale, margin, spacing);
     DrawMediaCaptureOverlay(position_y, scale, margin, spacing);
@@ -458,6 +460,50 @@ void ImGuiManager::RenderTextOverlays()
     if (g_settings.display_show_inputs && state != System::State::Paused)
       DrawInputsOverlay();
   }
+}
+
+void ImGuiManager::DrawBuildWatermark(float scale)
+{
+  if (!g_gpu || g_settings.debugging.show_vram || FullscreenUI::HasActiveWindow() ||
+      g_gpu->GetCRTCDisplayWidth() <= 0 || g_gpu->GetCRTCDisplayHeight() <= 0)
+  {
+    return;
+  }
+
+  const ImVec2 display = ImGui::GetIO().DisplaySize;
+  if (display.x <= 0.0f || display.y <= 0.0f)
+    return;
+
+  GSVector4i display_rect;
+  GSVector4i draw_rect;
+  g_gpu->CalculatePresentationDrawRect(static_cast<s32>(display.x), static_cast<s32>(display.y), true, true,
+                                        &display_rect, &draw_rect);
+  const ImVec2 top_left(std::max(static_cast<float>(draw_rect.x), 0.0f),
+                        std::max(static_cast<float>(draw_rect.y), 0.0f));
+  const ImVec2 bottom_right(std::min(static_cast<float>(draw_rect.z), display.x),
+                            std::min(static_cast<float>(draw_rect.w), display.y));
+  const float width = bottom_right.x - top_left.x;
+  const float height = bottom_right.y - top_left.y;
+  if (width <= 0.0f || height <= 0.0f)
+    return;
+
+  static constexpr const char* TEXT = "ArcadeDuck Rhythm Test Build 1.0.4";
+  ImFont* const font = ImGuiManager::GetStandardFont();
+  const float margin = std::min(std::ceil(10.0f * scale), std::min(width, height) * 0.03f);
+  float font_size = std::clamp(height / 50.0f, 12.0f * scale, 19.0f * scale);
+  ImVec2 text_size = font->CalcTextSizeA(font_size, std::numeric_limits<float>::max(), -1.0f, TEXT);
+  const float fit = std::min({1.0f, (width - margin * 2.0f) * 0.45f / text_size.x,
+                              (height - margin * 2.0f) / text_size.y});
+  font_size *= fit;
+  text_size.y *= fit;
+
+  const ImVec2 position(top_left.x + margin, bottom_right.y - margin - text_size.y);
+  const float shadow = std::min(scale, font_size * 0.1f);
+  ImDrawList* const dl = ImGui::GetBackgroundDrawList();
+  dl->PushClipRect(top_left, bottom_right, true);
+  dl->AddText(font, font_size, ImVec2(position.x + shadow, position.y + shadow), IM_COL32(0, 0, 0, 110), TEXT);
+  dl->AddText(font, font_size, position, IM_COL32(235, 235, 235, 100), TEXT);
+  dl->PopClipRect();
 }
 
 void ImGuiManager::DrawMAMECheatOutputs()

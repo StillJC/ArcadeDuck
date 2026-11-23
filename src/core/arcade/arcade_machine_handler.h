@@ -54,6 +54,9 @@ BootContext BuildBootContext(std::string_view archive_path, const Database::Game
 
 std::string GetPersistentStorageDirectory(std::string_view data_root, std::string_view canonical_game_id);
 
+// Arcade boards' host output gain unless a board family sets its own.
+inline constexpr s32 DEFAULT_HOST_OUTPUT_GAIN_DB = 12;
+
 class MachineHandler
 {
 public:
@@ -65,11 +68,27 @@ public:
   /// Version of the board section written by DoState(). States with any other version are refused.
   virtual u32 GetStateVersion() const { return 0; }
 
+  /// Host output gain for this board family, before the user's arcade gain adjustment. The shared limiter keeps
+  /// boosted output under full scale.
+  virtual s32 GetHostOutputGainDB() const { return DEFAULT_HOST_OUTPUT_GAIN_DB; }
+
+  /// Oldest save state format this board can be restored from. An older format that the core still reads may lack
+  /// board memory that only a cold boot fills, so a board can raise this above the core's oldest upgradable format.
+  virtual u32 GetOldestLoadableSaveStateVersion() const { return 0; }
+
   /// Lists every persistent NVRAM component. Contents must be the live device memory, not the disk copy.
   virtual void GetNVRAMComponents(std::vector<SaveState::NVRAMComponent>* components) const {}
 
+  /// The player-facing name of an NVRAM component that is removable media, such as a memory card; empty for the
+  /// board's own storage.
+  virtual std::string GetRemovableMediaName(std::string_view nvram_id) const { return {}; }
+
   /// Refuses saving while the board is in a condition that cannot be captured, such as an active network link.
   virtual bool CanSaveState(Error* error) const { return true; }
+
+  /// Refuses loading while the board is in a mode a state cannot be restored into, such as an active network link.
+  /// Checked before anything is restored, so the running session is kept.
+  virtual bool CanLoadState(Error* error) const { return true; }
 
   /// Appends configuration chosen at boot that is not visible in the game definition (for example optional
   /// hardware that is absent) to the save-state identity record.

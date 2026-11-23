@@ -5,6 +5,8 @@
 
 #include "core/arcade/arcade_input.h"
 
+#include "util/state_wrapper.h"
+
 #include "common/log.h"
 
 #include <array>
@@ -174,6 +176,23 @@ void MartialBeatIO::SendReply(u8 command, std::span<const u8> payload, u8 length
   reply.insert(reply.end(), payload.begin(), payload.end());
   reply.push_back(Sum(std::span<const u8>(reply).subspan(1)));
   Send(reply);
+}
+
+bool MartialBeatIO::DoState(StateWrapper& sw)
+{
+  static constexpr u32 MAX_PACKET_SIZE = 512;
+
+  u32 size = static_cast<u32>(m_packet.size());
+  sw.Do(&size);
+  if (sw.IsReading())
+  {
+    if (sw.HasError() || size > MAX_PACKET_SIZE)
+      return false;
+    m_packet.resize(size);
+  }
+  sw.DoBytes(m_packet.data(), m_packet.size());
+  sw.Do(&m_streaming);
+  return !sw.HasError();
 }
 
 } // namespace KonamiSystem573
