@@ -22,8 +22,9 @@ static constexpr u32 SAVE_STATE_MINIMUM_VERSION = 42;
 // they were saved with until the game writes its volume again.
 // 72-75 also lack the System 573 memory card ports (76); they were made without cards, and a load with a card
 // inserted is refused by the NVRAM check.
-// The Rhythm Test Builds wrote System 573 and Twinkle states as 73 with the per-block MDEC state already present, so
-// the System 573 handler also refuses states older than 74.
+// Intermediate rhythm development builds wrote System 573 and Twinkle states as 73 with the per-block MDEC state
+// already present, so the System 573 handler also refuses states older than 74. The distributed Rhythm Test Builds
+// wrote 72 (1.0.1) and 74-76 (1.0.2-1.0.4).
 static constexpr u32 ARCADE_SAVE_STATE_OLDEST_UPGRADABLE_VERSION = 72;
 
 static_assert(SAVE_STATE_VERSION >= SAVE_STATE_MINIMUM_VERSION);

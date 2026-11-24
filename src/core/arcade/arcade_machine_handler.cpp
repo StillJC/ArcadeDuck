@@ -591,8 +591,8 @@ public:
 
   u32 GetStateVersion() const override { return 1; }
 
-  // Version 73 is also the System 12 settings DAC format, without the per-block MDEC state that the Rhythm Test
-  // Builds wrote in their System 573 version 73 states, so the two cannot be told apart.
+  // Version 73 is also the System 12 settings DAC format, without the per-block MDEC state that intermediate rhythm
+  // development builds wrote in their System 573 version 73 states, so the two cannot be told apart.
   u32 GetOldestLoadableSaveStateVersion() const override { return 74; }
 
   void GetNVRAMComponents(std::vector<SaveState::NVRAMComponent>* components) const override
