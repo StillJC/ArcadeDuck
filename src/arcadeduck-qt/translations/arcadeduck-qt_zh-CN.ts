@@ -10495,6 +10495,21 @@ Scanning recursively takes more time, but will identify files in subdirectories.
         <source>another program changed the file after the card was inserted</source>
         <translation>插入记忆卡后，其他程序修改了该文件</translation>
     </message>
+    <message>
+        <location filename="../../core/arcade/systems/konami/system573/konami_system573.cpp" line="2214"/>
+        <source>{} could not be saved, and its changes are lost.</source>
+        <translation>无法保存 {}，其更改已丢失。</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/systems/konami/system573/konami_system573.cpp" line="2222"/>
+        <source>{} could not be saved. Its contents were written to {}.</source>
+        <translation>无法保存 {}。其内容已写入 {}。</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/systems/konami/system573/konami_system573.cpp" line="4440"/>
+        <source>{} is inserted as the {}. Eject it first.</source>
+        <translation>{} 已作为{}插入。请先将其弹出。</translation>
+    </message>
 </context>
 <context>
     <name>LogLevel</name>
@@ -11777,11 +11792,6 @@ The other program&apos;s version is kept beside it as a .external.mcd file.</sou
         <translation>创建空白记忆卡</translation>
     </message>
     <message>
-        <location filename="../memorycardsettingswidget.cpp" line="148"/>
-        <source>%1 is inserted in the running game. Eject it first.</source>
-        <translation>%1 已插入正在运行的游戏中。请先将其弹出。</translation>
-    </message>
-    <message>
         <location filename="../memorycardsettingswidget.cpp" line="158"/>
         <source>The memory card could not be created: %1</source>
         <translation>无法创建记忆卡：%1</translation>
@@ -11830,6 +11840,11 @@ The other program&apos;s version is kept beside it as a .external.mcd file.</sou
         <location filename="../memorycardsettingswidget.cpp" line="88"/>
         <source>Each player&apos;s card is a raw 128 KiB PlayStation memory card image (.mcd or .mcr). The selected card is inserted when the game starts. While the game runs, use Insert and Eject here or the Insert/Eject Memory Card hotkeys; selecting a different file does not change a card that is already inserted. Eject a card before removing or copying its file: ejecting saves what the game has written. The same card can be used by several games, but not in both ports at once.</source>
         <translation>每位玩家的记忆卡是 128 KiB 的原始 PlayStation 记忆卡镜像（.mcd 或 .mcr）。所选记忆卡会在游戏启动时插入。游戏运行时，请使用此处的“插入”和“弹出”或插入/弹出记忆卡热键；选择其他文件不会更改已插入的记忆卡。移动或复制记忆卡文件前请先弹出：弹出时会保存游戏写入的内容。同一张记忆卡可用于多个游戏，但不能同时插入两个端口。</translation>
+    </message>
+    <message>
+        <location filename="../memorycardsettingswidget.cpp" line="210"/>
+        <source>A different card is inserted now.</source>
+        <translation>现在插入的是另一张卡。</translation>
     </message>
 </context>
 <context>
@@ -13117,6 +13132,14 @@ Shaders from this package that are currently in a post-processing chain may fail
         <location filename="../reshadepackagemanagerdialog.cpp" line="1663"/>
         <source>%1 was removed.</source>
         <translation>已移除 %1。</translation>
+    </message>
+</context>
+<context>
+    <name>SPU</name>
+    <message>
+        <location filename="../../core/spu.cpp" line="585"/>
+        <source>WASAPI Exclusive audio is unavailable: {}. Using the default audio output.</source>
+        <translation>WASAPI 独占音频不可用：{}。将使用默认音频输出。</translation>
     </message>
 </context>
 <context>
@@ -14419,6 +14442,11 @@ ArcadeDuck 需要基于 PS1 的街机 BIOS 才能运行。
     <message>
         <source>Loading has been blocked to protect the card&apos;s data.</source>
         <translation>为保护记忆卡数据，已阻止加载。</translation>
+    </message>
+    <message>
+        <location filename="../../core/system.cpp" line="5833"/>
+        <source>&apos;{}&apos; was written but does not read back as this save. The previous save there was replaced.</source>
+        <translation>&apos;{}&apos; 已写入，但无法作为此存档读回。该位置原有的存档已被替换。</translation>
     </message>
 </context>
 </TS>

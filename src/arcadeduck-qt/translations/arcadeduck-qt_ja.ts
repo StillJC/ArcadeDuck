@@ -10500,6 +10500,21 @@ Scanning recursively takes more time, but will identify files in subdirectories.
         <source>another program changed the file after the card was inserted</source>
         <translation>カードの挿入後に別のプログラムがファイルを変更しました</translation>
     </message>
+    <message>
+        <location filename="../../core/arcade/systems/konami/system573/konami_system573.cpp" line="2214"/>
+        <source>{} could not be saved, and its changes are lost.</source>
+        <translation>{} を保存できませんでした。変更内容は失われます。</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/systems/konami/system573/konami_system573.cpp" line="2222"/>
+        <source>{} could not be saved. Its contents were written to {}.</source>
+        <translation>{} を保存できませんでした。内容は {} に書き込まれました。</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/systems/konami/system573/konami_system573.cpp" line="4440"/>
+        <source>{} is inserted as the {}. Eject it first.</source>
+        <translation>{} は {} として挿入されています。先に取り出してください。</translation>
+    </message>
 </context>
 <context>
     <name>LogLevel</name>
@@ -11782,11 +11797,6 @@ The other program&apos;s version is kept beside it as a .external.mcd file.</sou
         <translation>空のメモリーカードを作成</translation>
     </message>
     <message>
-        <location filename="../memorycardsettingswidget.cpp" line="148"/>
-        <source>%1 is inserted in the running game. Eject it first.</source>
-        <translation>%1 は実行中のゲームに挿入されています。先に取り出してください。</translation>
-    </message>
-    <message>
         <location filename="../memorycardsettingswidget.cpp" line="158"/>
         <source>The memory card could not be created: %1</source>
         <translation>メモリーカードを作成できませんでした: %1</translation>
@@ -11835,6 +11845,11 @@ The other program&apos;s version is kept beside it as a .external.mcd file.</sou
         <location filename="../memorycardsettingswidget.cpp" line="88"/>
         <source>Each player&apos;s card is a raw 128 KiB PlayStation memory card image (.mcd or .mcr). The selected card is inserted when the game starts. While the game runs, use Insert and Eject here or the Insert/Eject Memory Card hotkeys; selecting a different file does not change a card that is already inserted. Eject a card before removing or copying its file: ejecting saves what the game has written. The same card can be used by several games, but not in both ports at once.</source>
         <translation>各プレイヤーのカードは128 KiBのPlayStationメモリーカード生イメージ（.mcdまたは.mcr）です。選択したカードはゲーム開始時に挿入されます。ゲーム実行中は、ここの「挿入」「取り出し」またはメモリーカード挿入/取り出しのホットキーを使用してください。別のファイルを選択しても、すでに挿入されているカードは変わりません。ファイルを移動またはコピーする前にカードを取り出してください。取り出すとゲームが書き込んだ内容が保存されます。同じカードを複数のゲームで使えますが、両方のポートに同時に挿入することはできません。</translation>
+    </message>
+    <message>
+        <location filename="../memorycardsettingswidget.cpp" line="210"/>
+        <source>A different card is inserted now.</source>
+        <translation>現在は別のカードが挿入されています。</translation>
     </message>
 </context>
 <context>
@@ -13122,6 +13137,14 @@ Shaders from this package that are currently in a post-processing chain may fail
         <location filename="../reshadepackagemanagerdialog.cpp" line="1663"/>
         <source>%1 was removed.</source>
         <translation>%1 を削除しました。</translation>
+    </message>
+</context>
+<context>
+    <name>SPU</name>
+    <message>
+        <location filename="../../core/spu.cpp" line="585"/>
+        <source>WASAPI Exclusive audio is unavailable: {}. Using the default audio output.</source>
+        <translation>WASAPI 排他オーディオを使用できません: {}。既定のオーディオ出力を使用します。</translation>
     </message>
 </context>
 <context>
@@ -14424,6 +14447,11 @@ ArcadeDuck を実行するには PS1 ベースのアーケード BIOS が必要�
     <message>
         <source>Loading has been blocked to protect the card&apos;s data.</source>
         <translation>カードのデータを保護するため、ロードはブロックされました。</translation>
+    </message>
+    <message>
+        <location filename="../../core/system.cpp" line="5833"/>
+        <source>&apos;{}&apos; was written but does not read back as this save. The previous save there was replaced.</source>
+        <translation>&apos;{}&apos; は書き込まれましたが、このセーブとして読み戻せません。そこにあった以前のセーブは置き換えられました。</translation>
     </message>
 </context>
 </TS>

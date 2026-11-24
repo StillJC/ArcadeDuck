@@ -10509,6 +10509,21 @@ Rekursives Durchsuchen benötigt mehr Zeit, erkennt allerdings auch Dateien in U
         <source>another program changed the file after the card was inserted</source>
         <translation>ein anderes Programm hat die Datei nach dem Einlegen der Karte geändert</translation>
     </message>
+    <message>
+        <location filename="../../core/arcade/systems/konami/system573/konami_system573.cpp" line="2214"/>
+        <source>{} could not be saved, and its changes are lost.</source>
+        <translation>{} konnte nicht gespeichert werden; die Änderungen gehen verloren.</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/systems/konami/system573/konami_system573.cpp" line="2222"/>
+        <source>{} could not be saved. Its contents were written to {}.</source>
+        <translation>{} konnte nicht gespeichert werden. Der Inhalt wurde in {} geschrieben.</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/systems/konami/system573/konami_system573.cpp" line="4440"/>
+        <source>{} is inserted as the {}. Eject it first.</source>
+        <translation>{} ist als {} eingelegt. Werfen Sie sie zuerst aus.</translation>
+    </message>
 </context>
 <context>
     <name>LogLevel</name>
@@ -11791,11 +11806,6 @@ Die Version des anderen Programms wird daneben als .external.mcd-Datei aufbewahr
         <translation>Leere Memory Card erstellen</translation>
     </message>
     <message>
-        <location filename="../memorycardsettingswidget.cpp" line="148"/>
-        <source>%1 is inserted in the running game. Eject it first.</source>
-        <translation>%1 ist im laufenden Spiel eingelegt. Werfen Sie sie zuerst aus.</translation>
-    </message>
-    <message>
         <location filename="../memorycardsettingswidget.cpp" line="158"/>
         <source>The memory card could not be created: %1</source>
         <translation>Die Memory Card konnte nicht erstellt werden: %1</translation>
@@ -11844,6 +11854,11 @@ Die Version des anderen Programms wird daneben als .external.mcd-Datei aufbewahr
         <location filename="../memorycardsettingswidget.cpp" line="88"/>
         <source>Each player&apos;s card is a raw 128 KiB PlayStation memory card image (.mcd or .mcr). The selected card is inserted when the game starts. While the game runs, use Insert and Eject here or the Insert/Eject Memory Card hotkeys; selecting a different file does not change a card that is already inserted. Eject a card before removing or copying its file: ejecting saves what the game has written. The same card can be used by several games, but not in both ports at once.</source>
         <translation>Die Karte jedes Spielers ist ein rohes 128-KiB-Abbild einer PlayStation-Memory-Card (.mcd oder .mcr). Die ausgewählte Karte wird beim Spielstart eingelegt. Verwenden Sie während des Spiels Einlegen und Auswerfen hier oder die Tastenkürzel zum Einlegen/Auswerfen der Memory Card; die Auswahl einer anderen Datei ändert keine bereits eingelegte Karte. Werfen Sie eine Karte aus, bevor Sie ihre Datei entfernen oder kopieren: Beim Auswerfen wird gespeichert, was das Spiel geschrieben hat. Dieselbe Karte kann von mehreren Spielen verwendet werden, aber nicht gleichzeitig in beiden Anschlüssen.</translation>
+    </message>
+    <message>
+        <location filename="../memorycardsettingswidget.cpp" line="210"/>
+        <source>A different card is inserted now.</source>
+        <translation>Jetzt ist eine andere Karte eingelegt.</translation>
     </message>
 </context>
 <context>
@@ -13131,6 +13146,14 @@ Shader dieses Pakets, die derzeit in einer Nachbearbeitungskette verwendet werde
         <location filename="../reshadepackagemanagerdialog.cpp" line="1663"/>
         <source>%1 was removed.</source>
         <translation>%1 wurde entfernt.</translation>
+    </message>
+</context>
+<context>
+    <name>SPU</name>
+    <message>
+        <location filename="../../core/spu.cpp" line="585"/>
+        <source>WASAPI Exclusive audio is unavailable: {}. Using the default audio output.</source>
+        <translation>WASAPI-Exklusiv-Audio ist nicht verfügbar: {}. Die Standard-Audioausgabe wird verwendet.</translation>
     </message>
 </context>
 <context>
@@ -14434,6 +14457,11 @@ Dies kann daran liegen, dass Ihre GPU den gewählten Renderer ({1}) nicht unters
     <message>
         <source>Loading has been blocked to protect the card&apos;s data.</source>
         <translation>Das Laden wurde blockiert, um die Daten der Karte zu schützen.</translation>
+    </message>
+    <message>
+        <location filename="../../core/system.cpp" line="5833"/>
+        <source>&apos;{}&apos; was written but does not read back as this save. The previous save there was replaced.</source>
+        <translation>&apos;{}&apos; wurde geschrieben, lässt sich aber nicht als dieser Spielstand zurücklesen. Der vorherige Spielstand dort wurde ersetzt.</translation>
     </message>
 </context>
 </TS>

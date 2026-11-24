@@ -10510,6 +10510,21 @@ L&apos;analyse récursive prend plus de temps, mais elle permet d&apos;identifie
         <source>another program changed the file after the card was inserted</source>
         <translation>un autre programme a modifié le fichier après l’insertion de la carte</translation>
     </message>
+    <message>
+        <location filename="../../core/arcade/systems/konami/system573/konami_system573.cpp" line="2214"/>
+        <source>{} could not be saved, and its changes are lost.</source>
+        <translation>{} n&apos;a pas pu être enregistré ; ses modifications sont perdues.</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/systems/konami/system573/konami_system573.cpp" line="2222"/>
+        <source>{} could not be saved. Its contents were written to {}.</source>
+        <translation>{} n&apos;a pas pu être enregistré. Son contenu a été écrit dans {}.</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/systems/konami/system573/konami_system573.cpp" line="4440"/>
+        <source>{} is inserted as the {}. Eject it first.</source>
+        <translation>{} est insérée comme {}. Éjectez-la d&apos;abord.</translation>
+    </message>
 </context>
 <context>
     <name>LogLevel</name>
@@ -11792,11 +11807,6 @@ La version de l’autre programme est conservée à côté sous forme de fichier
         <translation>Créer une carte mémoire vierge</translation>
     </message>
     <message>
-        <location filename="../memorycardsettingswidget.cpp" line="148"/>
-        <source>%1 is inserted in the running game. Eject it first.</source>
-        <translation>%1 est insérée dans le jeu en cours. Éjectez-la d’abord.</translation>
-    </message>
-    <message>
         <location filename="../memorycardsettingswidget.cpp" line="158"/>
         <source>The memory card could not be created: %1</source>
         <translation>La carte mémoire n’a pas pu être créée : %1</translation>
@@ -11845,6 +11855,11 @@ La version de l’autre programme est conservée à côté sous forme de fichier
         <location filename="../memorycardsettingswidget.cpp" line="88"/>
         <source>Each player&apos;s card is a raw 128 KiB PlayStation memory card image (.mcd or .mcr). The selected card is inserted when the game starts. While the game runs, use Insert and Eject here or the Insert/Eject Memory Card hotkeys; selecting a different file does not change a card that is already inserted. Eject a card before removing or copying its file: ejecting saves what the game has written. The same card can be used by several games, but not in both ports at once.</source>
         <translation>La carte de chaque joueur est une image brute de 128 Kio d’une carte mémoire PlayStation (.mcd ou .mcr). La carte choisie est insérée au lancement du jeu. Pendant le jeu, utilisez Insérer et Éjecter ici ou les raccourcis Insérer/éjecter la carte mémoire ; choisir un autre fichier ne change pas une carte déjà insérée. Éjectez une carte avant de déplacer ou copier son fichier : l’éjection enregistre ce que le jeu a écrit. La même carte peut servir à plusieurs jeux, mais pas dans les deux ports à la fois.</translation>
+    </message>
+    <message>
+        <location filename="../memorycardsettingswidget.cpp" line="210"/>
+        <source>A different card is inserted now.</source>
+        <translation>Une autre carte est maintenant insérée.</translation>
     </message>
 </context>
 <context>
@@ -13132,6 +13147,14 @@ Les shaders de ce paquet actuellement utilisés dans une chaîne de post-traitem
         <location filename="../reshadepackagemanagerdialog.cpp" line="1663"/>
         <source>%1 was removed.</source>
         <translation>%1 a été supprimé.</translation>
+    </message>
+</context>
+<context>
+    <name>SPU</name>
+    <message>
+        <location filename="../../core/spu.cpp" line="585"/>
+        <source>WASAPI Exclusive audio is unavailable: {}. Using the default audio output.</source>
+        <translation>L&apos;audio WASAPI exclusif n&apos;est pas disponible : {}. La sortie audio par défaut est utilisée.</translation>
     </message>
 </context>
 <context>
@@ -14435,6 +14458,11 @@ Cela peut être dû au fait que votre GPU ne prend pas en charge le moteur de re
     <message>
         <source>Loading has been blocked to protect the card&apos;s data.</source>
         <translation>Le chargement a été bloqué pour protéger les données de la carte.</translation>
+    </message>
+    <message>
+        <location filename="../../core/system.cpp" line="5833"/>
+        <source>&apos;{}&apos; was written but does not read back as this save. The previous save there was replaced.</source>
+        <translation>&apos;{}&apos; a été écrit, mais ne se relit pas comme cette sauvegarde. La sauvegarde précédente à cet emplacement a été remplacée.</translation>
     </message>
 </context>
 </TS>

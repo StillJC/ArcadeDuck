@@ -10495,6 +10495,21 @@ Scanning recursively takes more time, but will identify files in subdirectories.
         <source>another program changed the file after the card was inserted</source>
         <translation>카드를 삽입한 후 다른 프로그램이 파일을 변경했습니다</translation>
     </message>
+    <message>
+        <location filename="../../core/arcade/systems/konami/system573/konami_system573.cpp" line="2214"/>
+        <source>{} could not be saved, and its changes are lost.</source>
+        <translation>{}을(를) 저장할 수 없어 변경 내용이 손실됩니다.</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/systems/konami/system573/konami_system573.cpp" line="2222"/>
+        <source>{} could not be saved. Its contents were written to {}.</source>
+        <translation>{}을(를) 저장할 수 없습니다. 내용은 {}에 기록되었습니다.</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/systems/konami/system573/konami_system573.cpp" line="4440"/>
+        <source>{} is inserted as the {}. Eject it first.</source>
+        <translation>{}이(가) {}(으)로 삽입되어 있습니다. 먼저 꺼내십시오.</translation>
+    </message>
 </context>
 <context>
     <name>LogLevel</name>
@@ -11777,11 +11792,6 @@ The other program&apos;s version is kept beside it as a .external.mcd file.</sou
         <translation>빈 메모리 카드 만들기</translation>
     </message>
     <message>
-        <location filename="../memorycardsettingswidget.cpp" line="148"/>
-        <source>%1 is inserted in the running game. Eject it first.</source>
-        <translation>%1이(가) 실행 중인 게임에 삽입되어 있습니다. 먼저 꺼내 주세요.</translation>
-    </message>
-    <message>
         <location filename="../memorycardsettingswidget.cpp" line="158"/>
         <source>The memory card could not be created: %1</source>
         <translation>메모리 카드를 만들 수 없습니다: %1</translation>
@@ -11830,6 +11840,11 @@ The other program&apos;s version is kept beside it as a .external.mcd file.</sou
         <location filename="../memorycardsettingswidget.cpp" line="88"/>
         <source>Each player&apos;s card is a raw 128 KiB PlayStation memory card image (.mcd or .mcr). The selected card is inserted when the game starts. While the game runs, use Insert and Eject here or the Insert/Eject Memory Card hotkeys; selecting a different file does not change a card that is already inserted. Eject a card before removing or copying its file: ejecting saves what the game has written. The same card can be used by several games, but not in both ports at once.</source>
         <translation>각 플레이어의 카드는 128 KiB PlayStation 메모리 카드 원시 이미지(.mcd 또는 .mcr)입니다. 선택한 카드는 게임이 시작될 때 삽입됩니다. 게임 실행 중에는 여기의 삽입/꺼내기 또는 메모리 카드 삽입/꺼내기 단축키를 사용하세요. 다른 파일을 선택해도 이미 삽입된 카드는 바뀌지 않습니다. 파일을 옮기거나 복사하기 전에 카드를 꺼내세요. 꺼낼 때 게임이 기록한 내용이 저장됩니다. 같은 카드를 여러 게임에서 쓸 수 있지만 두 포트에 동시에 넣을 수는 없습니다.</translation>
+    </message>
+    <message>
+        <location filename="../memorycardsettingswidget.cpp" line="210"/>
+        <source>A different card is inserted now.</source>
+        <translation>지금은 다른 카드가 삽입되어 있습니다.</translation>
     </message>
 </context>
 <context>
@@ -13117,6 +13132,14 @@ Shaders from this package that are currently in a post-processing chain may fail
         <location filename="../reshadepackagemanagerdialog.cpp" line="1663"/>
         <source>%1 was removed.</source>
         <translation>%1이(가) 제거되었습니다.</translation>
+    </message>
+</context>
+<context>
+    <name>SPU</name>
+    <message>
+        <location filename="../../core/spu.cpp" line="585"/>
+        <source>WASAPI Exclusive audio is unavailable: {}. Using the default audio output.</source>
+        <translation>WASAPI 독점 오디오를 사용할 수 없습니다: {}. 기본 오디오 출력을 사용합니다.</translation>
     </message>
 </context>
 <context>
@@ -14418,6 +14441,11 @@ This may be due to your GPU not supporting the chosen renderer ({1}), or because
     <message>
         <source>Loading has been blocked to protect the card&apos;s data.</source>
         <translation>카드 데이터를 보호하기 위해 불러오기가 차단되었습니다.</translation>
+    </message>
+    <message>
+        <location filename="../../core/system.cpp" line="5833"/>
+        <source>&apos;{}&apos; was written but does not read back as this save. The previous save there was replaced.</source>
+        <translation>&apos;{}&apos;이(가) 기록되었지만 이 저장 상태로 다시 읽히지 않습니다. 그 위치의 이전 저장 상태는 교체되었습니다.</translation>
     </message>
 </context>
 </TS>

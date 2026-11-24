@@ -10506,6 +10506,21 @@ Buscar recursivamente lleva más tiempo, pero identifica archivos en subdirector
         <source>another program changed the file after the card was inserted</source>
         <translation>otro programa modificó el archivo después de insertar la tarjeta</translation>
     </message>
+    <message>
+        <location filename="../../core/arcade/systems/konami/system573/konami_system573.cpp" line="2214"/>
+        <source>{} could not be saved, and its changes are lost.</source>
+        <translation>No se pudo guardar {} y sus cambios se han perdido.</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/systems/konami/system573/konami_system573.cpp" line="2222"/>
+        <source>{} could not be saved. Its contents were written to {}.</source>
+        <translation>No se pudo guardar {}. Su contenido se escribió en {}.</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/systems/konami/system573/konami_system573.cpp" line="4440"/>
+        <source>{} is inserted as the {}. Eject it first.</source>
+        <translation>{} está insertada como {}. Extráigala primero.</translation>
+    </message>
 </context>
 <context>
     <name>LogLevel</name>
@@ -11788,11 +11803,6 @@ La versión del otro programa se conserva junto a él como un archivo .external.
         <translation>Crear Memory Card vacía</translation>
     </message>
     <message>
-        <location filename="../memorycardsettingswidget.cpp" line="148"/>
-        <source>%1 is inserted in the running game. Eject it first.</source>
-        <translation>%1 está insertada en el juego en marcha. Expúlsala primero.</translation>
-    </message>
-    <message>
         <location filename="../memorycardsettingswidget.cpp" line="158"/>
         <source>The memory card could not be created: %1</source>
         <translation>No se pudo crear la Memory Card: %1</translation>
@@ -11841,6 +11851,11 @@ La versión del otro programa se conserva junto a él como un archivo .external.
         <location filename="../memorycardsettingswidget.cpp" line="88"/>
         <source>Each player&apos;s card is a raw 128 KiB PlayStation memory card image (.mcd or .mcr). The selected card is inserted when the game starts. While the game runs, use Insert and Eject here or the Insert/Eject Memory Card hotkeys; selecting a different file does not change a card that is already inserted. Eject a card before removing or copying its file: ejecting saves what the game has written. The same card can be used by several games, but not in both ports at once.</source>
         <translation>La tarjeta de cada jugador es una imagen sin procesar de 128 KiB de una Memory Card de PlayStation (.mcd o .mcr). La tarjeta seleccionada se inserta al iniciar el juego. Mientras el juego está en marcha, usa Insertar y Expulsar aquí o los atajos de Insertar/expulsar Memory Card; seleccionar otro archivo no cambia una tarjeta ya insertada. Expulsa la tarjeta antes de mover o copiar su archivo: al expulsarla se guarda lo que ha escrito el juego. La misma tarjeta puede usarse en varios juegos, pero no en ambas ranuras a la vez.</translation>
+    </message>
+    <message>
+        <location filename="../memorycardsettingswidget.cpp" line="210"/>
+        <source>A different card is inserted now.</source>
+        <translation>Ahora hay otra tarjeta insertada.</translation>
     </message>
 </context>
 <context>
@@ -13128,6 +13143,14 @@ Es posible que los shaders de este paquete que estén en una cadena de posproces
         <location filename="../reshadepackagemanagerdialog.cpp" line="1663"/>
         <source>%1 was removed.</source>
         <translation>Se eliminó %1.</translation>
+    </message>
+</context>
+<context>
+    <name>SPU</name>
+    <message>
+        <location filename="../../core/spu.cpp" line="585"/>
+        <source>WASAPI Exclusive audio is unavailable: {}. Using the default audio output.</source>
+        <translation>El audio exclusivo WASAPI no está disponible: {}. Se usa la salida de audio predeterminada.</translation>
     </message>
 </context>
 <context>
@@ -14431,6 +14454,11 @@ Una vez volcada, esta imagen de BIOS debe colocarse en la carpeta bios dentro de
     <message>
         <source>Loading has been blocked to protect the card&apos;s data.</source>
         <translation>Se ha bloqueado la carga para proteger los datos de la tarjeta.</translation>
+    </message>
+    <message>
+        <location filename="../../core/system.cpp" line="5833"/>
+        <source>&apos;{}&apos; was written but does not read back as this save. The previous save there was replaced.</source>
+        <translation>Se escribió &apos;{}&apos;, pero no se lee como este estado guardado. El estado guardado anterior se ha reemplazado.</translation>
     </message>
 </context>
 </TS>

@@ -10731,6 +10731,21 @@ Scanning recursively takes more time, but will identify files in subdirectories.
         <source>another program changed the file after the card was inserted</source>
         <translation>другая программа изменила файл после вставки карты</translation>
     </message>
+    <message>
+        <location filename="../../core/arcade/systems/konami/system573/konami_system573.cpp" line="2214"/>
+        <source>{} could not be saved, and its changes are lost.</source>
+        <translation>Не удалось сохранить {}; изменения потеряны.</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/systems/konami/system573/konami_system573.cpp" line="2222"/>
+        <source>{} could not be saved. Its contents were written to {}.</source>
+        <translation>Не удалось сохранить {}. Содержимое записано в {}.</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/systems/konami/system573/konami_system573.cpp" line="4440"/>
+        <source>{} is inserted as the {}. Eject it first.</source>
+        <translation>{} вставлена как {}. Сначала извлеките её.</translation>
+    </message>
 </context>
 <context>
     <name>LogLevel</name>
@@ -12023,11 +12038,6 @@ The other program&apos;s version is kept beside it as a .external.mcd file.</sou
         <translation>Создание пустой карты памяти</translation>
     </message>
     <message>
-        <location filename="../memorycardsettingswidget.cpp" line="148"/>
-        <source>%1 is inserted in the running game. Eject it first.</source>
-        <translation>%1 вставлена в запущенную игру. Сначала извлеките её.</translation>
-    </message>
-    <message>
         <location filename="../memorycardsettingswidget.cpp" line="158"/>
         <source>The memory card could not be created: %1</source>
         <translation>Не удалось создать карту памяти: %1</translation>
@@ -12076,6 +12086,11 @@ The other program&apos;s version is kept beside it as a .external.mcd file.</sou
         <location filename="../memorycardsettingswidget.cpp" line="88"/>
         <source>Each player&apos;s card is a raw 128 KiB PlayStation memory card image (.mcd or .mcr). The selected card is inserted when the game starts. While the game runs, use Insert and Eject here or the Insert/Eject Memory Card hotkeys; selecting a different file does not change a card that is already inserted. Eject a card before removing or copying its file: ejecting saves what the game has written. The same card can be used by several games, but not in both ports at once.</source>
         <translation>Карта каждого игрока — это образ карты памяти PlayStation объёмом 128 КиБ (.mcd или .mcr). Выбранная карта вставляется при запуске игры. Во время игры используйте кнопки «Вставить» и «Извлечь» здесь или горячие клавиши вставки/извлечения карты памяти; выбор другого файла не меняет уже вставленную карту. Извлеките карту, прежде чем перемещать или копировать её файл: при извлечении сохраняется то, что записала игра. Одну карту можно использовать в нескольких играх, но не в обоих разъёмах одновременно.</translation>
+    </message>
+    <message>
+        <location filename="../memorycardsettingswidget.cpp" line="210"/>
+        <source>A different card is inserted now.</source>
+        <translation>Сейчас вставлена другая карта.</translation>
     </message>
 </context>
 <context>
@@ -13371,6 +13386,14 @@ Shaders from this package that are currently in a post-processing chain may fail
         <location filename="../reshadepackagemanagerdialog.cpp" line="1663"/>
         <source>%1 was removed.</source>
         <translation>%1 удалён.</translation>
+    </message>
+</context>
+<context>
+    <name>SPU</name>
+    <message>
+        <location filename="../../core/spu.cpp" line="585"/>
+        <source>WASAPI Exclusive audio is unavailable: {}. Using the default audio output.</source>
+        <translation>Эксклюзивный звук WASAPI недоступен: {}. Используется аудиовыход по умолчанию.</translation>
     </message>
 </context>
 <context>
@@ -14679,6 +14702,11 @@ Once dumped, this BIOS image should be placed in the bios folder within the data
     <message>
         <source>Loading has been blocked to protect the card&apos;s data.</source>
         <translation>Загрузка заблокирована для защиты данных карты.</translation>
+    </message>
+    <message>
+        <location filename="../../core/system.cpp" line="5833"/>
+        <source>&apos;{}&apos; was written but does not read back as this save. The previous save there was replaced.</source>
+        <translation>Файл &apos;{}&apos; записан, но не читается как это сохранение. Прежнее сохранение в этом месте заменено.</translation>
     </message>
 </context>
 </TS>
