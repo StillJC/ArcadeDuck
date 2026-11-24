@@ -286,14 +286,14 @@ add_library(core
   arcade/systems/konami/twinkle/konami_twinkle_ata.cpp
   arcade/systems/konami/twinkle/konami_twinkle_ata.h
   arcade/systems/konami/twinkle/konami_twinkle_link.cpp
-  arcade/systems/konami/twinkle/konami_twinkle_rtc.cpp
   arcade/systems/konami/twinkle/konami_twinkle_link.h
+  arcade/systems/konami/twinkle/konami_twinkle_rtc.cpp
   arcade/systems/konami/twinkle/konami_twinkle_rtc.h
   arcade/systems/konami/twinkle/konami_twinkle_scsi.cpp
   arcade/systems/konami/twinkle/konami_twinkle_scsi.h
   arcade/systems/konami/twinkle/konami_twinkle_security.cpp
-  arcade/systems/konami/twinkle/konami_twinkle_sio1.cpp
   arcade/systems/konami/twinkle/konami_twinkle_security.h
+  arcade/systems/konami/twinkle/konami_twinkle_sio1.cpp
   arcade/systems/konami/twinkle/konami_twinkle_sio1.h
   arcade/systems/konami/twinkle/konami_twinkle_sound.cpp
   arcade/systems/konami/twinkle/konami_twinkle_sound.h

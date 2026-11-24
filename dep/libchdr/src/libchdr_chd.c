@@ -2259,7 +2259,7 @@ CHD_EXPORT const chd_header *chd_get_header(chd_file *chd)
 -------------------------------------------------*/
 CHD_EXPORT chd_error chd_read_header_core_file(core_file* file, chd_header* header)
 {
-	/* header_read guesses the unit size of v1-v4 files from metadata, which reads chd->header */
+	/* ArcadeDuck: header_read guesses the unit size of v1-v4 files from metadata, which reads chd->header */
 	chd_file chd;
 	memset(&chd, 0, sizeof(chd));
 	chd.file = file;

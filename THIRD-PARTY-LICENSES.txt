@@ -13,6 +13,18 @@ Copyright Olivier Galibert
 ArcadeDuck's System 573 digital I/O board MP3 stream decryption, stream control,
 play counter and MAS3507D buffer behavior follow the corresponding MAME devices.
 
+MAME - Konami System 573 board reference-derived portions
+---------------------------------------------------------
+Upstream: MAME (src/mame/konami/ksys573.cpp)
+License: BSD-3-Clause (text as for the Namco System 10 portions below)
+
+Copyright R. Belmont
+Copyright smf
+
+ArcadeDuck's System 573 cabinet output wiring and names, analog I/O board output
+numbering, dance stage board answer sequence and Punch Mania pad model follow
+MAME's ksys573.cpp.
+
 
 MAME - Namco System 10 reference-derived portions
 --------------------------------------------------

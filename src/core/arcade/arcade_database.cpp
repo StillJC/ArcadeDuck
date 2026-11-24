@@ -663,7 +663,12 @@ bool ParseSystemFirmware(const ryml::ConstNodeRef& system_node, SystemDefinition
     for (const ryml::ConstNodeRef& firmware_node : device_firmware.children())
     {
       const std::string_view firmware_id = ToStringView(firmware_node.key());
-      if (firmware_id.empty() || !ParseFirmwareNode(firmware_node, system, firmware_id, "deviceFirmware"))
+      if (firmware_id.empty())
+      {
+        ERROR_LOG("Arcade system '{}' field 'deviceFirmware' has an entry without an id.", system->id);
+        return false;
+      }
+      if (!ParseFirmwareNode(firmware_node, system, firmware_id, "deviceFirmware"))
         return false;
     }
   }
@@ -1105,8 +1110,9 @@ bool ValidateDatabase()
     {
       if (!firmware_ids.emplace(NormalizeKey(firmware.id)).second)
       {
-        ERROR_LOG("Arcade system '{}' defines duplicate firmware/profile id '{}' in field 'biosProfile'.", system.id,
-                  firmware.id);
+        ERROR_LOG("Arcade system '{}' defines firmware id '{}' more than once (fields 'biosProfile' and "
+                  "'deviceFirmware' share one namespace).",
+                  system.id, firmware.id);
         valid = false;
       }
 
