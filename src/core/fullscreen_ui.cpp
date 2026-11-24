@@ -3272,11 +3272,12 @@ void FullscreenUI::DrawEmulationSettingsPage()
 
 void FullscreenUI::CopyArcadeInputConfiguration(SettingsInterface* dest_si, const SettingsInterface& src_si)
 {
-  static constexpr std::array<const char*, 57> binding_keys = {{
+  static constexpr std::array<const char*, 61> binding_keys = {{
     "Up",          "Down",          "Left",         "Right",       "Button1",       "Button2",
     "Button3",     "Button4",       "Button5",      "Button6",     "Button7",       "Button8",
     "Coin",        "Start",
-    "TrackballX",  "TrackballY",    "GunX",         "GunY",        "Trigger",       "Reload",
+    "TrackballX",  "TrackballY",    "TrackballLeft", "TrackballRight", "TrackballUp", "TrackballDown",
+    "GunX",        "GunY",          "Trigger",      "Reload",
     "GSRIncrease", "GSRDecrease",   "Steering",     "Accelerator", "Brake",         "Clutch",
     "GearUp",      "GearDown",      "Handbrake",    "View",        "Horn",          "MusicNext",
     "MusicPrevious", "Select",      "SelectUp",     "SelectDown",  "SelectLeft",    "SelectRight",

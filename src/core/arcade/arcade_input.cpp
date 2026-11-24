@@ -154,6 +154,7 @@ std::mutex s_mutex;
 u32 s_service_min_hold_ms = 0;
 GlobalTicks s_service_hold_until = 0;
 std::array<PortState, Arcade::NUM_ARCADE_CONTROLLER_PORTS> s_ports;
+std::string s_bound_game_id;
 OperatorState s_operator;
 bool s_sinden_border_enabled = false;
 u32 s_sinden_border_width = 4;
@@ -1032,10 +1033,13 @@ void RegisterBindings(SettingsInterface& binding_si, SettingsInterface& operator
   Konami::ResetGQArcadeInputs();
   Konami::ResetGVArcadeInputs();
 
-  // A turntable keeps its position when bindings change, as the physical control would.
-  std::array<u32, Arcade::NUM_ARCADE_CONTROLLER_PORTS> rotary_counters;
+  // Turntables and sliders keep their positions when the bindings of the same game change, as the physical controls
+  // would. Another game starts from the initial positions.
+  const bool same_game = (game_id == s_bound_game_id);
+  s_bound_game_id = game_id;
+  std::array<u32, Arcade::NUM_ARCADE_CONTROLLER_PORTS> rotary_counters = {};
   std::array<std::vector<SliderState>, Arcade::NUM_ARCADE_CONTROLLER_PORTS> sliders;
-  for (u32 port = 0; port < rotary_counters.size(); port++)
+  for (u32 port = 0; same_game && port < rotary_counters.size(); port++)
   {
     rotary_counters[port] = s_ports[port].rotary_counter;
     sliders[port] = std::move(s_ports[port].sliders);
@@ -1137,7 +1141,7 @@ void RegisterBindings(SettingsInterface& binding_si, SettingsInterface& operator
       }
       AddDigitalBindings(si, section, port, key);
     }
-    if (const Arcade::ArcadeControlLayoutInfo* layout = Arcade::GetArcadeControlLayoutInfo(state.layout))
+    if (layout)
       AddSliderBindings(si, section, port, *layout, sliders[port]);
     if (state.type == Arcade::ArcadeControllerType::Arcade)
     {
@@ -1146,7 +1150,7 @@ void RegisterBindings(SettingsInterface& binding_si, SettingsInterface& operator
       AddStickAxisBindings(si, section, port, "RightStickX", StickAxis::RightX);
       AddStickAxisBindings(si, section, port, "RightStickY", StickAxis::RightY);
 
-      if (const Arcade::ArcadeControlLayoutInfo* layout = Arcade::GetArcadeControlLayoutInfo(state.layout))
+      if (layout)
       {
         state.has_dial = std::any_of(layout->bindings.begin(), layout->bindings.end(),
                                      [](const Arcade::ArcadeControlLayoutBindingInfo& binding) {
