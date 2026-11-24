@@ -1714,10 +1714,13 @@ template<MemoryAccessSize size>
 void Bus::EXP2WriteHandler(VirtualMemoryAddress address, u32 value)
 {
   const u32 offset = address & EXP2_MASK;
-  if (Konami::IsGQActive() && (offset == 0x30 || offset == 0x32))
+  if ((Konami::IsGQActive() || KonamiSystem573::IsActive()) && (offset == 0x30 || offset == 0x32))
   {
     // Konami GQ BIOS serial-interface control traffic. The previous fallback only
     // warned and discarded these values, so accepting them as no-ops is behavior-neutral.
+    // System 573 software writes the same two registers, the development board console's interrupt controls
+    // (pcsx-redux ATCONS_IRQ and ATCONS_IRQ2). Nothing on the 573 decodes them: MAME maps no device there and the
+    // System573_MiSTer core leaves EXP2 writes unhandled. They are discarded, as before.
     return;
   }
   if (offset == 0x23 || offset == 0x80)

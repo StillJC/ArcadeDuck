@@ -1206,13 +1206,12 @@ struct ATAPIState
       {
         packet_active = false;
 
-        WARNING_LOG(
-          "[S573ATAPI] PACKET CDB captured: {:02X} {:02X} {:02X} {:02X} {:02X} {:02X} {:02X} {:02X} {:02X} "
-          "{:02X} {:02X} {:02X}",
-          static_cast<u32>(packet[0]), static_cast<u32>(packet[1]), static_cast<u32>(packet[2]),
-          static_cast<u32>(packet[3]), static_cast<u32>(packet[4]), static_cast<u32>(packet[5]),
-          static_cast<u32>(packet[6]), static_cast<u32>(packet[7]), static_cast<u32>(packet[8]),
-          static_cast<u32>(packet[9]), static_cast<u32>(packet[10]), static_cast<u32>(packet[11]));
+        DEV_LOG("[S573ATAPI] PACKET CDB captured: {:02X} {:02X} {:02X} {:02X} {:02X} {:02X} {:02X} {:02X} {:02X} "
+                "{:02X} {:02X} {:02X}",
+                static_cast<u32>(packet[0]), static_cast<u32>(packet[1]), static_cast<u32>(packet[2]),
+                static_cast<u32>(packet[3]), static_cast<u32>(packet[4]), static_cast<u32>(packet[5]),
+                static_cast<u32>(packet[6]), static_cast<u32>(packet[7]), static_cast<u32>(packet[8]),
+                static_cast<u32>(packet[9]), static_cast<u32>(packet[10]), static_cast<u32>(packet[11]));
 
         // Sense data is kept until the next command that is not REQUEST SENSE or INQUIRY.
         if (packet[0] != 0x03 && packet[0] != 0x12)
@@ -1229,7 +1228,7 @@ struct ATAPIState
             }
 
             CompleteGood();
-            WARNING_LOG("[S573ATAPI] TEST UNIT READY -> GOOD");
+            DEV_LOG("[S573ATAPI] TEST UNIT READY -> GOOD");
             break;
 
           case 0x03: // REQUEST SENSE
@@ -1237,8 +1236,7 @@ struct ATAPIState
             const u32 length = std::min<u32>(packet[4], ATAPI_SENSE_SIZE);
             BuildSenseResponse();
             BeginResponse(length);
-            WARNING_LOG("[S573ATAPI] REQUEST SENSE alloc={} -> {} byte data-in phase", static_cast<u32>(packet[4]),
-                        length);
+            DEV_LOG("[S573ATAPI] REQUEST SENSE alloc={} -> {} byte data-in phase", static_cast<u32>(packet[4]), length);
             break;
           }
 
@@ -1257,7 +1255,7 @@ struct ATAPIState
             std::fill_n(response.begin(), length, UINT8_C(0));
             std::copy_n(ATAPI_INQUIRY_DATA.begin(), std::min<u32>(length, ATAPI_INQUIRY_SIZE), response.begin());
             BeginResponse(length);
-            WARNING_LOG("[S573ATAPI] INQUIRY alloc={} -> {} byte data-in phase", static_cast<u32>(packet[4]), length);
+            DEV_LOG("[S573ATAPI] INQUIRY alloc={} -> {} byte data-in phase", static_cast<u32>(packet[4]), length);
             break;
           }
 
@@ -1286,7 +1284,7 @@ struct ATAPIState
               cdda.Stop();
 
             CompleteGood();
-            WARNING_LOG("[S573ATAPI] START STOP UNIT byte4=0x{:02X} -> GOOD", static_cast<u32>(packet[4]));
+            DEV_LOG("[S573ATAPI] START STOP UNIT byte4=0x{:02X} -> GOOD", static_cast<u32>(packet[4]));
             break;
           }
 
@@ -1302,8 +1300,8 @@ struct ATAPIState
             }
 
             CompleteGood();
-            WARNING_LOG("[S573ATAPI] SET CD SPEED read={} kB/s -> GOOD",
-                        (static_cast<u32>(packet[2]) << 8) | static_cast<u32>(packet[3]));
+            DEV_LOG("[S573ATAPI] SET CD SPEED read={} kB/s -> GOOD",
+                    (static_cast<u32>(packet[2]) << 8) | static_cast<u32>(packet[3]));
             break;
           }
 
@@ -1338,7 +1336,7 @@ struct ATAPIState
             status = ATA_STATUS_DRDY | ATA_STATUS_DRQ;
             irq_pending = true;
             UpdateIRQ();
-            WARNING_LOG("[S573ATAPI] READ CAPACITY -> 8-byte capacity data-in phase");
+            DEV_LOG("[S573ATAPI] READ CAPACITY -> 8-byte capacity data-in phase");
             break;
           }
 
@@ -1375,8 +1373,8 @@ struct ATAPIState
 
             const u32 length = std::min(size, allocation_length);
             BeginResponse(length);
-            WARNING_LOG("[S573ATAPI] READ TOC {} start=0x{:02X} alloc={} -> {} of {} bytes", msf ? "MSF" : "LBA",
-                        static_cast<u32>(packet[6]), allocation_length, length, size);
+            DEV_LOG("[S573ATAPI] READ TOC {} start=0x{:02X} alloc={} -> {} of {} bytes", msf ? "MSF" : "LBA",
+                    static_cast<u32>(packet[6]), allocation_length, length, size);
             break;
           }
 
@@ -1405,7 +1403,7 @@ struct ATAPIState
             status = ATA_STATUS_DRDY | ATA_STATUS_DRQ;
             irq_pending = true;
             UpdateIRQ();
-            WARNING_LOG("[S573ATAPI] MODE SENSE(10) page=0x0E -> 24-byte CD Audio Control data-in phase");
+            DEV_LOG("[S573ATAPI] MODE SENSE(10) page=0x0E -> 24-byte CD Audio Control data-in phase");
             break;
           }
 
@@ -1580,7 +1578,7 @@ struct ATAPIState
               disc_read_active = false;
               UpdateDMARequest();
               CompleteGood();
-              WARNING_LOG("[S573ATAPI] READ(10/12) zero transfer length -> GOOD");
+              DEV_LOG("[S573ATAPI] READ(10/12) zero transfer length -> GOOD");
               break;
             }
 
@@ -1621,8 +1619,8 @@ struct ATAPIState
 
             if (LoadDiscSector(disc_lba))
             {
-              WARNING_LOG("[S573ATAPI] READ(10/12) lba={} count={} -> CD sector ready/DMA5",
-                          requested_lba, transfer_length);
+              DEV_LOG("[S573ATAPI] READ(10/12) lba={} count={} -> CD sector ready/DMA5", requested_lba,
+                      transfer_length);
             }
             else
             {
@@ -2723,9 +2721,8 @@ void InterleaveStorageChip(std::span<u8> storage, u8 bank, bool upper, std::span
   if (s_storage_trace_count < STORAGE_TRACE_LIMIT)
   {
     const u8 selected = static_cast<u8>(s_runtime->bank_control & UINT16_C(0x003f));
-    WARNING_LOG("[S573FLASH] #{} R addr=0x{:08X} bank=0x{:02X} source={} width={} -> 0x{:08X}",
-                s_storage_trace_count, UINT32_C(0x1F000000) + window_offset, selected, GetStorageBankName(selected),
-                width, value);
+    DEV_LOG("[S573FLASH] #{} R addr=0x{:08X} bank=0x{:02X} source={} width={} -> 0x{:08X}", s_storage_trace_count,
+            UINT32_C(0x1F000000) + window_offset, selected, GetStorageBankName(selected), width, value);
   }
   s_storage_trace_count++;
   return value;
@@ -2747,9 +2744,9 @@ bool WriteStorageWindow(u32 width, u32 window_offset, u32 value)
   if (s_storage_trace_count < STORAGE_TRACE_LIMIT)
   {
     const u8 selected = static_cast<u8>(s_runtime->bank_control & UINT16_C(0x003f));
-    WARNING_LOG("[S573FLASH] #{} W addr=0x{:08X} bank=0x{:02X} source={} width={} value=0x{:08X} -> {}",
-                s_storage_trace_count, UINT32_C(0x1F000000) + window_offset, selected, GetStorageBankName(selected),
-                width, value, memory ? "FLASH" : "NO DEVICE");
+    DEV_LOG("[S573FLASH] #{} W addr=0x{:08X} bank=0x{:02X} source={} width={} value=0x{:08X} -> {}",
+            s_storage_trace_count, UINT32_C(0x1F000000) + window_offset, selected, GetStorageBankName(selected), width,
+            value, memory ? "FLASH" : "NO DEVICE");
   }
   s_storage_trace_count++;
   return memory != nullptr;
@@ -2794,8 +2791,8 @@ bool WriteBankControl(u32 width, u32 byte_offset, u32 value)
   if (s_storage_trace_count < STORAGE_TRACE_LIMIT)
   {
     const u8 bank = static_cast<u8>(control & UINT16_C(0x003f));
-    WARNING_LOG("[S573FLASH] #{} BANK value=0x{:04X} bank=0x{:02X} source={}", s_storage_trace_count, control, bank,
-                GetStorageBankName(bank));
+    DEV_LOG("[S573FLASH] #{} BANK value=0x{:04X} bank=0x{:02X} source={}", s_storage_trace_count, control, bank,
+            GetStorageBankName(bank));
   }
   s_storage_trace_count++;
   return true;
@@ -2830,9 +2827,9 @@ bool WriteBankControl(u32 width, u32 byte_offset, u32 value)
 
   if (s_timekeeper_trace_count < TIMEKEEPER_TRACE_LIMIT)
   {
-    WARNING_LOG("[S573TK] #{} R addr=0x{:08X} index=0x{:04X} width={} -> 0x{:08X}{}",
-                s_timekeeper_trace_count, UINT32_C(0x1F000000) + TIMEKEEPER_OFFSET + byte_offset,
-                byte_offset >> 1, width, value, has_device_lane ? "" : " OPEN_BUS");
+    DEV_LOG("[S573TK] #{} R addr=0x{:08X} index=0x{:04X} width={} -> 0x{:08X}{}", s_timekeeper_trace_count,
+            UINT32_C(0x1F000000) + TIMEKEEPER_OFFSET + byte_offset, byte_offset >> 1, width, value,
+            has_device_lane ? "" : " OPEN_BUS");
   }
   s_timekeeper_trace_count++;
   return value;
@@ -2862,9 +2859,9 @@ bool WriteTimekeeper(u32 width, u32 byte_offset, u32 value)
 
   if (s_timekeeper_trace_count < TIMEKEEPER_TRACE_LIMIT)
   {
-    WARNING_LOG("[S573TK] #{} W addr=0x{:08X} index=0x{:04X} width={} value=0x{:08X} -> {}",
-                s_timekeeper_trace_count, UINT32_C(0x1F000000) + TIMEKEEPER_OFFSET + byte_offset,
-                byte_offset >> 1, width, value, handled ? "STORED" : "OPEN_BUS");
+    DEV_LOG("[S573TK] #{} W addr=0x{:08X} index=0x{:04X} width={} value=0x{:08X} -> {}", s_timekeeper_trace_count,
+            UINT32_C(0x1F000000) + TIMEKEEPER_OFFSET + byte_offset, byte_offset >> 1, width, value,
+            handled ? "STORED" : "OPEN_BUS");
   }
   s_timekeeper_trace_count++;
   return handled;
@@ -2906,9 +2903,9 @@ bool WriteSecurityLatch(u32 width, u32 byte_offset, u32 value)
 
   if (s_security_latch_trace_count < SECURITY_LATCH_TRACE_LIMIT)
   {
-    WARNING_LOG("[S573SEC-LATCH] #{} value=0x{:04X} sda={} scl={} cs={} rst={}", s_security_latch_trace_count, latch,
-                (latch & UINT16_C(0x0001)) != 0, (latch & UINT16_C(0x0002)) != 0,
-                (latch & UINT16_C(0x0004)) != 0, (latch & UINT16_C(0x0008)) != 0);
+    DEV_LOG("[S573SEC-LATCH] #{} value=0x{:04X} sda={} scl={} cs={} rst={}", s_security_latch_trace_count, latch,
+            (latch & UINT16_C(0x0001)) != 0, (latch & UINT16_C(0x0002)) != 0, (latch & UINT16_C(0x0004)) != 0,
+            (latch & UINT16_C(0x0008)) != 0);
   }
   s_security_latch_trace_count++;
 
@@ -4571,8 +4568,8 @@ u32 ReadEXP1(u32 width, u32 offset)
       const u32 value = s_runtime->atapi.ReadCS0(width, byte_offset);
       if (s_atapi_trace_count < ATAPI_TRACE_LIMIT)
       {
-        WARNING_LOG("[S573ATAPI] #{} R CS0 addr=0x{:08X} reg=0x{:02X} width={} -> 0x{:08X}",
-                    s_atapi_trace_count, UINT32_C(0x1F000000) + offset, byte_offset, width, value);
+        DEV_LOG("[S573ATAPI] #{} R CS0 addr=0x{:08X} reg=0x{:02X} width={} -> 0x{:08X}", s_atapi_trace_count,
+                UINT32_C(0x1F000000) + offset, byte_offset, width, value);
       }
       s_atapi_trace_count++;
       return value;
@@ -4584,8 +4581,8 @@ u32 ReadEXP1(u32 width, u32 offset)
       const u32 value = s_runtime->atapi.ReadCS1(width, byte_offset);
       if (s_atapi_trace_count < ATAPI_TRACE_LIMIT)
       {
-        WARNING_LOG("[S573ATAPI] #{} R CS1 addr=0x{:08X} reg=0x{:02X} width={} -> 0x{:08X}",
-                    s_atapi_trace_count, UINT32_C(0x1F000000) + offset, byte_offset, width, value);
+        DEV_LOG("[S573ATAPI] #{} R CS1 addr=0x{:08X} reg=0x{:02X} width={} -> 0x{:08X}", s_atapi_trace_count,
+                UINT32_C(0x1F000000) + offset, byte_offset, width, value);
       }
       s_atapi_trace_count++;
       return value;
@@ -4639,9 +4636,8 @@ bool WriteEXP1(u32 width, u32 offset, u32 value)
       const bool handled = s_runtime->atapi.WriteCS0(width, byte_offset, value);
       if (s_atapi_trace_count < ATAPI_TRACE_LIMIT)
       {
-        WARNING_LOG("[S573ATAPI] #{} W CS0 addr=0x{:08X} reg=0x{:02X} width={} value=0x{:08X} -> {}",
-                    s_atapi_trace_count, UINT32_C(0x1F000000) + offset, byte_offset, width, value,
-                    handled ? "LATCHED" : "UNIMPLEMENTED");
+        DEV_LOG("[S573ATAPI] #{} W CS0 addr=0x{:08X} reg=0x{:02X} width={} value=0x{:08X} -> {}", s_atapi_trace_count,
+                UINT32_C(0x1F000000) + offset, byte_offset, width, value, handled ? "LATCHED" : "UNIMPLEMENTED");
       }
       s_atapi_trace_count++;
       return handled;
@@ -4653,9 +4649,8 @@ bool WriteEXP1(u32 width, u32 offset, u32 value)
       const bool handled = s_runtime->atapi.WriteCS1(width, byte_offset, value);
       if (s_atapi_trace_count < ATAPI_TRACE_LIMIT)
       {
-        WARNING_LOG("[S573ATAPI] #{} W CS1 addr=0x{:08X} reg=0x{:02X} width={} value=0x{:08X} -> {}",
-                    s_atapi_trace_count, UINT32_C(0x1F000000) + offset, byte_offset, width, value,
-                    handled ? "LATCHED" : "UNIMPLEMENTED");
+        DEV_LOG("[S573ATAPI] #{} W CS1 addr=0x{:08X} reg=0x{:02X} width={} value=0x{:08X} -> {}", s_atapi_trace_count,
+                UINT32_C(0x1F000000) + offset, byte_offset, width, value, handled ? "LATCHED" : "UNIMPLEMENTED");
       }
       s_atapi_trace_count++;
       return handled;
@@ -4678,9 +4673,9 @@ bool WriteEXP1(u32 width, u32 offset, u32 value)
       s_runtime->atapi.SetDedicatedReset(asserted);
       if (s_atapi_trace_count < ATAPI_TRACE_LIMIT)
       {
-        WARNING_LOG("[S573ATAPI] #{} W RESET addr=0x{:08X} width={} value=0x{:08X} -> {} status=0x{:02X}",
-                    s_atapi_trace_count, UINT32_C(0x1F000000) + offset, width, value,
-                    asserted ? "ASSERT" : "RELEASE", s_runtime->atapi.status);
+        DEV_LOG("[S573ATAPI] #{} W RESET addr=0x{:08X} width={} value=0x{:08X} -> {} status=0x{:02X}",
+                s_atapi_trace_count, UINT32_C(0x1F000000) + offset, width, value, asserted ? "ASSERT" : "RELEASE",
+                s_runtime->atapi.status);
       }
       s_atapi_trace_count++;
       return true;
