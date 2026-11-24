@@ -1390,7 +1390,11 @@ bool DS2401::DoState(StateWrapper& sw)
   sw.Do(&m_rom_bit);
   sw.Do(&m_slot_low);
   sw.Do(&m_slot_end);
-  return !sw.HasError() && (!sw.IsReading() || (m_bit_count <= 64 && m_rom_bit <= 64));
+
+  // The command phase receives eight bits and the ROM phase sends 64; both phases end when their count is reached.
+  return !sw.HasError() &&
+         (!sw.IsReading() || (m_bit_count <= 8 && m_rom_bit <= 64 && (m_phase != Phase::Command || m_bit_count < 8) &&
+                              (m_phase != Phase::ReadROM || m_rom_bit < 64)));
 }
 
 bool SecureSerialDevice::DoState(StateWrapper& sw)
@@ -1411,8 +1415,10 @@ bool SecureSerialDevice::DoState(StateWrapper& sw)
     return false;
   sw.Do(&m_response_byte);
   sw.Do(&m_response_bit);
-  if (sw.HasError() || (sw.IsReading() && (m_bit_count > 8 || m_transmit_bit > 8 || m_response_byte > 4 ||
-                                           m_response_bit > 8)))
+  // The response to reset counters wrap as they reach the end of a bit or of the response.
+  if (sw.HasError() || (sw.IsReading() && (m_bit_count > 8 || m_transmit_bit > 8 || m_response_byte >= 4 ||
+                                           m_response_bit >= 8 || (m_phase == Phase::Receive && m_bit_count == 8) ||
+                                           (m_phase == Phase::Transmit && m_transmit_bit == 8))))
   {
     return false;
   }
@@ -1428,7 +1434,26 @@ bool X76F041::DoDeviceState(StateWrapper& sw)
   sw.Do(&m_index);
   sw.Do(&m_password_accepted);
   sw.DoArray(m_buffer.data(), m_buffer.size());
-  return !sw.HasError() && (!sw.IsReading() || m_index <= ARRAY_SIZE);
+  if (sw.HasError())
+    return false;
+
+  // Receiving phases fill the buffer; array transfers wrap inside their sector, so any running count is valid there.
+  if (sw.IsReading())
+  {
+    switch (m_phase)
+    {
+      case Phase::Password:
+      case Phase::WritePage:
+        return m_index < PAGE_SIZE;
+      case Phase::ProgramPassword:
+        return m_index < 2 * PASSWORD_SIZE;
+      case Phase::WriteRegisters:
+        return m_index < 8;
+      default:
+        break;
+    }
+  }
+  return true;
 }
 
 bool X76F100::DoDeviceState(StateWrapper& sw)
@@ -1440,7 +1465,11 @@ bool X76F100::DoDeviceState(StateWrapper& sw)
   sw.Do(&m_password_accepted);
   sw.Do(&m_failed_attempts);
   sw.DoArray(m_buffer.data(), m_buffer.size());
-  return !sw.HasError() && (!sw.IsReading() || m_index <= ARRAY_SIZE);
+  if (sw.HasError())
+    return false;
+
+  // A read continues past the end of the array, which reads as zero, so only the receiving phases are limited.
+  return !sw.IsReading() || ((m_phase != Phase::Password && m_phase != Phase::WriteBlock) || m_index < m_buffer.size());
 }
 
 bool ZS01::DoDeviceState(StateWrapper& sw)

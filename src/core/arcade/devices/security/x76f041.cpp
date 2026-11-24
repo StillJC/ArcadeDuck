@@ -158,6 +158,10 @@ void Chip::PasswordAccepted()
   if (m_configuration_registers[CONFIG_CR] & CR_RETRY_COUNTER_RESET)
     m_configuration_registers[CONFIG_RC] = 0;
 
+  // The host normally sends START before the verify command, which also clears the byte count. Without it the count
+  // would still be at the end of the password.
+  m_byte = 0;
+
   switch (m_command & COMMAND_MASK)
   {
     case COMMAND_WRITE:
@@ -545,9 +549,33 @@ bool Chip::DoState(StateWrapper& sw)
   sw.DoArray(m_data.data(), m_data.size());
   if (sw.IsReading())
   {
-    if (sw.HasError() || state > static_cast<u8>(State::MassErase) || m_bit > 8 || m_address >= DATA_SIZE)
+    // Command and address are single bytes. The states that receive into a buffer keep the byte count inside it;
+    // reads and configuration data writes wrap inside the array.
+    if (sw.HasError() || state > static_cast<u8>(State::MassErase) || m_bit > 8 || m_command > 0xFF || m_address > 0xFF)
+    {
       return false;
+    }
     m_state = static_cast<State>(state);
+    switch (m_state)
+    {
+      case State::LoadPassword:
+      case State::WriteData:
+        if (m_byte >= m_write_buffer.size())
+          return false;
+        break;
+      case State::WriteConfigurationRegisters:
+        if (m_byte >= m_configuration_registers.size())
+          return false;
+        break;
+      case State::ProgramWritePassword:
+      case State::ProgramReadPassword:
+      case State::ProgramConfigurationPassword:
+        if (m_byte >= m_password_temp.size())
+          return false;
+        break;
+      default:
+        break;
+    }
   }
   return !sw.HasError();
 }

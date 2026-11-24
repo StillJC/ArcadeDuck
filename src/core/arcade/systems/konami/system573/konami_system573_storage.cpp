@@ -412,7 +412,9 @@ bool M48T58::Initialize(std::span<const u8> persistent, std::span<const u8> seed
 
     u64 saved_at = 0;
     std::memcpy(&saved_at, persistent.data() + DATA_SIZE, sizeof(saved_at));
-    const s64 elapsed = std::max<s64>(0, GetHostUTCSeconds() - static_cast<s64>(saved_at));
+    // A corrupt or future save time counts as no time away; it is compared unsigned so it cannot overflow.
+    const u64 now = static_cast<u64>(std::max<s64>(0, GetHostUTCSeconds()));
+    const s64 elapsed = (saved_at < now) ? static_cast<s64>(now - saved_at) : 0;
     LoadClockRegisters(std::span<const u8, REG_COUNT>(m_data.data() + REG_CONTROL, REG_COUNT), elapsed);
   }
   else if (seed.size() == DATA_SIZE)
