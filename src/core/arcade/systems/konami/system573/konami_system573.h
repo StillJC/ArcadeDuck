@@ -343,7 +343,7 @@ struct MemoryCardSaveFailure
 bool ReplaceMemoryCardFile(u32 slot, Error* error);
 // "Player 1 memory card" for the save-state NVRAM component of a port; empty for other components.
 [[nodiscard]] std::string GetMemoryCardName(std::string_view nvram_id);
-// Writes a formatted, empty PlayStation memory card image.
+// Writes a formatted, empty PlayStation memory card image. The file of a card inserted in the running game is refused.
 bool CreateBlankMemoryCard(std::string_view path, Error* error);
 
 // Save states. NVRAM is the flash, the PC cards, the timekeeper's RAM, the security cassettes and the memory cards;

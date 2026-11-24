@@ -52,6 +52,12 @@
 #include <utility>
 #include <vector>
 
+#ifdef _WIN32
+#include "common/windows_headers.h"
+#else
+#include <sys/stat.h>
+#endif
+
 #include "fmt/format.h"
 
 Log_SetChannel(KonamiSystem573);
@@ -1840,7 +1846,20 @@ struct ATAPIState
       if (sw.HasError() || packet_byte_index > packet.size() || response_size > response.size() ||
           response_position > response.size() || response_block_end > response.size() ||
           data_out_size > data_out.size() || data_out_position > data_out.size() ||
-          disc_data_position > data_buffer.size() || identify_word_index > 256)
+          disc_data_position > data_buffer.size() || identify_word_index > 256 ||
+          byte_count_limit > ATAPI_MAX_BYTE_COUNT || (byte_count_limit & 1) != 0)
+      {
+        return false;
+      }
+
+      // A transfer in progress has its next word inside its data; a finished one may leave its position at the end.
+      // The packet and data-out buffers are filled a word at a time from the start.
+      if ((packet_active && (packet_byte_index >= packet.size() || (packet_byte_index & 1) != 0)) ||
+          (response_active && (response_position >= response_size || response_block_end > response_size)) ||
+          (data_out_active && (data_out_position >= data_out_size || (data_out_position & 1) != 0)) ||
+          (identify_active && identify_word_index >= 256) ||
+          (mode_sense_10_audio_active && mode_sense_10_audio_word_index >= (ATAPI_MODE_SENSE_10_AUDIO_SIZE / 2)) ||
+          (read_capacity_active && read_capacity_word_index >= (ATAPI_READ_CAPACITY_SIZE / 2)))
       {
         return false;
       }
@@ -2010,7 +2029,7 @@ struct RuntimeState
            cassettes[CASSETTE_INSTALL].IsDirty() || jvs.IsMemoryCardDirty(0) || jvs.IsMemoryCardDirty(1);
   }
 
-  // Writable storage is written back shortly after the last change rather than on every access.
+  // A deferred flush is scheduled when storage first becomes dirty, rather than writing on every access.
   void NotifyStorageWrite()
   {
     if (flush_pending || !IsStorageDirty())
@@ -2115,7 +2134,7 @@ struct RuntimeState
     // A recovery copy written for an earlier failure stays recorded.
     if (!memory_card_save_failures[slot].has_value())
       memory_card_save_failures[slot].emplace();
-    // The reason is shown inside sentences, so a trailing period from the system's message is dropped.
+    // Strip trailing punctuation for inline error messages.
     std::string reason = error.GetDescription();
     while (!reason.empty() && (reason.back() == '.' || reason.back() == ' '))
       reason.pop_back();
@@ -2134,21 +2153,53 @@ struct RuntimeState
     return false;
   }
 
+  // Writes data that could not be saved to a new file beside its destination, named base.unsaved.ext or
+  // base.unsaved-N.ext. The file is created exclusively, so an existing recovery copy is never replaced. Returns the
+  // path written, or an empty string.
+  static std::string SaveRecoveryCopy(std::string_view destination, std::string_view extension,
+                                      std::span<const u8> data)
+  {
+    const std::string_view base = Path::StripExtension(destination);
+    const std::string suffix = extension.empty() ? std::string() : fmt::format(".{}", extension);
+    Error error;
+    for (u32 n = 1;; n++)
+    {
+      std::string path =
+        (n == 1) ? fmt::format("{}.unsaved{}", base, suffix) : fmt::format("{}.unsaved-{}{}", base, n, suffix);
+      std::FILE* fp = FileSystem::OpenCFile(path.c_str(), "wbx", &error);
+      if (!fp)
+      {
+        if (FileSystem::FileExists(path.c_str()))
+          continue;
+
+        ERROR_LOG("Failed to create '{}': {}", path, error.GetDescription());
+        return {};
+      }
+
+      const bool written = std::fwrite(data.data(), 1, data.size(), fp) == data.size();
+      if (std::fclose(fp) == 0 && written)
+        return path;
+
+      ERROR_LOG("Failed to write '{}'", path);
+      FileSystem::DeleteFile(path.c_str());
+      return {};
+    }
+  }
+
   // Writes the unsaved contents of a card whose file cannot be written to a new file beside it.
   void SaveMemoryCardRecoveryCopy(u32 slot)
   {
     if (memory_card_recovery_write_count[slot] == jvs.GetMemoryCardWriteCount(slot))
       return;
 
-    const std::string_view base = Path::StripExtension(memory_card_paths[slot]);
-    std::string path = fmt::format("{}.unsaved.mcd", base);
-    for (u32 n = 2; FileSystem::FileExists(path.c_str()); n++)
-      path = fmt::format("{}.unsaved-{}.mcd", base, n);
-
-    Error error;
-    if (!SavePersistentImage(path, jvs.GetMemoryCardData(slot), &error))
+    const std::string path = SaveRecoveryCopy(memory_card_paths[slot], "mcd", jvs.GetMemoryCardData(slot));
+    if (path.empty())
     {
-      ERROR_LOG("Failed to save the unsaved memory card {} data to '{}': {}", slot + 1, path, error.GetDescription());
+      ERROR_LOG("Failed to save the unsaved memory card {} data", slot + 1);
+
+      // A copy from an earlier failure holds older contents, so it is no longer reported as the game's data.
+      if (memory_card_save_failures[slot].has_value())
+        memory_card_save_failures[slot]->recovery_path.clear();
       return;
     }
 
@@ -2159,6 +2210,46 @@ struct RuntimeState
     Host::AddOSDMessage(fmt::format(TRANSLATE_FS("KonamiSystem573", "The unsaved data of the {} was written to {}."),
                                     GetMemoryCardName(slot), Path::GetFileName(path)),
                         Host::OSD_ERROR_DURATION);
+  }
+
+  // The message for storage the final save could not write, naming its recovery copy if one was written.
+  static std::string GetUnsavedMessage(std::string_view path, std::string_view copy)
+  {
+    if (copy.empty())
+    {
+      return fmt::format(TRANSLATE_FS("KonamiSystem573", "{} could not be saved, and its changes are lost."),
+                         Path::GetFileName(path));
+    }
+
+    return fmt::format(TRANSLATE_FS("KonamiSystem573", "{} could not be saved. Its contents were written to {}."),
+                       Path::GetFileName(path), Path::GetFileName(copy));
+  }
+
+  // At shutdown, storage that the final flush could not write keeps its contents in a recovery copy; the previous file
+  // is untouched because saves replace it atomically. The outcome of each is added to 'messages'.
+  void SaveUnsavedStorage(std::vector<std::string>* messages)
+  {
+    const auto recover = [messages](const std::string& path, std::span<const u8> data) {
+      const std::string copy = SaveRecoveryCopy(path, Path::GetExtension(path), data);
+      if (!copy.empty())
+        WARNING_LOG("Unsaved System 573 storage '{}' written to '{}'", path, copy);
+      messages->push_back(GetUnsavedMessage(path, copy));
+    };
+
+    if (internal_flash.IsDirty())
+      recover(flash_path, internal_flash.GetData());
+    for (u32 slot = 0; slot < pccard.size(); slot++)
+    {
+      if (pccard[slot].has_value() && pccard[slot]->IsDirty())
+        recover(pccard_paths[slot], pccard[slot]->GetData());
+    }
+    if (timekeeper.IsDirty())
+      recover(timekeeper_path, timekeeper.Serialize());
+    for (u32 slot = 0; slot < CASSETTE_SLOT_COUNT; slot++)
+    {
+      if (cassettes[slot].IsDirty())
+        recover(cassette_paths[slot], cassettes[slot].GetImage());
+    }
   }
 
   // Only the inserted cassette is connected to the security lines.
@@ -3877,23 +3968,65 @@ static void InitializeJVS(RuntimeState& runtime)
   }
 }
 
+// Relative card paths are relative to the data folder. The canonical spelling is kept, so the same file given with
+// other separators or ".." components is recognized.
+static std::string ResolveMemoryCardPath(std::string_view setting_path)
+{
+  return Path::Canonicalize(Path::IsAbsolute(setting_path) ? std::string(setting_path) :
+                                                             Path::Combine(EmuFolders::DataRoot, setting_path));
+}
+
+// The file a path names, following links and junctions: volume serial number and file index on Windows, device and
+// inode elsewhere. NOTE: ReFS file IDs are 128 bits wide, and the 64-bit index may not tell all of its files apart.
+static std::optional<std::pair<u64, u64>> GetFileIdentity(const std::string& path)
+{
+#ifdef _WIN32
+  const HANDLE file = CreateFileW(FileSystem::GetWin32Path(path).c_str(), FILE_READ_ATTRIBUTES,
+                                  FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
+                                  FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+  if (file == INVALID_HANDLE_VALUE)
+    return std::nullopt;
+
+  BY_HANDLE_FILE_INFORMATION info;
+  const BOOL valid = GetFileInformationByHandle(file, &info);
+  CloseHandle(file);
+  if (!valid)
+    return std::nullopt;
+  return std::make_pair(static_cast<u64>(info.dwVolumeSerialNumber),
+                        (static_cast<u64>(info.nFileIndexHigh) << 32) | info.nFileIndexLow);
+#else
+  struct stat st;
+  if (!FileSystem::StatFile(path.c_str(), &st))
+    return std::nullopt;
+  return std::make_pair(static_cast<u64>(st.st_dev), static_cast<u64>(st.st_ino));
+#endif
+}
+
+// Whether two resolved card paths name the same file: the same spelling (ignoring letter case on Windows), or, for
+// files that exist, the same file through a hard link, symbolic link or junction.
+static bool IsSameMemoryCardFile(const std::string& a, const std::string& b)
+{
+#ifdef _WIN32
+  if (StringUtil::EqualNoCase(a, b))
+    return true;
+#else
+  if (a == b)
+    return true;
+#endif
+
+  const std::optional<std::pair<u64, u64>> a_identity = GetFileIdentity(a);
+  return a_identity.has_value() && a_identity == GetFileIdentity(b);
+}
+
 // Inserts a card image into a reader port. A relative path is taken from the data directory. A file that is missing,
 // not a raw 128 KiB card or already in the other port is refused with the reason shown.
 static bool LoadMemoryCard(RuntimeState& runtime, u32 slot, std::string_view setting_path)
 {
-  // Relative paths are relative to the data folder. The canonical spelling is kept, so the same file given with other
-  // separators or ".." components (or letter case, on Windows) is recognized.
-  const std::string path = Path::Canonicalize(
-    Path::IsAbsolute(setting_path) ? std::string(setting_path) : Path::Combine(EmuFolders::DataRoot, setting_path));
+  const std::string path = ResolveMemoryCardPath(setting_path);
   const u32 other = slot ^ 1;
   Error error;
   std::optional<DynamicHeapArray<u8>> image;
-#ifdef _WIN32
-  const bool same_file = StringUtil::EqualNoCase(path, runtime.memory_card_paths[other]);
-#else
-  const bool same_file = (path == runtime.memory_card_paths[other]);
-#endif
-  if (runtime.jvs.HasMemoryCard(other) && same_file)
+  if (runtime.jvs.HasMemoryCard(other) && IsSameMemoryCardFile(path, runtime.memory_card_paths[other]))
   {
     Error::SetStringView(&error, fmt::format(TRANSLATE_FS("KonamiSystem573", "it is already inserted as the {}"),
                                              GetMemoryCardName(other)));
@@ -4029,7 +4162,11 @@ bool Initialize(const BIOS::Image& bios, const H8Response& h8_response, LoadedSt
   Shutdown();
 
   if (bios.data.size() != BIOS::BIOS_SIZE)
+  {
+    Error::SetStringFmt(error, "Konami System 573 BIOS image is {} bytes; expected {}.", bios.data.size(),
+                        static_cast<u32>(BIOS::BIOS_SIZE));
     return false;
+  }
 
   s_runtime.emplace();
   s_runtime->storage = std::move(storage);
@@ -4145,13 +4282,27 @@ void Shutdown()
     DMA::SetRequest(DMA::Channel::PIO, false);
     s_runtime->atapi.ClearIRQ();
     s_runtime->FlushStorage();
+
+    // On-screen messages are not drawn once the game stops, so what could not be saved is reported in one dialog.
+    std::vector<std::string> unsaved;
+    s_runtime->SaveUnsavedStorage(&unsaved);
     for (u32 slot = 0; slot < JVSBus::MEMORY_CARD_SLOTS; slot++)
     {
       if (s_runtime->jvs.IsMemoryCardDirty(slot) && !s_runtime->StoreMemoryCard(slot))
+      {
         s_runtime->SaveMemoryCardRecoveryCopy(slot);
+        unsaved.push_back(RuntimeState::GetUnsavedMessage(s_runtime->memory_card_paths[slot],
+                                                          s_runtime->memory_card_save_failures[slot]->recovery_path));
+      }
     }
+    if (!unsaved.empty())
+      Host::ReportErrorAsync("Konami System 573", StringUtil::JoinString(unsaved.begin(), unsaved.end(), '\n'));
+
+    // The multisession unit and the Martial Beat I/O are attached to SIO by this board; the cabinet link detaches
+    // itself when it is destroyed.
+    if (s_runtime->msu.has_value() || s_runtime->martial.has_value())
+      SIO::AttachDevice(nullptr);
   }
-  SIO::AttachDevice(nullptr);
   s_runtime.reset();
 }
 
@@ -4329,6 +4480,21 @@ std::string GetMemoryCardName(std::string_view nvram_id)
 
 bool CreateBlankMemoryCard(std::string_view path, Error* error)
 {
+  // Formatting the file of an inserted card would replace the game's data under it.
+  if (HasMemoryCardReader())
+  {
+    const std::string resolved = ResolveMemoryCardPath(path);
+    for (u32 slot = 0; slot < JVSBus::MEMORY_CARD_SLOTS; slot++)
+    {
+      if (s_runtime->jvs.HasMemoryCard(slot) && IsSameMemoryCardFile(resolved, s_runtime->memory_card_paths[slot]))
+      {
+        Error::SetStringFmt(error, TRANSLATE_FS("KonamiSystem573", "{} is inserted as the {}. Eject it first."),
+                            Path::GetFileName(resolved), GetMemoryCardName(slot));
+        return false;
+      }
+    }
+  }
+
   std::vector<u8> image(JVSBus::MEMORY_CARD_SIZE);
   FormatMemoryCardImage(image);
   return SavePersistentImage(path, image, error);
