@@ -77,6 +77,19 @@ bool PunchPads::DoState(StateWrapper& sw)
   sw.DoArray(m_motor.data(), m_motor.size());
   for (bool& punched : m_punched)
     sw.Do(&punched);
+
+  if (sw.IsReading())
+  {
+    // The comparisons also reject a NaN position.
+    for (u32 pad = 0; pad < NUM_PADS; pad++)
+    {
+      if (!(m_position[pad] >= POSITION_REST && m_position[pad] <= POSITION_OUT) || m_motor[pad] < -1 ||
+          m_motor[pad] > 1)
+      {
+        return false;
+      }
+    }
+  }
   return !sw.HasError();
 }
 

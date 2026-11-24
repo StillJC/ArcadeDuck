@@ -49,6 +49,8 @@ void CabinetLink::OnByteTransmitted(u8 data)
   m_bridge.Transmit(data);
 }
 
+// NOTE: The link cable's wiring is not documented and MAME does not emulate the link. The port's RTS is looped back to
+// its own CTS with DSR held high, and the peer's lines are not used.
 void CabinetLink::OnModemOutputsChanged(bool dtr, bool rts)
 {
   SIO::SetModemInputs(rts, true);

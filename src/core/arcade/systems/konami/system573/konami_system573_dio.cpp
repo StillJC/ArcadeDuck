@@ -17,7 +17,7 @@ namespace KonamiSystem573 {
 namespace {
 
 // Registers of the configuration port and the board-level latches (always present).
-constexpr u32 REG_CONFIG_PORT = 0xf4;    // write 0 clears the FPGA configuration
+constexpr u32 REG_CONFIG_PORT = 0xf4;    // written 0 around the configuration
 constexpr u32 REG_CONFIG_CONTROL = 0xf6; // write: control lines, read: status
 constexpr u32 REG_CONFIG_DATA = 0xf8;    // write: configuration bit in bit 15
 constexpr u32 REG_RESET_LATCH = 0xe8;    // written F000, 0, F000 around the configuration
@@ -84,6 +84,8 @@ constexpr u32 UNSUPPORTED_LOG_LIMIT = 64;
 constexpr u32 STREAM_HEADER_BYTES = 5;
 constexpr u32 STREAM_PREAMBLE_BITS = 12; // fill byte plus the preamble's first four bits
 constexpr u64 STREAM_TRAILING_BITS = 7;
+// The header's 24-bit length count limits the size of a configuration stream.
+constexpr u32 MAX_STREAM_BYTES = static_cast<u32>((0xffffffu + STREAM_TRAILING_BITS + 7) / 8);
 
 u8 ReverseBits(u8 value)
 {
@@ -472,8 +474,13 @@ void DigitalIOBoard::ReceiveConfigurationBit(bool bit)
   if (++m_stream_bits < 8)
     return;
 
-  m_stream.push_back(m_stream_byte);
   m_stream_bits = 0;
+
+  // Without a recognised preamble the FPGA never loads the stream, so nothing past the header is kept.
+  if (m_stream.size() >= STREAM_HEADER_BYTES && !m_header_valid)
+    return;
+
+  m_stream.push_back(m_stream_byte);
   if (m_stream.size() == STREAM_HEADER_BYTES)
     ParseStreamHeader();
 
@@ -487,7 +494,7 @@ void DigitalIOBoard::ReceiveConfigurationBit(bool bit)
 u16 DigitalIOBoard::ReadRAM()
 {
   u16 value = 0;
-  if (m_ram_read_address + 1 < RAM_SIZE)
+  if (m_ram_read_address < RAM_SIZE - 1)
     value = static_cast<u16>(m_ram[m_ram_read_address] | (m_ram[m_ram_read_address + 1] << 8));
   else
     LogUnsupported(false, REG_RAM_DATA, 0);
@@ -498,7 +505,7 @@ u16 DigitalIOBoard::ReadRAM()
 
 void DigitalIOBoard::WriteRAM(u16 value)
 {
-  if (m_ram_write_address + 1 < RAM_SIZE)
+  if (m_ram_write_address < RAM_SIZE - 1)
   {
     m_ram[m_ram_write_address] = static_cast<u8>(value);
     m_ram[m_ram_write_address + 1] = static_cast<u8>(value >> 8);
@@ -568,7 +575,7 @@ void DigitalIOBoard::FeedDecoder()
   {
     if (m_stream_word_bytes == 0)
     {
-      const u16 word = (m_stream_address + 1 < RAM_SIZE) ?
+      const u16 word = (m_stream_address < RAM_SIZE - 1) ?
                          static_cast<u16>(m_ram[m_stream_address] | (m_ram[m_stream_address + 1] << 8)) :
                          0;
       const u16 data = DecryptStreamWord(word);
@@ -912,7 +919,6 @@ bool MPEGDecoderControl::DoState(StateWrapper& sw)
 
 bool DigitalIOBoard::DoState(StateWrapper& sw)
 {
-  // A configuration stream is a few hundred kilobytes; the DRAM size is a generous limit for a valid one.
   if (!m_mpeg_control.DoState(sw))
     return false;
 
@@ -928,7 +934,7 @@ bool DigitalIOBoard::DoState(StateWrapper& sw)
   sw.Do(&stream_size);
   if (sw.IsReading())
   {
-    if (sw.HasError() || state > static_cast<u8>(ConfigState::Configured) || stream_size > RAM_SIZE)
+    if (sw.HasError() || state > static_cast<u8>(ConfigState::Configured) || stream_size > MAX_STREAM_BYTES)
       return false;
     m_state = static_cast<ConfigState>(state);
     m_stream.resize(stream_size);
@@ -972,8 +978,13 @@ bool DigitalIOBoard::DoState(StateWrapper& sw)
   if (sw.IsReading())
     m_ram.resize(RAM_SIZE);
   sw.DoBytes(m_ram.data(), RAM_SIZE);
-  if (sw.IsReading() && (m_stream_bits >= 8 || m_stream_word_bytes > 2))
+  // RAM addresses are kept within the address mask.
+  if (sw.IsReading() &&
+      (m_stream_bits >= 8 || m_stream_word_bytes > 2 || (m_ram_write_address & ~RAM_ADDRESS_MASK) != 0 ||
+       (m_ram_read_address & ~RAM_ADDRESS_MASK) != 0))
+  {
     return false;
+  }
   return !sw.HasError();
 }
 

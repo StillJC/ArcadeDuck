@@ -86,6 +86,10 @@ bool DanceStageBoards::DoState(StateWrapper& sw)
     sw.Do(&board.shift);
     sw.Do(&board.answering);
     sw.Do(&board.step);
+
+    // A board that is not answering is at step 0.
+    if (sw.IsReading() && (board.step >= ANSWER_STEPS || (!board.answering && board.step != 0)))
+      return false;
   }
   return !sw.HasError();
 }

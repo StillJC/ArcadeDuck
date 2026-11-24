@@ -225,7 +225,7 @@ void CDAudio::OnEvent()
   m_lba++;
   if (m_lba >= m_end_lba)
   {
-    m_lba = m_end_lba - 1;
+    m_lba = (m_end_lba > 0) ? (m_end_lba - 1) : 0;
     Finish(State::Completed);
     return;
   }
@@ -365,6 +365,14 @@ bool CDAudio::DoState(StateWrapper& sw)
   {
     if (sw.HasError() || state > static_cast<u8>(State::Error) || interval <= 0 ||
         event_active != (state == static_cast<u8>(State::Playing)))
+    {
+      return false;
+    }
+
+    // A play in progress lies on the disc, with the read-ahead between the current and end sectors.
+    if ((state == static_cast<u8>(State::Playing) || state == static_cast<u8>(State::Paused)) &&
+        (!m_media || m_end_lba > m_media->GetLBACount() || m_lba > m_end_lba || m_read_lba < m_lba ||
+         m_read_lba > m_end_lba || m_read_lba - m_lba > READ_AHEAD_SECTORS))
     {
       return false;
     }

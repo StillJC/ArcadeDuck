@@ -114,6 +114,7 @@ constexpr u32 ISO_RECORD_SIZE = 10;
 constexpr u32 ISO_RECORD_FLAGS = 25;
 constexpr u32 ISO_RECORD_NAME_LENGTH = 32;
 constexpr u32 ISO_RECORD_NAME = 33;
+constexpr u32 ISO_RECORD_MIN_LENGTH = 34;
 constexpr u8 ISO_FLAG_DIRECTORY = 0x02;
 
 // CRC-16/X-25: reflected polynomial 0x1021, initial value and final XOR 0xffff.
@@ -162,11 +163,19 @@ bool EqualsIgnoreCase(std::string_view a, std::string_view b)
 // file.
 std::optional<u32> FindFile(CDImage& disc, std::string_view path)
 {
+  // Extents are relative to the first track and must lie inside it: Seek(1, lba) only adds the track's start, so an
+  // LBA past its end would read the following track.
+  const u32 track_sectors = (disc.GetTrackCount() >= 1) ? disc.GetTrackLength(1) : 0;
+  const auto extent_on_disc = [track_sectors](u32 lba, u32 size) {
+    const u64 sector_count = (static_cast<u64>(size) + ISO_SECTOR_SIZE - 1) / ISO_SECTOR_SIZE;
+    return static_cast<u64>(lba) + sector_count <= track_sectors;
+  };
+
   std::array<u8, ISO_SECTOR_SIZE> sector;
   const auto read_sector = [&](u32 lba) {
     // The drive finds the user data by the mode in the sector header.
     std::array<u8, CDImage::RAW_SECTOR_SIZE> raw;
-    if (!disc.Seek(1, lba) || disc.Read(CDImage::ReadMode::RawSector, 1, raw.data()) != 1)
+    if (lba >= track_sectors || !disc.Seek(1, lba) || disc.Read(CDImage::ReadMode::RawSector, 1, raw.data()) != 1)
       return false;
 
     const u32 offset = (raw[RAW_MODE_OFFSET] == 2) ? RAW_MODE2_DATA_OFFSET : RAW_MODE1_DATA_OFFSET;
@@ -194,16 +203,31 @@ std::optional<u32> FindFile(CDImage& disc, std::string_view path)
     if (!is_directory)
       return std::nullopt;
 
+    if (!extent_on_disc(extent, size))
+      return std::nullopt;
+
+    const u32 sector_count = static_cast<u32>((static_cast<u64>(size) + ISO_SECTOR_SIZE - 1) / ISO_SECTOR_SIZE);
     bool found = false;
-    for (u32 offset = 0; offset < size && !found; offset += ISO_SECTOR_SIZE)
+    for (u32 i = 0; i < sector_count && !found; i++)
     {
-      if (!read_sector(extent + (offset / ISO_SECTOR_SIZE)))
+      if (!read_sector(extent + i))
         return std::nullopt;
 
-      for (u32 position = 0; position < ISO_SECTOR_SIZE && sector[position] != 0; position += sector[position])
+      // Records never cross a sector boundary, and a zero length ends the records of the sector. The directory's size
+      // also ends them in its last sector.
+      const u32 sector_end = std::min<u32>(ISO_SECTOR_SIZE, size - (i * ISO_SECTOR_SIZE));
+      for (u32 position = 0; position < sector_end && sector[position] != 0; position += sector[position])
       {
+        const u32 length = sector[position];
+        if (length < ISO_RECORD_MIN_LENGTH || position + length > sector_end)
+          break;
+
         const u8* record = &sector[position];
-        std::string_view name(reinterpret_cast<const char*>(record + ISO_RECORD_NAME), record[ISO_RECORD_NAME_LENGTH]);
+        const u32 name_length = record[ISO_RECORD_NAME_LENGTH];
+        if (ISO_RECORD_NAME + name_length > length)
+          continue;
+
+        std::string_view name(reinterpret_cast<const char*>(record + ISO_RECORD_NAME), name_length);
         name = name.substr(0, name.find(';'));
         if (name.ends_with('.'))
           name.remove_suffix(1);
@@ -222,7 +246,7 @@ std::optional<u32> FindFile(CDImage& disc, std::string_view path)
       return std::nullopt;
   }
 
-  return is_directory ? std::nullopt : std::optional<u32>(size);
+  return (is_directory || !extent_on_disc(extent, size)) ? std::nullopt : std::optional<u32>(size);
 }
 
 } // namespace
@@ -488,6 +512,8 @@ u32 MultisessionUnit::OnStreamPacket(Session& session, std::span<const u8> data)
   const u32 packet_size = STREAM_HEADER_SIZE + length;
   if (length > STREAM_WINDOW || SequenceDifference(acknowledge, session.send_next) > 0)
     return packet_size;
+  if (data.size() < packet_size)
+    return 0;
 
   // Data up to the acknowledged sequence has arrived and leaves the send buffer.
   const s32 acknowledged = SequenceDifference(acknowledge, session.send_acked);
@@ -501,8 +527,6 @@ u32 MultisessionUnit::OnStreamPacket(Session& session, std::span<const u8> data)
 
   if (length == 0)
     return packet_size;
-  if (data.size() < packet_size)
-    return 0;
 
   // Data beyond the next expected byte is dropped and sent again; bytes already received are skipped.
   if (SequenceDifference(sequence, session.receive_next) > 0)
@@ -583,6 +607,7 @@ u32 MultisessionUnit::OnStreamMessage(u32 node, Session& session, std::span<cons
 }
 
 // The file must exist on the unit's disc and fit the unit's file buffer.
+// NOTE: The open only completes; the file's contents are not loaded or played.
 bool MultisessionUnit::OpenFile(std::string_view path)
 {
   const std::optional<u32> size = m_disc ? FindFile(*m_disc, path) : std::nullopt;

@@ -6,6 +6,7 @@
 #include "util/state_wrapper.h"
 
 #include <algorithm>
+#include <limits>
 
 namespace KonamiSystem573 {
 
@@ -123,8 +124,10 @@ void SerialADC::ClockFalling()
 
     case State::OutputMSBFirst:
       m_do = ((m_result >> m_bit) & 1) != 0;
-      if (m_bit-- == 0)
+      if (m_bit == 0)
         m_state = State::WaitForSE;
+      else
+        m_bit--;
       break;
 
     case State::OutputLSBFirst:
@@ -173,9 +176,18 @@ bool SerialADC::DoState(StateWrapper& sw)
   sw.Do(&m_result);
   if (sw.IsReading())
   {
-    if (state > static_cast<u8>(State::Finished) || m_bit > 16)
+    if (state > static_cast<u8>(State::Finished))
       return false;
     m_state = static_cast<State>(state);
+
+    // States saved by earlier builds wrapped the bit counter after the last most significant bit first.
+    if (m_state == State::WaitForSE && m_bit == std::numeric_limits<u32>::max())
+      m_bit = 0;
+
+    // Output states shift the 8-bit result; the other states keep the last count, at most 8.
+    const bool output = (m_state == State::OutputMSBFirst || m_state == State::OutputLSBFirst);
+    if (m_bit > (output ? 7u : 8u))
+      return false;
   }
   return !sw.HasError();
 }
