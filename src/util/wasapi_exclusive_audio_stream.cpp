@@ -104,9 +104,13 @@ bool WASAPIExclusiveAudioStream::InitializeClient(IMMDevice* device, const WAVEF
   {
     // The device wants a whole number of its own blocks. Ask again with the duration of the size it reports.
     u32 aligned_frames = 0;
-    if (FAILED(m_client->GetBufferSize(&aligned_frames)) || aligned_frames == 0)
+    const HRESULT size_hr = m_client->GetBufferSize(&aligned_frames);
+    if (FAILED(size_hr) || aligned_frames == 0)
     {
-      Error::SetHResult(error, "IAudioClient::GetBufferSize() failed: ", hr);
+      if (FAILED(size_hr))
+        Error::SetHResult(error, "IAudioClient::GetBufferSize() failed: ", size_hr);
+      else
+        Error::SetStringView(error, "IAudioClient::GetBufferSize() returned zero frames.");
       return false;
     }
 
@@ -174,7 +178,13 @@ bool WASAPIExclusiveAudioStream::OpenEndpoint(Error* error)
   {
     // Output device identifiers are endpoint IDs. Anything else selects the default endpoint.
     if (!m_device_name.empty())
-      enumerator->GetDevice(StringUtil::UTF8StringToWideString(m_device_name).c_str(), &device);
+    {
+      const HRESULT device_hr =
+        enumerator->GetDevice(StringUtil::UTF8StringToWideString(m_device_name).c_str(), &device);
+      if (FAILED(device_hr))
+        WARNING_LOG("Audio device '{}' was not found ({:08X}); using the default device.", m_device_name,
+                    static_cast<u32>(device_hr));
+    }
     if (!device)
       hr = enumerator->GetDefaultAudioEndpoint(eRender, eConsole, &device);
   }
@@ -201,8 +211,12 @@ bool WASAPIExclusiveAudioStream::OpenEndpoint(Error* error)
   ComPtr<IAudioClient> probe;
   REFERENCE_TIME default_period = 0, minimum_period = 0;
   hr = device->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, reinterpret_cast<void**>(probe.GetAddressOf()));
-  if (SUCCEEDED(hr))
-    hr = probe->IsFormatSupported(AUDCLNT_SHAREMODE_EXCLUSIVE, &format.Format, nullptr);
+  if (FAILED(hr))
+  {
+    Error::SetHResult(error, "IMMDevice::Activate() failed: ", hr);
+    return false;
+  }
+  hr = probe->IsFormatSupported(AUDCLNT_SHAREMODE_EXCLUSIVE, &format.Format, nullptr);
   if (hr == AUDCLNT_E_DEVICE_IN_USE)
   {
     Error::SetStringView(error, "another program is using the audio device");
@@ -249,8 +263,15 @@ bool WASAPIExclusiveAudioStream::OpenEndpoint(Error* error)
 
   // The first buffer has to be queued before the stream starts.
   BYTE* buffer;
-  if (SUCCEEDED(m_render_client->GetBuffer(m_buffer_frames, &buffer)))
-    m_render_client->ReleaseBuffer(m_buffer_frames, AUDCLNT_BUFFERFLAGS_SILENT);
+  hr = m_render_client->GetBuffer(m_buffer_frames, &buffer);
+  if (SUCCEEDED(hr))
+    hr = m_render_client->ReleaseBuffer(m_buffer_frames, AUDCLNT_BUFFERFLAGS_SILENT);
+  if (FAILED(hr))
+  {
+    Error::SetHResult(error, "Failed to prime the exclusive audio buffer: ", hr);
+    CloseEndpoint();
+    return false;
+  }
 
   if (!m_stream_paused && FAILED(hr = m_client->Start()))
   {
@@ -279,6 +300,7 @@ void WASAPIExclusiveAudioStream::ReopenEndpoint()
   }
 
   WARNING_LOG("The exclusive audio device stopped. Waiting to open it again.");
+  std::string last_error;
   while (!m_stop_thread.load(std::memory_order_acquire))
   {
     {
@@ -289,6 +311,13 @@ void WASAPIExclusiveAudioStream::ReopenEndpoint()
         INFO_LOG("Exclusive audio output opened again.");
         return;
       }
+
+      // Retries happen every second; report each new reason once.
+      if (error.GetDescription() != last_error)
+      {
+        last_error = error.GetDescription();
+        WARNING_LOG("Exclusive audio output cannot open yet: {}", last_error);
+      }
     }
 
     WaitForSingleObject(m_buffer_event, BUFFER_EVENT_TIMEOUT_MS);
@@ -297,7 +326,14 @@ void WASAPIExclusiveAudioStream::ReopenEndpoint()
 
 void WASAPIExclusiveAudioStream::RenderThread(Error* error, std::promise<bool> opened)
 {
-  const bool com_initialized = SUCCEEDED(CoInitializeEx(nullptr, COINIT_MULTITHREADED));
+  const HRESULT com_hr = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+  if (FAILED(com_hr))
+  {
+    Error::SetHResult(error, "CoInitializeEx() failed: ", com_hr);
+    opened.set_value(false);
+    return;
+  }
+
   bool is_open;
   {
     std::lock_guard lock(m_client_mutex);
@@ -306,13 +342,14 @@ void WASAPIExclusiveAudioStream::RenderThread(Error* error, std::promise<bool> o
   opened.set_value(is_open);
   if (!is_open)
   {
-    if (com_initialized)
-      CoUninitialize();
+    CoUninitialize();
     return;
   }
 
   DWORD task_index = 0;
   const HANDLE task = AvSetMmThreadCharacteristicsW(L"Pro Audio", &task_index);
+  if (!task)
+    WARNING_LOG("AvSetMmThreadCharacteristics() failed: {}", GetLastError());
 
   u32 timeouts = 0;
   while (!m_stop_thread.load(std::memory_order_acquire))
@@ -333,13 +370,21 @@ void WASAPIExclusiveAudioStream::RenderThread(Error* error, std::promise<bool> o
       {
         timeouts = 0;
 
-        // In exclusive event mode the whole buffer is free on every wake-up.
+        // In exclusive event mode the whole buffer is free on every wake-up. A paused stream whose client did not
+        // stop plays silence, so the sample buffer is not read while it may be resized.
         BYTE* buffer;
         const HRESULT hr = m_render_client->GetBuffer(m_buffer_frames, &buffer);
         if (SUCCEEDED(hr))
         {
-          ReadFrames(reinterpret_cast<SampleType*>(buffer), m_buffer_frames);
-          m_render_client->ReleaseBuffer(m_buffer_frames, 0);
+          if (!m_stream_paused)
+            ReadFrames(reinterpret_cast<SampleType*>(buffer), m_buffer_frames);
+          const HRESULT release_hr =
+            m_render_client->ReleaseBuffer(m_buffer_frames, m_stream_paused ? AUDCLNT_BUFFERFLAGS_SILENT : 0);
+          if (FAILED(release_hr))
+          {
+            ERROR_LOG("IAudioRenderClient::ReleaseBuffer() failed: {:08X}", static_cast<u32>(release_hr));
+            lost = true;
+          }
         }
         else
         {
@@ -363,25 +408,25 @@ void WASAPIExclusiveAudioStream::RenderThread(Error* error, std::promise<bool> o
     std::lock_guard lock(m_client_mutex);
     CloseEndpoint();
   }
-  if (com_initialized)
-    CoUninitialize();
+  CoUninitialize();
 }
 
 void WASAPIExclusiveAudioStream::SetPaused(bool paused)
 {
-  if (m_paused == paused)
+  std::lock_guard lock(m_client_mutex);
+  if (m_stream_paused == paused)
     return;
 
-  std::lock_guard lock(m_client_mutex);
+  // The state is recorded even when the client call fails. A paused stream is not read by the render thread, and an
+  // unpaused stream that did not start stops raising buffer events, so the render thread reopens it.
   m_stream_paused = paused;
+  m_paused = paused;
   if (m_client)
   {
-    if (paused)
-      m_client->Stop();
-    else
-      m_client->Start();
+    const HRESULT hr = paused ? m_client->Stop() : m_client->Start();
+    if (FAILED(hr) && hr != AUDCLNT_E_NOT_STOPPED)
+      ERROR_LOG("IAudioClient::{}() failed: {:08X}", paused ? "Stop" : "Start", static_cast<u32>(hr));
   }
-  m_paused = paused;
 }
 
 std::unique_ptr<AudioStream> AudioStream::CreateWASAPIExclusiveAudioStream(u32 sample_rate,
