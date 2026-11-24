@@ -12,7 +12,9 @@
 #include "util/state_wrapper.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
+#include <iterator>
 #include <type_traits>
 
 namespace Arcade {
@@ -184,6 +186,23 @@ bool MAS3507D::DoState(StateWrapper& sw)
                          m_frame_rate == 0 || m_frame_rate > OUTPUT_RATE * 2 || m_rate_phase >= OUTPUT_RATE))
   {
     return false;
+  }
+
+  // The decoder copies from its bit reservoir by the saved fill level and carries its filter history into the next
+  // frame, so both have to be what the decoder itself can produce: a fill within the reservoir, a free-format frame
+  // size within minimp3's 2304-byte limit, and finite history.
+  if (sw.IsReading())
+  {
+    const mp3dec_t& state = m_decoder->state;
+    const auto finite = [](const auto& values) {
+      return std::all_of(std::begin(values), std::end(values), [](float value) { return std::isfinite(value); });
+    };
+    if (state.reserv < 0 || static_cast<size_t>(state.reserv) > sizeof(state.reserv_buf) ||
+        state.free_format_bytes < 0 || state.free_format_bytes > 2304 ||
+        !std::all_of(std::begin(state.mdct_overlap), std::end(state.mdct_overlap), finite) || !finite(state.qmf_state))
+    {
+      return false;
+    }
   }
   return !sw.HasError();
 }

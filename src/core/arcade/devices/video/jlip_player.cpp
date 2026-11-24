@@ -169,7 +169,8 @@ bool Device::DoState(StateWrapper& sw)
 {
   sw.DoArray(m_frame.data(), m_frame.size());
   sw.Do(&m_frame_length);
-  if (!DiscPlayer::DoState(sw, m_state) || (sw.IsReading() && m_frame_length > FRAME_SIZE))
+  // A complete frame is processed as its last byte arrives, so a pending frame is always shorter than FRAME_SIZE.
+  if (!DiscPlayer::DoState(sw, m_state) || (sw.IsReading() && m_frame_length >= FRAME_SIZE))
     return false;
   return !sw.HasError();
 }

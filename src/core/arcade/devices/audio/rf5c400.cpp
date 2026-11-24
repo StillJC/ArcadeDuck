@@ -222,7 +222,8 @@ bool Chip::DoState(StateWrapper& sw)
     sw.Do(&voice.level);
     if (sw.IsReading())
     {
-      if (phase > static_cast<u8>(Phase::Release))
+      // The envelope starts at full level and only falls from there.
+      if (phase > static_cast<u8>(Phase::Release) || voice.level > FULL_LEVEL)
         return false;
       voice.phase = static_cast<Phase>(phase);
     }

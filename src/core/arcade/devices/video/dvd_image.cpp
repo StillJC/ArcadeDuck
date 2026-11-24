@@ -183,9 +183,13 @@ bool Image::FindFile(std::string_view path, FileExtent* extent)
 
 bool Image::ReadFile(const FileExtent& extent, std::vector<u8>* data)
 {
-  const u32 sector_count = (extent.size + SECTOR_SIZE - 1) / SECTOR_SIZE;
+  // The extent has to lie on the disc before anything is allocated for it.
+  const u64 sector_count = (static_cast<u64>(extent.size) + SECTOR_SIZE - 1) / SECTOR_SIZE;
+  if (static_cast<u64>(extent.lba) + sector_count > m_sector_count)
+    return false;
+
   data->resize(static_cast<size_t>(sector_count) * SECTOR_SIZE);
-  if (!ReadSectors(extent.lba, sector_count, data->data()))
+  if (!ReadSectors(extent.lba, static_cast<u32>(sector_count), data->data()))
     return false;
 
   data->resize(extent.size);

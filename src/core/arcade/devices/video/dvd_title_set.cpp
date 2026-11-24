@@ -56,6 +56,9 @@ constexpr size_t CELL_FIRST_SECTOR = 8;
 constexpr size_t CELL_LAST_SECTOR = 20;
 
 constexpr u32 MAX_VOB_FILES = 9;
+
+// Limits the allocation for an IFO file, so a malformed extent cannot request gigabytes.
+constexpr u32 MAX_IFO_SIZE = 16 * 1024 * 1024;
 constexpr u32 MAX_CHAPTERS = 999;
 
 } // namespace
@@ -67,8 +70,9 @@ bool TitleSet::Open(Image* image, Error* error)
 
   FileExtent extent;
   std::vector<u8> vmg;
-  if (!image->FindFile("VIDEO_TS/VIDEO_TS.IFO", &extent) || !image->ReadFile(extent, &vmg) ||
-      vmg.size() < IDENTIFIER_SIZE || std::memcmp(vmg.data(), VMG_IDENTIFIER, IDENTIFIER_SIZE) != 0)
+  if (!image->FindFile("VIDEO_TS/VIDEO_TS.IFO", &extent) || extent.size > MAX_IFO_SIZE ||
+      !image->ReadFile(extent, &vmg) || !InRange(vmg, 0, VMG_TT_SRPT_SECTOR + 4) ||
+      std::memcmp(vmg.data(), VMG_IDENTIFIER, IDENTIFIER_SIZE) != 0)
   {
     Error::SetStringFmt(error, "The DVD has no readable VIDEO_TS.IFO.");
     return false;
@@ -87,8 +91,9 @@ bool TitleSet::Open(Image* image, Error* error)
   char name[64];
   std::snprintf(name, sizeof(name), "VIDEO_TS/VTS_%02u_0.IFO", title_set_number);
   std::vector<u8> ifo;
-  if (title_set_number == 0 || !image->FindFile(name, &extent) || !image->ReadFile(extent, &ifo) ||
-      ifo.size() < IDENTIFIER_SIZE || std::memcmp(ifo.data(), VTS_IDENTIFIER, IDENTIFIER_SIZE) != 0)
+  if (title_set_number == 0 || !image->FindFile(name, &extent) || extent.size > MAX_IFO_SIZE ||
+      !image->ReadFile(extent, &ifo) || !InRange(ifo, 0, VTS_PGCIT_SECTOR + 4) ||
+      std::memcmp(ifo.data(), VTS_IDENTIFIER, IDENTIFIER_SIZE) != 0)
   {
     Error::SetStringFmt(error, "The DVD's title set {} has no readable IFO.", title_set_number);
     return false;
@@ -147,7 +152,10 @@ bool TitleSet::ParseTitleSetInformation(const std::vector<u8>& ifo, Error* error
 
     const size_t pgc = pgcit + ReadU32(ifo, pgc_entry + 4);
     if (!InRange(ifo, pgc, PGC_CELL_PLAYBACK_OFFSET + 2))
+    {
+      Error::SetStringFmt(error, "Chapter {} names a program chain outside the IFO.", chapter + 1);
       return false;
+    }
 
     const u32 program_count = ifo[pgc + PGC_PROGRAM_COUNT];
     const u32 cell_count = ifo[pgc + PGC_CELL_COUNT];
@@ -213,10 +221,19 @@ bool TitleSet::OpenVobFiles(u32 title_set_number, Error* error)
 
 bool TitleSet::GetChapterRange(u32 chapter, SectorRange* range) const
 {
-  if (chapter == 0 || chapter > m_chapters.size())
+  if (chapter == 0 || chapter > m_chapters.size() || m_vob_files.empty())
     return false;
 
-  *range = m_chapters[chapter - 1];
+  // The chapter has to lie within the title's VOB files, which also keeps the sector after it representable.
+  const VobFile& last_file = m_vob_files.back();
+  const SectorRange& chapter_range = m_chapters[chapter - 1];
+  if (chapter_range.last >= last_file.first_set_sector + last_file.sector_count)
+  {
+    WARNING_LOG("Chapter {} ends at sector {}, beyond the title's VOB files", chapter, chapter_range.last);
+    return false;
+  }
+
+  *range = chapter_range;
   return true;
 }
 

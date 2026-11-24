@@ -8,10 +8,20 @@
 
 #include "util/state_wrapper.h"
 
+#include "common/log.h"
+
 #include <algorithm>
 #include <utility>
 
+Log_SetChannel(DelayedSender);
+
 namespace Serial {
+namespace {
+
+// A reply is a few frames at most. A device asked faster than it answers does not queue more than this.
+constexpr u32 MAX_PENDING_BYTES = 4096;
+
+} // namespace
 
 DelayedSender::DelayedSender() = default;
 
@@ -45,6 +55,12 @@ void DelayedSender::Send(const u8* data, size_t size)
   if (!m_event)
     return;
 
+  if (size > MAX_PENDING_BYTES - m_pending.size())
+  {
+    WARNING_LOG("Reply of {} bytes dropped, {} bytes already pending", size, m_pending.size());
+    return;
+  }
+
   m_pending.insert(m_pending.end(), data, data + size);
   if (!m_event->IsActive())
     m_event->Schedule(std::max<TickCount>(System::GetTicksPerSecond() / m_response_time_divisor, 1));
@@ -64,9 +80,6 @@ void DelayedSender::DeliverEvent(void* param, TickCount, TickCount)
 
 bool DelayedSender::DoState(StateWrapper& sw)
 {
-  // A reply is a few frames at most; anything larger is not a state this device can be in.
-  static constexpr u32 MAX_PENDING_BYTES = 4096;
-
   u32 count = static_cast<u32>(m_pending.size());
   sw.Do(&count);
   if (sw.IsReading())
