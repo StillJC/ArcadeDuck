@@ -220,8 +220,9 @@ public:
   static constexpr u16 CONTROL_ADC_DI = 0x0001;
   static constexpr u16 CONTROL_ADC_CS = 0x0002;
   static constexpr u16 CONTROL_ADC_CLK = 0x0004;
-  // Enables the audio amplifier (System573_MiSTer's memory map; MAME does not model it). The BIOS leaves it clear,
-  // the games set it before their first sound and DrumMania clears it on entering Test mode.
+  // Releases ~AMP-MUTE on the main board's power amplifier (System573_MiSTer's memory map; MAME does not model it).
+  // Analog cabinets set it before their first sound, and DrumMania clears it on entering Test mode. Digital I/O
+  // cabinets take the SPU's I2S output through the digital I/O board, and some of their games never set it.
   static constexpr u16 CONTROL_AMPLIFIER = 0x0020;
   static constexpr u16 CONTROL_H8_CLK = 0x0100;
 
@@ -310,7 +311,8 @@ void MixCDAudioFrame(s16 left, s16 right, s32* output_left, s32* output_right);
 // One 44.1 kHz frame of the digital I/O board's MP3 decoder.
 void GenerateAudioFrame(s32* left, s32* right);
 
-// Silences the mixed board output (SPU, CD audio and the digital I/O board) while OUT0's amplifier enable is clear.
+// Silences the main board's amplified output (SPU and CD audio) while OUT0's amplifier enable is clear. With a
+// digital I/O board fitted, the cabinet audio leaves through that board and is not affected.
 void ApplyAmplifierEnable(s32* left, s32* right);
 
 // Memory cards in the GE885 reader's two ports, numbered from 0 (Player 1). The game's [ArcadeSystem573] MemoryCard1

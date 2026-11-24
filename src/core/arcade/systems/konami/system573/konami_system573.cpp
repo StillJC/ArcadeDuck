@@ -4374,8 +4374,9 @@ void GenerateAudioFrame(s32* left, s32* right)
 
 void ApplyAmplifierEnable(s32* left, s32* right)
 {
-  // The sources keep running (CD audio, the decoder and its play counter) while the amplifier is off.
-  if (s_runtime.has_value() && !s_runtime->base_io.IsAmplifierEnabled())
+  // The sources keep running (CD audio, the decoder and its play counter) while the amplifier is off. The digital I/O
+  // board receives the SPU over the main board's DIGITAL-AUDIO connector, after which ~AMP-MUTE has no effect.
+  if (s_runtime.has_value() && !s_runtime->dio.has_value() && !s_runtime->base_io.IsAmplifierEnabled())
   {
     *left = 0;
     *right = 0;
