@@ -30,8 +30,9 @@ namespace {
 
 constexpr u32 SECTOR_SIZE = 512;
 
-// A game that loads from the disk reads thousands of hunks within a few frames, and each one has to be decompressed.
-// Once the reads run in sequence, worker threads decompress the hunks ahead of the one being read.
+// Loading reads thousands of compressed hunks within a few frames. Once reads run in sequence, worker threads
+// decompress the hunks ahead of the reader. The cache stays within READ_AHEAD_BYTES; a disk whose hunks are too large
+// for READ_AHEAD_MIN_HUNKS of them is read without it.
 constexpr u32 READ_AHEAD_BYTES = 16 * 1024 * 1024;
 constexpr u32 READ_AHEAD_MIN_HUNKS = 64;
 constexpr u32 READ_AHEAD_MAX_HUNKS = 8192;
@@ -60,7 +61,7 @@ struct CHDHardDisk::Impl
   u32 current_hunk = UINT32_MAX;
   std::unordered_map<u32, std::array<u8, SECTOR_SIZE>> write_overlay;
 
-  // Read-ahead. A slot holds hunk (index % slot count); the tag says which hunk that currently is.
+  // Read-ahead cache: hunk n uses slot n % slot_count, and slot_hunk records which hunk a slot holds.
   struct Worker
   {
     chd_file* chd = nullptr;
@@ -79,9 +80,14 @@ struct CHDHardDisk::Impl
   u32 sequential_hunks = 0;
   bool stop_workers = false;
 
+  // Opening a worker handle can fail, and the disk is then read without the workers. Allocation and thread creation
+  // failures end the process, as everywhere in this exception-free build.
   void StartReadAhead()
   {
-    slot_count = std::clamp(READ_AHEAD_BYTES / hunk_bytes, READ_AHEAD_MIN_HUNKS, READ_AHEAD_MAX_HUNKS);
+    if (READ_AHEAD_BYTES / hunk_bytes < READ_AHEAD_MIN_HUNKS)
+      return;
+
+    slot_count = std::min(READ_AHEAD_BYTES / hunk_bytes, READ_AHEAD_MAX_HUNKS);
     const u32 worker_count =
       std::clamp<u32>(std::thread::hardware_concurrency() / 2, 2, READ_AHEAD_MAX_WORKERS + 1) - 1;
     for (u32 i = 0; i < worker_count; i++)
@@ -124,7 +130,13 @@ struct CHDHardDisk::Impl
     workers.clear();
   }
 
-  ~Impl() { StopReadAhead(); }
+  // The workers are joined before any handle closes; the primary handle closes last.
+  ~Impl()
+  {
+    StopReadAhead();
+    if (chd)
+      chd_close(chd);
+  }
 
   void ReadAheadThread(chd_file* worker_chd)
   {
@@ -347,13 +359,7 @@ void CHDHardDisk::Close()
   if (!m_impl)
     return;
 
-  m_impl->StopReadAhead();
-  if (m_impl->chd)
-  {
-    VERBOSE_LOG("Arcade CHD hard-disk closed path='{}' overlay_sectors={}", m_impl->path, m_impl->write_overlay.size());
-    chd_close(m_impl->chd);
-    m_impl->chd = nullptr;
-  }
+  VERBOSE_LOG("Arcade CHD hard-disk closed path='{}' overlay_sectors={}", m_impl->path, m_impl->write_overlay.size());
   m_impl.reset();
 }
 
