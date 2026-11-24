@@ -2123,8 +2123,6 @@ bool ReadMemMRange(RuntimeState& runtime, u32 width, u32 offset, u32* value)
         word = UINT16_C(0xffff);
       }
 
-      const u16 source_word = word;
-
       if (runtime.type1_enabled)
       {
         const u16 cipher = word;
@@ -2329,14 +2327,6 @@ u8 ReadProgramByte(const RuntimeState& runtime, u32 offset)
 }
 
 MemNRawNAND* GetSelectedNAND(RuntimeState& runtime)
-{
-  if (runtime.nand_device >= runtime.nands.size())
-    return nullptr;
-
-  return &runtime.nands[runtime.nand_device];
-}
-
-const MemNRawNAND* GetSelectedNAND(const RuntimeState& runtime)
 {
   if (runtime.nand_device >= runtime.nands.size())
     return nullptr;
