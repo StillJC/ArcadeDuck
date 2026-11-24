@@ -228,8 +228,6 @@ bool MDEC::DoState(StateWrapper& sw)
 
   bool block_copy_out_pending = HasPendingBlockCopyOut();
   sw.Do(&block_copy_out_pending);
-  if (sw.IsReading())
-    s_state.block_copy_out_event.SetState(block_copy_out_pending);
 
   if (sw.GetVersion() < 74) [[unlikely]]
   {
@@ -252,6 +250,22 @@ bool MDEC::DoState(StateWrapper& sw)
     sw.Do(&s_state.out_chunk_words);
     sw.Do(&s_state.out_chunks_left);
     sw.Do(&s_state.out_chunk_waiting);
+  }
+
+  if (sw.IsReading())
+  {
+    // The chunks still to go lie inside the packed output. A pending copy and a block waiting for the FIFO to empty
+    // are exclusive, and both belong to a macroblock being written with chunks left.
+    if (sw.HasError() || s_state.out_words_total > s_state.out_words.size() ||
+        static_cast<u64>(s_state.out_chunks_left) * s_state.out_chunk_words > s_state.out_words_total ||
+        (block_copy_out_pending && s_state.out_chunk_waiting) ||
+        ((block_copy_out_pending || s_state.out_chunk_waiting) &&
+         (s_state.out_chunks_left == 0 || s_state.state != State::WritingMacroblock)))
+    {
+      return false;
+    }
+
+    s_state.block_copy_out_event.SetState(block_copy_out_pending);
   }
 
   return !sw.HasError();
@@ -693,11 +707,9 @@ void MDEC::StartMacroblockOutput(u32 num_chunks, u32 blocks_before_first_chunk)
   s_state.out_chunk_waiting = false;
 
   // The decoder starts on this macroblock as soon as it has handed over the previous block, which is now.
-  const GlobalTicks now = GetCurrentTick();
-  const GlobalTicks start = now;
-  const GlobalTicks due = start + static_cast<GlobalTicks>(TICKS_PER_BLOCK * blocks_before_first_chunk);
-  DEBUG_LOG("Scheduling block copy out in {} ticks", due - now);
-  s_state.block_copy_out_event.SetIntervalAndSchedule(static_cast<TickCount>(due - now));
+  const TickCount ticks = TICKS_PER_BLOCK * static_cast<TickCount>(blocks_before_first_chunk);
+  DEBUG_LOG("Scheduling block copy out in {} ticks", ticks);
+  s_state.block_copy_out_event.SetIntervalAndSchedule(ticks);
 }
 
 void MDEC::PushOutputChunk(GlobalTicks when)

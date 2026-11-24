@@ -697,6 +697,7 @@ protected:
   std::unique_ptr<GPUTexture> m_external_video_texture;
   std::unique_ptr<GPUTexture> m_external_video_composite;
   u32 m_external_video_serial = 0;
+  bool m_external_video_pipeline_failed = false;
 
   /// Board-level video output gain (System 12 settings DAC), applied to the display image before scaling.
   std::unique_ptr<GPUPipeline> m_video_gain_pipeline;

@@ -2498,7 +2498,7 @@ bool GPU::RenderDisplay(GPUTexture* target, const GSVector4i display_rect, const
   s32 display_texture_view_width = m_display_texture_view_width;
   s32 display_texture_view_height = m_display_texture_view_height;
 
-  // The external player's video of a Twinkle goes behind the display image, before anything else processes it.
+  // A Twinkle's external player video is keyed behind the display image before internal post-processing.
   if (display_texture && KonamiTwinkle::IsActive() && !g_settings.debugging.show_vram)
   {
     ComposeExternalVideo(&display_texture, &display_texture_view_x, &display_texture_view_y,
@@ -3114,8 +3114,18 @@ bool GPU::ComposeExternalVideo(GPUTexture** texture, s32* view_x, s32* view_y, s
   if (!KonamiTwinkle::GetExternalVideoPlane(&plane))
     return false;
 
-  if (!m_external_video_pipeline && !CompileExternalVideoPipeline())
-    return false;
+  // A pipeline that failed to compile is not retried every frame; a new GPU object tries again.
+  if (!m_external_video_pipeline)
+  {
+    if (m_external_video_pipeline_failed)
+      return false;
+    if (!CompileExternalVideoPipeline())
+    {
+      ERROR_LOG("Failed to compile the external video pipeline; the video is not shown.");
+      m_external_video_pipeline_failed = true;
+      return false;
+    }
+  }
 
   if (!m_external_video_texture || m_external_video_texture->GetWidth() != plane.width ||
       m_external_video_texture->GetHeight() != plane.height)
@@ -3146,9 +3156,11 @@ bool GPU::ComposeExternalVideo(GPUTexture** texture, s32* view_x, s32* view_y, s
     GL_OBJECT_NAME(m_external_video_composite, "External video composite texture");
   }
 
+  // A picture that could not be uploaded stays pending, so the next frame tries it again.
   if (m_external_video_serial != plane.serial)
   {
-    m_external_video_texture->Update(0, 0, plane.width, plane.height, plane.pixels, plane.width * sizeof(u32));
+    if (!m_external_video_texture->Update(0, 0, plane.width, plane.height, plane.pixels, plane.width * sizeof(u32)))
+      return false;
     m_external_video_serial = plane.serial;
   }
 

@@ -416,13 +416,10 @@ void DMA::WriteRegister(u32 offset, u32 value)
             const u32 cpu_cycles_per_block = (1u << state.channel_control.chopping_cpu_window_size);
             const u32 blocks = state.block_control.manual.word_count / block_words;
             const TickCount delay_cycles = std::min(static_cast<TickCount>(cpu_cycles_per_block * blocks), 500);
-            // The existing manual-chopping approximation represents all CPU windows as one aggregate delay before
-            // any DMA data is moved. That approximation is not valid for device-backed PIO DMA paths whose hardware
-            // request is expected to begin when the channel is armed.
-            //
-            // System 573 DMA5 is one of those paths. The independent System573_MiSTer reference implements ch5 as
-            // a live ATAPI DREQ-driven device->RAM channel and explicitly handles its chopping/resume in the DMA
-            // fabric rather than inserting one aggregate delay before the first data word.
+            // The aggregate delay stands in for all CPU windows of manual chopping before any data moves. Device-
+            // driven PIO channels start moving data as soon as the channel is armed, so they skip it: the ZN ATA
+            // boards and System 573 DMA5, which System573_MiSTer models as a live ATAPI DREQ channel with chopping
+            // handled per block.
             const bool use_aggregate_chopping_delay =
               static_cast<Channel>(channel_index) != Channel::PIO ||
               (!SonyZN::AcclaimATA::IsActive() && !SonyZN::TimeWarnerATA::IsActive() &&
