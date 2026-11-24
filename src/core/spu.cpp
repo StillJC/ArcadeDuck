@@ -582,7 +582,8 @@ void SPU::CreateOutputStream()
   {
     // Exclusive output depends on the device and on nothing else using it. Keep the game audible when it is refused.
     WARNING_LOG("WASAPI Exclusive output is unavailable: {}. Using the default output.", error.GetDescription());
-    Host::AddOSDMessage(fmt::format("WASAPI Exclusive audio is unavailable: {}. Using the default audio output.",
+    Host::AddOSDMessage(fmt::format(TRANSLATE_FS("SPU", "WASAPI Exclusive audio is unavailable: {}. Using the default "
+                                                        "audio output."),
                                     error.GetDescription()),
                         Host::OSD_WARNING_DURATION);
     s_state.audio_stream =

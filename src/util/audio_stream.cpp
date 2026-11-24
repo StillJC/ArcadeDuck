@@ -29,6 +29,13 @@ Log_SetChannel(AudioStream);
 
 static constexpr bool LOG_TIMESTRETCH_STATS = false;
 
+// The smallest Low Latency target that keeps a backend callback of 'period' frames supplied: the period plus two
+// thirds of another.
+static u32 GetLowLatencySafeTarget(u32 period)
+{
+  return AudioStream::GetAlignedBufferSize(period + ((period * 2u) / 3u));
+}
+
 static constexpr const std::array<std::pair<u8, u8>, static_cast<size_t>(AudioExpansionMode::Count)>
   s_expansion_channel_count = {{
     {u8(2), u8(2)}, // Disabled
@@ -330,11 +337,8 @@ void AudioStream::ReadFrames(SampleType* samples, u32 num_frames)
       m_low_latency_reset_requested.store(true, std::memory_order_release);
     }
 
-    // Low Latency already stretches a partial callback across the requested
-    // output and raises its adaptive target when repeated underruns occur.
-    // Entering the refill state after every partial underrun turns a brief
-    // starvation into a much longer audible mute while the full target
-    // refills. Only force refill when the callback had no audio at all.
+    // Low Latency stretches a partial callback and raises its target for recurring underruns; refilling the whole
+    // target after a partial underrun would mute far longer, so it only refills after a callback with no audio.
     if (m_parameters.stretch_mode != AudioStretchMode::LowLatency || available_frames == 0)
       m_filling.store(true, std::memory_order_relaxed);
   }
@@ -519,9 +523,7 @@ void AudioStream::AllocateBuffer()
     const u32 requested_target = std::max<u32>(
       GetAlignedBufferSize((m_sample_rate * m_parameters.low_latency_buffer_ms) / 1000u), CHUNK_SIZE);
     const u32 backend_period = m_backend_period_frames.load(std::memory_order_relaxed);
-    const u32 backend_safe_target =
-      (backend_period > 0) ?
-        GetAlignedBufferSize(backend_period + ((backend_period * 2u) / 3u)) : requested_target;
+    const u32 backend_safe_target = (backend_period > 0) ? GetLowLatencySafeTarget(backend_period) : requested_target;
 
     m_target_buffer_size = std::max(requested_target, backend_safe_target);
     m_low_latency_effective_target_frames.store(m_target_buffer_size, std::memory_order_relaxed);
@@ -907,7 +909,7 @@ u32 AudioStream::LowLatencyGetBackendQuantumFrames() const
 u32 AudioStream::LowLatencyGetFloorTargetFrames() const
 {
   const u32 period = LowLatencyGetBackendQuantumFrames();
-  const u32 backend_floor = (period > 0) ? GetAlignedBufferSize(period + ((period * 2u) / 3u)) : 0u;
+  const u32 backend_floor = (period > 0) ? GetLowLatencySafeTarget(period) : 0u;
   return std::min(std::max(m_target_buffer_size, backend_floor), LowLatencyGetMaximumTargetFrames());
 }
 
@@ -940,14 +942,12 @@ void AudioStream::LowLatencyObserveCallback(u32 num_frames)
   if (previous_period == num_frames)
     return;
 
-  // Only replace the backend period after several matching callbacks. This rejects one-time startup/full-buffer
-  // callbacks while still allowing a confirmed steady quantum to replace a stale device/backend hint.
+  // A callback size seen several times in a row replaces the backend's hint; one-off startup callbacks do not.
   m_backend_period_frames.store(num_frames, std::memory_order_relaxed);
   DEV_LOG("Low Latency confirmed backend callback period: {} frames (previous hint={} frames).", num_frames,
           previous_period);
 
-  const u32 safe_target = std::min(GetAlignedBufferSize(num_frames + ((num_frames * 2u) / 3u)),
-                                   LowLatencyGetMaximumTargetFrames());
+  const u32 safe_target = std::min(GetLowLatencySafeTarget(num_frames), LowLatencyGetMaximumTargetFrames());
   const u32 current_target = LowLatencyGetEffectiveTargetFrames();
   if (safe_target <= current_target)
     return;
@@ -1042,8 +1042,10 @@ void AudioStream::LowLatencyDecayTarget()
   if (Common::Timer::ConvertValueToSeconds(now - last_event) < m_low_latency_decay_interval)
     return;
 
-  const u32 new_target =
-    std::max(floor_target, (current_target > quantum) ? GetAlignedBufferSize(current_target - quantum) : floor_target);
+  // Targets are whole chunks, so the step is the quantum rounded up to whole chunks, as for a promotion. Rounding
+  // current_target - quantum up instead would never move for a quantum smaller than a chunk.
+  const u32 step = GetAlignedBufferSize(quantum);
+  const u32 new_target = std::max(floor_target, (current_target > step) ? (current_target - step) : floor_target);
   if (new_target < current_target)
   {
     m_low_latency_effective_target_frames.store(new_target, std::memory_order_relaxed);

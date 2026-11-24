@@ -65,6 +65,8 @@ private:
   std::atomic_bool m_stop_thread{false};
   bool m_stream_paused = false;
   bool m_initialized = false;
+  // The selected device was missing at the last open; reopen retries report it once.
+  bool m_selected_device_missing = false;
 };
 
 } // namespace
@@ -118,11 +120,14 @@ bool WASAPIExclusiveAudioStream::InitializeClient(IMMDevice* device, const WAVEF
       (10000000.0 * static_cast<double>(aligned_frames) / static_cast<double>(m_sample_rate)) + 0.5);
     hr = device->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr,
                           reinterpret_cast<void**>(m_client.ReleaseAndGetAddressOf()));
-    if (SUCCEEDED(hr))
+    if (FAILED(hr))
     {
-      hr = m_client->Initialize(AUDCLNT_SHAREMODE_EXCLUSIVE, AUDCLNT_STREAMFLAGS_EVENTCALLBACK, aligned_duration,
-                                aligned_duration, &format.Format, nullptr);
+      Error::SetHResult(error, "IMMDevice::Activate() failed for the aligned buffer: ", hr);
+      return false;
     }
+
+    hr = m_client->Initialize(AUDCLNT_SHAREMODE_EXCLUSIVE, AUDCLNT_STREAMFLAGS_EVENTCALLBACK, aligned_duration,
+                              aligned_duration, &format.Format, nullptr);
   }
 
   if (hr == AUDCLNT_E_DEVICE_IN_USE)
@@ -181,9 +186,12 @@ bool WASAPIExclusiveAudioStream::OpenEndpoint(Error* error)
     {
       const HRESULT device_hr =
         enumerator->GetDevice(StringUtil::UTF8StringToWideString(m_device_name).c_str(), &device);
-      if (FAILED(device_hr))
+      if (FAILED(device_hr) && !m_selected_device_missing)
+      {
         WARNING_LOG("Audio device '{}' was not found ({:08X}); using the default device.", m_device_name,
                     static_cast<u32>(device_hr));
+      }
+      m_selected_device_missing = FAILED(device_hr);
     }
     if (!device)
       hr = enumerator->GetDefaultAudioEndpoint(eRender, eConsole, &device);
