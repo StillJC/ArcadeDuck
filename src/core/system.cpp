@@ -5817,14 +5817,22 @@ bool System::SaveArcadeState(const char* path, s32 slot, std::string_view label,
   // Committing replaces the previous save only when the new file is complete; confirm the file at the path is the one
   // just written.
   Error commit_error;
-  Arcade::SaveState::Metadata written;
-  if (!FileSystem::CommitAtomicRenamedFile(fp, &commit_error) ||
-      !Arcade::SaveState::ReadFileMetadata(path, &written, nullptr) || written.save_id != metadata.save_id)
+  if (!FileSystem::CommitAtomicRenamedFile(fp, &commit_error))
   {
     Error::SetStringFmt(error, TRANSLATE_FS("System", "Failed to write '{}'. Any previous save there is unchanged."),
                         Path::GetFileName(path));
-    if (commit_error.IsValid())
-      Error::AddSuffixFmt(error, " ({})", commit_error.GetDescription());
+    Error::AddSuffixFmt(error, " ({})", commit_error.GetDescription());
+    return false;
+  }
+
+  // The previous save has been replaced at this point, so a file that does not read back is reported as such.
+  Arcade::SaveState::Metadata written;
+  if (!Arcade::SaveState::ReadFileMetadata(path, &written, nullptr) || written.save_id != metadata.save_id)
+  {
+    Error::SetStringFmt(error,
+                        TRANSLATE_FS("System", "'{}' was written but does not read back as this save. The previous "
+                                               "save there was replaced."),
+                        Path::GetFileName(path));
     return false;
   }
 

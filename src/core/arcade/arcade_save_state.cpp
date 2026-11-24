@@ -487,13 +487,18 @@ bool RewriteSlot(const char* path, s32 slot, std::string_view label, Error* erro
   // Committing replaces the save only when the new file is complete; confirm the file at the path is the one just
   // written.
   Error commit_error;
-  Metadata written;
-  if (!FileSystem::CommitAtomicRenamedFile(out, &commit_error) || !ReadFileMetadata(path, &written, nullptr) ||
-      written.save_id != metadata.save_id)
+  if (!FileSystem::CommitAtomicRenamedFile(out, &commit_error))
   {
-    Error::SetStringFmt(error, "Failed to write '{}'. The save there is unchanged.", Path::GetFileName(path));
-    if (commit_error.IsValid())
-      Error::AddSuffixFmt(error, " ({})", commit_error.GetDescription());
+    Error::SetStringFmt(error, "Failed to write '{}'. The save there is unchanged. ({})", Path::GetFileName(path),
+                        commit_error.GetDescription());
+    return false;
+  }
+
+  // The file has been replaced at this point, so a file that does not read back is reported as such.
+  Metadata written;
+  if (!ReadFileMetadata(path, &written, nullptr) || written.save_id != metadata.save_id)
+  {
+    Error::SetStringFmt(error, "'{}' was rewritten but does not read back as the same save.", Path::GetFileName(path));
     return false;
   }
 

@@ -205,8 +205,10 @@ bool SIO::DoLineState(StateWrapper& sw)
   sw.Do(&line_active);
   if (sw.IsReading())
   {
+    // Bytes on the line always have a delivery scheduled; an event left over an emptied queue does nothing.
     if (sw.HasError() || s_rx_fifo.head >= RX_FIFO_SIZE || s_rx_fifo.count > RX_FIFO_SIZE ||
-        s_line_queue.head >= LINE_QUEUE_SIZE || s_line_queue.count > LINE_QUEUE_SIZE || tx_active != s_tx_shifting)
+        s_line_queue.head >= LINE_QUEUE_SIZE || s_line_queue.count > LINE_QUEUE_SIZE || tx_active != s_tx_shifting ||
+        (s_line_queue.count != 0 && !line_active))
     {
       return false;
     }

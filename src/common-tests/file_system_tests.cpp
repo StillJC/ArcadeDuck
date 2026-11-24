@@ -9,6 +9,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <random>
 #include <string>
 
 #ifdef _WIN32
@@ -40,16 +41,24 @@ TEST(FileSystem, GetWin32Path)
 
 namespace {
 
-// A fresh directory per test, removed afterwards.
+// A fresh directory per test, removed afterwards. The name is unique, so concurrent runs never share or delete each
+// other's directory.
 class AtomicRenamedFileTest : public ::testing::Test
 {
 protected:
   void SetUp() override
   {
     const ::testing::TestInfo* info = ::testing::UnitTest::GetInstance()->current_test_info();
-    m_dir = std::filesystem::temp_directory_path() / (std::string("arcadeduck-atomic-") + info->name());
-    std::filesystem::remove_all(m_dir);
-    std::filesystem::create_directories(m_dir);
+    std::random_device random;
+    for (;;)
+    {
+      m_dir = std::filesystem::temp_directory_path() /
+              (std::string("arcadeduck-atomic-") + info->name() + "-" + std::to_string(random()));
+      std::error_code ec;
+      if (std::filesystem::create_directory(m_dir, ec))
+        break;
+      ASSERT_FALSE(ec) << "cannot create " << m_dir.string() << ": " << ec.message();
+    }
     m_dest = (m_dir / "dest.bin").string();
   }
 
@@ -62,10 +71,15 @@ protected:
     std::filesystem::remove_all(m_dir, ec);
   }
 
-  void WriteDest(const std::string& contents)
+  static bool WriteTestFile(const std::string& path, const std::string& contents)
   {
-    std::ofstream(m_dest, std::ios::binary) << contents;
+    std::ofstream out(path, std::ios::binary);
+    out << contents;
+    out.close();
+    return !out.fail();
   }
+
+  bool WriteDest(const std::string& contents) { return WriteTestFile(m_dest, contents); }
 
   std::string ReadDest() const
   {
@@ -90,7 +104,7 @@ protected:
 
 TEST_F(AtomicRenamedFileTest, WriteReplacesDestination)
 {
-  WriteDest("old contents");
+  ASSERT_TRUE(WriteDest("old contents"));
   Error error;
   ASSERT_TRUE(FileSystem::WriteAtomicRenamedFile(m_dest, "new", 3, &error)) << error.GetDescription();
   EXPECT_EQ(ReadDest(), "new");
@@ -109,7 +123,7 @@ TEST_F(AtomicRenamedFileTest, WriteFailsWhenDestinationCannotBeReplaced)
 {
   // A non-empty directory cannot be replaced by a file on any platform.
   std::filesystem::create_directories(m_dest);
-  std::ofstream((std::filesystem::path(m_dest) / "keep.txt").string()) << "keep";
+  ASSERT_TRUE(WriteTestFile((std::filesystem::path(m_dest) / "keep.txt").string(), "keep"));
 
   Error error;
   EXPECT_FALSE(FileSystem::WriteAtomicRenamedFile(m_dest, "new", 3, &error));
@@ -120,7 +134,7 @@ TEST_F(AtomicRenamedFileTest, WriteFailsWhenDestinationCannotBeReplaced)
 
 TEST_F(AtomicRenamedFileTest, CommitReportsResult)
 {
-  WriteDest("old contents");
+  ASSERT_TRUE(WriteDest("old contents"));
   Error error;
   FileSystem::AtomicRenamedFile fp = FileSystem::CreateAtomicRenamedFile(m_dest, "wb", &error);
   ASSERT_TRUE(fp) << error.GetDescription();
@@ -137,11 +151,11 @@ TEST_F(AtomicRenamedFileTest, CommitReportsResult)
 
 TEST_F(AtomicRenamedFileTest, DiscardKeepsDestination)
 {
-  WriteDest("old contents");
+  ASSERT_TRUE(WriteDest("old contents"));
   {
     FileSystem::AtomicRenamedFile fp = FileSystem::CreateAtomicRenamedFile(m_dest, "wb");
     ASSERT_TRUE(fp);
-    std::fwrite("new", 1, 3, fp.get());
+    ASSERT_EQ(std::fwrite("new", 1, 3, fp.get()), 3u);
     FileSystem::DiscardAtomicRenamedFile(fp);
   }
   EXPECT_EQ(ReadDest(), "old contents");
@@ -159,11 +173,11 @@ TEST_F(AtomicRenamedFileTest, DiscardKeepsDestination)
 TEST_F(AtomicRenamedFileTest, ReleaseWithoutCommitCleansUpOnFailure)
 {
   std::filesystem::create_directories(m_dest);
-  std::ofstream((std::filesystem::path(m_dest) / "keep.txt").string()) << "keep";
+  ASSERT_TRUE(WriteTestFile((std::filesystem::path(m_dest) / "keep.txt").string(), "keep"));
   {
     FileSystem::AtomicRenamedFile fp = FileSystem::CreateAtomicRenamedFile(m_dest, "wb");
     ASSERT_TRUE(fp);
-    std::fwrite("new", 1, 3, fp.get());
+    ASSERT_EQ(std::fwrite("new", 1, 3, fp.get()), 3u);
   }
   EXPECT_TRUE(std::filesystem::is_directory(m_dest));
   EXPECT_EQ(CountOtherFiles(), 0u);
@@ -173,7 +187,7 @@ TEST_F(AtomicRenamedFileTest, ReleaseWithoutCommitCleansUpOnFailure)
 
 TEST_F(AtomicRenamedFileTest, WriteFailsOnReadOnlyDestination)
 {
-  WriteDest("old contents");
+  ASSERT_TRUE(WriteDest("old contents"));
   ASSERT_TRUE(SetFileAttributesW(FileSystem::GetWin32Path(m_dest).c_str(), FILE_ATTRIBUTE_READONLY));
 
   Error error;
@@ -191,7 +205,7 @@ TEST_F(AtomicRenamedFileTest, WriteFailsOnReadOnlyDestination)
 
 TEST_F(AtomicRenamedFileTest, WriteFailsOnLockedDestination)
 {
-  WriteDest("old contents");
+  ASSERT_TRUE(WriteDest("old contents"));
 
   // Another program holding the file open without delete sharing blocks the replacement.
   const HANDLE handle = CreateFileW(FileSystem::GetWin32Path(m_dest).c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr,
