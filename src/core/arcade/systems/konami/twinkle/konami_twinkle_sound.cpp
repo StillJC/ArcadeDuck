@@ -176,14 +176,16 @@ void WriteControl(u32 value)
   UpdateIRQLevel();
 }
 
+// This Musashi build does not raise address errors, so an odd word address reaches the bus; the ROM and RAM ranges
+// keep both bytes of the word inside the array.
 u32 ReadWord(u32 address)
 {
   address &= ADDRESS_MASK;
 
-  if (address < ROM_SIZE)
+  if (address < ROM_SIZE - 1)
     return (s_rom[address] << 8) | s_rom[address + 1];
 
-  if (address >= RAM_BASE && address < (RAM_BASE + RAM_SIZE))
+  if (address >= RAM_BASE && address < (RAM_BASE + RAM_SIZE - 1))
     return (s_ram[address - RAM_BASE] << 8) | s_ram[address - RAM_BASE + 1];
 
   // The dual-port RAM is on the low byte of each word.
@@ -259,7 +261,7 @@ void WriteWord(u32 address, u32 value)
 {
   address &= ADDRESS_MASK;
 
-  if (address >= RAM_BASE && address < (RAM_BASE + RAM_SIZE))
+  if (address >= RAM_BASE && address < (RAM_BASE + RAM_SIZE - 1))
   {
     s_ram[address - RAM_BASE] = static_cast<u8>(value >> 8);
     s_ram[address - RAM_BASE + 1] = static_cast<u8>(value);
@@ -448,6 +450,10 @@ void Shutdown()
   s_timing_event.reset();
   MusashiBus::ClearCallbacks();
   KonamiTwinkleATA::Shutdown();
+
+  // Reset() allocates the sound RAM again when a board starts.
+  std::vector<u16>().swap(s_wave_ram);
+  std::vector<u16>().swap(s_low_ram);
 }
 
 u32 ReadDPRAM(u32 offset)
@@ -487,7 +493,6 @@ void GenerateAudioFrame(s32* left, s32* right)
   // The RF5C400's output goes through the M65851. The games never use the RF5C400's effect send outputs.
   s_m65851.Process(left, right);
 }
-
 
 void RaiseATAInterrupt()
 {
@@ -542,16 +547,16 @@ bool DoState(StateWrapper& sw)
 
   if (sw.IsReading())
   {
-    if (sw.HasError() || s_irq1_countdown <= 0 || s_irq1_countdown > IRQ1_PERIOD_CYCLES ||
-        s_cycle_fraction >= static_cast<u64>(System::GetTicksPerSecond()))
+    // The scheduler event runs for as long as the board is active. Each run adds about 16,000 cycles and executes
+    // them, overshooting by at most one instruction, so the balance stays far inside one IRQ1 period either way.
+    if (sw.HasError() || !event_active || s_irq1_countdown <= 0 || s_irq1_countdown > IRQ1_PERIOD_CYCLES ||
+        s_cycle_fraction >= static_cast<u64>(System::GetTicksPerSecond()) || s_cycle_balance < -IRQ1_PERIOD_CYCLES ||
+        s_cycle_balance > IRQ1_PERIOD_CYCLES)
     {
       return false;
     }
 
-    if (event_active)
-      s_timing_event->Schedule(SCHEDULER_INTERVAL_TICKS);
-    else
-      s_timing_event->Deactivate();
+    s_timing_event->Schedule(SCHEDULER_INTERVAL_TICKS);
   }
   return !sw.HasError();
 }

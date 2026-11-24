@@ -73,6 +73,7 @@ constexpr u8 ALARM_DONT_CARE = 0xC0;
 
 // The update cycle sets UIP, and 1984 microseconds later advances the time and clears UIP.
 constexpr u64 UPDATE_CYCLE_MICROSECONDS = 1984;
+constexpr u32 SECONDS_PER_DAY = 24 * 60 * 60;
 
 // Periodic interrupt rates in hertz for the RS field with the 32.768 kHz time base.
 constexpr std::array<u32, 16> PERIODIC_RATES = {0,    256,  128,  8192, 4096, 2048, 1024, 512,
@@ -148,6 +149,34 @@ u32 GetDaysInMonth(u32 month, u32 year)
   return (month >= 1 && month <= 12) ? DAYS[month - 1] : 31;
 }
 
+// The date part of the update cycle at midnight: weekday, day of month, month and two-digit year.
+void AdvanceOneDay()
+{
+  const u8 weekday = s_registers[REG_WEEKDAY];
+  s_registers[REG_WEEKDAY] = (weekday >= 1 && weekday < 7) ? static_cast<u8>(weekday + 1) : 1;
+
+  const u32 month = Decode(s_registers[REG_MONTH]);
+  const u32 year = Decode(s_registers[REG_YEAR]);
+  const u32 day = Decode(s_registers[REG_MONTHDAY]) + 1;
+  if (day <= GetDaysInMonth(month, year))
+  {
+    s_registers[REG_MONTHDAY] = Encode(day);
+  }
+  else
+  {
+    s_registers[REG_MONTHDAY] = Encode(1);
+    if (month < 12)
+    {
+      s_registers[REG_MONTH] = Encode(month + 1);
+    }
+    else
+    {
+      s_registers[REG_MONTH] = Encode(1);
+      s_registers[REG_YEAR] = Encode((year + 1) % 100);
+    }
+  }
+}
+
 // One second of the update cycle, worked on the register contents in the current data mode.
 void AdvanceOneSecond()
 {
@@ -187,31 +216,7 @@ void AdvanceOneSecond()
       }
 
       if (new_day)
-      {
-        const u8 weekday = s_registers[REG_WEEKDAY];
-        s_registers[REG_WEEKDAY] = (weekday >= 1 && weekday < 7) ? static_cast<u8>(weekday + 1) : 1;
-
-        const u32 month = Decode(s_registers[REG_MONTH]);
-        const u32 year = Decode(s_registers[REG_YEAR]);
-        const u32 day = Decode(s_registers[REG_MONTHDAY]) + 1;
-        if (day <= GetDaysInMonth(month, year))
-        {
-          s_registers[REG_MONTHDAY] = Encode(day);
-        }
-        else
-        {
-          s_registers[REG_MONTHDAY] = Encode(1);
-          if (month < 12)
-          {
-            s_registers[REG_MONTH] = Encode(month + 1);
-          }
-          else
-          {
-            s_registers[REG_MONTH] = Encode(1);
-            s_registers[REG_YEAR] = Encode((year + 1) % 100);
-          }
-        }
-      }
+        AdvanceOneDay();
     }
   }
 
@@ -227,6 +232,8 @@ void AdvanceOneSecond()
   }
 }
 
+void SetTimeFromHost();
+
 // Brings the clock up to the current emulated time. Nothing reads the clock between accesses, so the seconds that
 // passed are worked off here instead of on a timer.
 void CatchUp()
@@ -239,14 +246,56 @@ void CatchUp()
     return;
   }
 
-  while (now - s_last_update_ticks >= second_ticks)
+  // A state is restored before the event timeline, so its times cannot be checked against the current time when it
+  // loads. A time ahead of now is not part of this timeline and restarts the count rather than wrapping.
+  if (s_last_update_ticks > now)
+    s_last_update_ticks = now;
+  if (s_last_periodic_ticks > now)
+    s_last_periodic_ticks = now;
+
+  u64 seconds = (now - s_last_update_ticks) / second_ticks;
+  s_last_update_ticks += seconds * second_ticks;
+
+  // A clock left unread for days is legitimate, but a restored tick count can put years between accesses. After one
+  // full day of seconds every flag a second can raise has been raised (they stay set until read), and with a valid
+  // time and date each further whole day only steps the date. So whole days past the first take one date step each.
+  // Contents that do not come round to the same time after a day are not a valid time, and the clock is set from
+  // the host instead, as at power-on.
+  if (seconds > 2 * SECONDS_PER_DAY)
   {
-    s_last_update_ticks += second_ticks;
-    AdvanceOneSecond();
+    std::array<u8, REG_A> expected;
+    std::memcpy(expected.data(), s_registers.data(), expected.size());
+    for (u32 i = 0; i < SECONDS_PER_DAY; i++)
+      AdvanceOneSecond();
+    seconds -= SECONDS_PER_DAY;
+
+    std::array<u8, REG_A> one_day_by_seconds;
+    std::memcpy(one_day_by_seconds.data(), s_registers.data(), one_day_by_seconds.size());
+    std::memcpy(s_registers.data(), expected.data(), expected.size());
+    AdvanceOneDay();
+    std::memcpy(expected.data(), s_registers.data(), expected.size());
+    std::memcpy(s_registers.data(), one_day_by_seconds.data(), one_day_by_seconds.size());
+
+    if (one_day_by_seconds != expected)
+    {
+      WARNING_LOG("[TWINKLE] RTC holds no valid time after {} seconds without an update; set from the host clock",
+                  seconds + SECONDS_PER_DAY);
+      SetTimeFromHost();
+      seconds = 0;
+    }
+    else
+    {
+      for (; seconds >= SECONDS_PER_DAY; seconds -= SECONDS_PER_DAY)
+        AdvanceOneDay();
+    }
   }
 
+  for (; seconds > 0; seconds--)
+    AdvanceOneSecond();
+
+  // x * rate >= second_ticks, kept within 64 bits for any gap.
   const u32 rate = PERIODIC_RATES[s_registers[REG_A] & A_RS];
-  if (rate != 0 && (now - s_last_periodic_ticks) * rate >= second_ticks)
+  if (rate != 0 && (now - s_last_periodic_ticks) >= (second_ticks + rate - 1) / rate)
     s_registers[REG_C] |= C_PF;
 
   UpdateInterruptFlag();
@@ -337,12 +386,19 @@ void BuildStateImage()
   std::memcpy(p, &s_registers[REG_USER_RAM], USER_RAM_SIZE);
 }
 
+// The file is replaced atomically, so a failed write leaves the previous contents.
 bool SaveFile(const std::string& path, const void* data, size_t size)
 {
   const std::string nvram_root(Path::Combine(EmuFolders::DataRoot, "nvram"));
-  return FileSystem::CreateDirectory(nvram_root.c_str(), false) &&
-         FileSystem::CreateDirectory(std::string(Path::GetDirectory(path)).c_str(), false) &&
-         FileSystem::WriteBinaryFile(path.c_str(), data, size);
+  Error error;
+  if (!FileSystem::CreateDirectory(nvram_root.c_str(), false, &error) ||
+      !FileSystem::CreateDirectory(std::string(Path::GetDirectory(path)).c_str(), false, &error) ||
+      !FileSystem::WriteAtomicRenamedFile(path, data, size, &error))
+  {
+    ERROR_LOG("[TWINKLE] {}", error.GetDescription());
+    return false;
+  }
+  return true;
 }
 
 } // namespace

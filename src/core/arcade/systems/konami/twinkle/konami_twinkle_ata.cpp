@@ -364,8 +364,14 @@ bool DoState(StateWrapper& sw)
   sw.Do(&s_sectors_remaining);
   if (sw.IsReading())
   {
-    if (sw.HasError() || s_buffer_position > SECTOR_SIZE)
+    // A completed transfer leaves the position at the end of the buffer. While DRQ is up the next word lies inside
+    // it and at least one sector, at most 256, is still to be read.
+    if (sw.HasError() || s_buffer_position > SECTOR_SIZE ||
+        ((s_status & STATUS_DRQ) != 0 && (s_buffer_position >= SECTOR_SIZE || (s_buffer_position & 1) != 0 ||
+                                          s_sectors_remaining == 0 || s_sectors_remaining > 256)))
+    {
       return false;
+    }
 
     // Hunks decoded ahead of the old position stay valid, since the disk never changes; only the queued work goes.
     s_disk.ResetReadAhead();

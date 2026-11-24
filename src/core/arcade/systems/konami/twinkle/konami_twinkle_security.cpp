@@ -259,8 +259,12 @@ bool DoState(StateWrapper& sw)
   sw.Do(&s_master_ack);
   if (sw.IsReading())
   {
-    if (sw.HasError() || state > static_cast<u8>(State::ReadData) || next_state > static_cast<u8>(State::ReadData))
+    // A byte takes nine clocks; the count returns to zero on the falling edge of the ninth.
+    if (sw.HasError() || state > static_cast<u8>(State::ReadData) || next_state > static_cast<u8>(State::ReadData) ||
+        s_bit_count > 9)
+    {
       return false;
+    }
     s_state = static_cast<State>(state);
     s_next_state = static_cast<State>(next_state);
   }

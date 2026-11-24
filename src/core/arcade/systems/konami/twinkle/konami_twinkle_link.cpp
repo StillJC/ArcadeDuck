@@ -3,6 +3,7 @@
 
 #include "core/arcade/systems/konami/twinkle/konami_twinkle_link.h"
 
+#include "core/arcade/arcade_link.h"
 #include "core/arcade/arcade_serial_link.h"
 #include "core/arcade/systems/konami/twinkle/konami_twinkle_uart.h"
 #include "core/sio.h"
@@ -35,8 +36,12 @@ Arcade::Link::SerialBridge s_bridge;
 LinkPort s_link_port;
 
 // UART2 takes received bytes straight into its FIFO, so they are spaced out here at its character rate.
+// The peer sends at the same rate, so the backlog holds about a frame of bytes. A backlog of more than the largest
+// link message is not draining, and further bytes are lost as in a receiver overrun.
+constexpr size_t MAX_UART2_LINE_BYTES = Arcade::Link::Transport::MAX_MESSAGE_SIZE;
 std::deque<u8> s_uart2_line;
 std::unique_ptr<TimingEvent> s_uart2_event;
+bool s_uart2_overrun = false;
 
 void ScheduleUART2Delivery()
 {
@@ -52,6 +57,7 @@ void UART2DeliveryEvent(void*, TickCount, TickCount)
 
   KonamiTwinkleUART::ReceiveNetworkByte(s_uart2_line.front());
   s_uart2_line.pop_front();
+  s_uart2_overrun = false;
   ScheduleUART2Delivery();
 }
 
@@ -73,6 +79,14 @@ void LinkPort::ReceiveByte(u8 data)
   }
   else
   {
+    if (s_uart2_line.size() >= MAX_UART2_LINE_BYTES)
+    {
+      if (!s_uart2_overrun)
+        WARNING_LOG("[TWINKLE] UART2 link backlog of {} bytes is full, received bytes are lost", s_uart2_line.size());
+      s_uart2_overrun = true;
+      return;
+    }
+
     s_uart2_line.push_back(data);
     ScheduleUART2Delivery();
   }
@@ -126,6 +140,7 @@ void Reset()
     return;
 
   s_uart2_line.clear();
+  s_uart2_overrun = false;
   if (s_uart2_event)
     s_uart2_event->Deactivate();
   s_bridge.Reset();
@@ -141,6 +156,7 @@ void Shutdown()
     s_uart2_event->Deactivate();
   s_uart2_event.reset();
   s_uart2_line.clear();
+  s_uart2_overrun = false;
   s_active = false;
 }
 

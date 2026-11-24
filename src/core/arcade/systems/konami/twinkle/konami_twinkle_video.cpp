@@ -17,7 +17,9 @@
 #include "common/error.h"
 #include "common/log.h"
 
+#include <algorithm>
 #include <array>
+#include <limits>
 #include <memory>
 #include <vector>
 
@@ -26,7 +28,7 @@ Log_SetChannel(KonamiTwinkleVideo);
 namespace KonamiTwinkleVideo {
 namespace {
 
-// A Video CD's pictures run at the NTSC rate. A DVD says which rate it uses in its stream.
+// The Video CDs play at 29.97 Hz. A DVD's rate comes from the frame period of its MPEG-2 stream, 29.97 Hz until known.
 constexpr u64 VCD_FRAME_RATE_NUMERATOR = 30000;
 constexpr u64 VCD_FRAME_RATE_DENOMINATOR = 1001;
 constexpr u64 MPEG2_CLOCK_HZ = 27000000;
@@ -135,18 +137,38 @@ u32 s_frames_decoded = 0;
 u64 s_position_ticks = 0;    // Playback position when the player last started or stopped playing
 u64 s_play_start_ticks = 0;
 
+// The position only accumulates time that has passed, so it never exceeds the current tick count. A state is restored
+// before the event timeline, so a start time ahead of now or a position beyond it cannot be rejected at load; both are
+// limited here instead.
 u64 GetPositionTicks()
 {
   const u64 now = static_cast<u64>(System::GetGlobalTickCounter());
-  return s_position_ticks + (s_playing ? (now - s_play_start_ticks) : 0);
+  const u64 elapsed = (s_playing && now > s_play_start_ticks) ? (now - s_play_start_ticks) : 0;
+  return (s_position_ticks > now - elapsed) ? now : (s_position_ticks + elapsed);
 }
 
 // Frame k is shown from k / frame rate seconds on. The tick count stays integer, so there is no drift.
+// The whole seconds and the remainder are scaled separately so the products stay within 64 bits.
 u32 GetFrameIndex(u64 position_ticks)
 {
   u64 numerator, denominator;
   s_source->GetFrameRate(&numerator, &denominator);
-  return static_cast<u32>((position_ticks * numerator) / (denominator * static_cast<u64>(System::GetTicksPerSecond())));
+  // The tick rate follows the CPU clock setting and may be below the 27 MHz MPEG-2 clock, so the whole seconds are
+  // limited before scaling: past this many seconds the index is beyond any frame count anyway.
+  static constexpr u64 MAX_FRAME_INDEX = std::numeric_limits<u32>::max() - 1;
+  const u64 ticks_per_second = static_cast<u64>(System::GetTicksPerSecond());
+  const u64 seconds = position_ticks / ticks_per_second;
+  if (seconds > (MAX_FRAME_INDEX * denominator) / numerator)
+    return static_cast<u32>(MAX_FRAME_INDEX);
+
+  const u64 seconds_frames = seconds * numerator;
+  const u64 frames =
+    (seconds_frames / denominator) +
+    ((((seconds_frames % denominator) * ticks_per_second) + ((position_ticks % ticks_per_second) * numerator)) /
+     (denominator * ticks_per_second));
+
+  // The caller counts one more frame than the index.
+  return static_cast<u32>(std::min<u64>(frames, MAX_FRAME_INDEX));
 }
 
 void ReopenChapter()
