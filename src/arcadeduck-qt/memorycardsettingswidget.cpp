@@ -10,7 +10,6 @@
 
 #include "common/error.h"
 #include "common/path.h"
-#include "common/string_util.h"
 
 #include <QtCore/QDir>
 #include <QtCore/QFileInfo>
@@ -105,7 +104,9 @@ MemoryCardSettingsWidget::MemoryCardSettingsWidget(SettingsWindow* dialog, std::
 void MemoryCardSettingsWidget::setCardPath(int slot, const QString& path)
 {
   m_slots[slot].path->setText(path);
-  if (path.isEmpty())
+
+  // Clearing means no card for this game. Where the base settings name a card, an empty value keeps it from applying.
+  if (path.isEmpty() && !Host::ContainsBaseSettingValue("ArcadeSystem573", SETTING_KEYS[slot]))
     m_dialog->removeSettingValue("ArcadeSystem573", SETTING_KEYS[slot]);
   else
     m_dialog->setStringSettingValue("ArcadeSystem573", SETTING_KEYS[slot], path.toUtf8().constData());
@@ -138,37 +139,42 @@ void MemoryCardSettingsWidget::createBlank(int slot)
   if (path.isEmpty())
     return;
 
-  // Overwriting the file of a card that is inserted in the running game would replace the game's data under it.
-  for (const std::optional<std::string>& inserted : m_inserted)
-  {
-    if (inserted.has_value() &&
-        StringUtil::EqualNoCase(Path::Canonicalize(*inserted), Path::Canonicalize(path.toStdString())))
-    {
-      QMessageBox::critical(this, tr("Create Blank Memory Card"),
-                            tr("%1 is inserted in the running game. Eject it first.").arg(QFileInfo(path).fileName()));
-      return;
-    }
-  }
+  // The card is written on the CPU thread, which knows the running game's inserted cards and refuses their files.
+  Host::RunOnCPUThread([widget = QPointer<MemoryCardSettingsWidget>(this), slot, path]() {
+    Error error;
+    const bool created = KonamiSystem573::CreateBlankMemoryCard(path.toStdString(), &error);
+    QtHost::RunOnUIThread(
+      [widget, slot, path, created, description = QString::fromStdString(error.GetDescription())]() {
+        if (!widget)
+          return;
 
-  Error error;
-  if (!KonamiSystem573::CreateBlankMemoryCard(path.toStdString(), &error))
-  {
-    QMessageBox::critical(
-      this, tr("Create Blank Memory Card"),
-      tr("The memory card could not be created: %1").arg(QString::fromStdString(error.GetDescription())));
-    return;
-  }
+        if (!created)
+        {
+          QMessageBox::critical(widget, tr("Create Blank Memory Card"),
+                                tr("The memory card could not be created: %1").arg(description));
+          return;
+        }
 
-  setCardPath(slot, path);
+        widget->setCardPath(slot, path);
+      });
+  });
 }
 
 void MemoryCardSettingsWidget::toggleInserted(int slot)
 {
+  // The button acts on the state it showed. If a hotkey inserted or ejected a card meanwhile, nothing is done and the
+  // status refresh shows the new state.
   const std::string path = m_slots[slot].path->text().toStdString();
-  Host::RunOnCPUThread([slot, path, serial = m_serial]() {
-    if (!System::IsValid() || System::GetGameSerial() != serial)
+  const std::optional<std::string> shown = m_inserted[slot];
+  m_slots[slot].insert_eject->setEnabled(false);
+  Host::RunOnCPUThread([slot, path, shown, serial = m_serial]() {
+    if (!System::IsValid() || System::GetGameSerial() != serial ||
+        KonamiSystem573::GetInsertedMemoryCard(slot) != shown)
+    {
       return;
-    if (KonamiSystem573::GetInsertedMemoryCard(slot).has_value())
+    }
+
+    if (shown.has_value())
       KonamiSystem573::EjectMemoryCard(slot);
     else
       KonamiSystem573::InsertMemoryCard(slot, path);
@@ -178,7 +184,12 @@ void MemoryCardSettingsWidget::toggleInserted(int slot)
 
 void MemoryCardSettingsWidget::replaceFile(int slot)
 {
-  const QString file = QFileInfo(m_slots[slot].path->text()).fileName();
+  // The replacement acts on the inserted card's file, which need not be the one selected for the port.
+  if (!m_inserted[slot].has_value())
+    return;
+
+  const std::string inserted = *m_inserted[slot];
+  const QString file = QDir::toNativeSeparators(QString::fromStdString(inserted));
   if (QMessageBox::question(this, tr("Replace Memory Card File"),
                             tr("Another program changed %1 after the card was inserted. Replace the file with the "
                                "game's data?\n\nThe other program's version is kept beside it as a .external.mcd "
@@ -189,12 +200,15 @@ void MemoryCardSettingsWidget::replaceFile(int slot)
     return;
   }
 
-  Host::RunOnCPUThread([widget = QPointer<MemoryCardSettingsWidget>(this), slot, serial = m_serial]() {
+  Host::RunOnCPUThread([widget = QPointer<MemoryCardSettingsWidget>(this), slot, inserted, serial = m_serial]() {
     if (!System::IsValid() || System::GetGameSerial() != serial)
       return;
 
+    // A card ejected or exchanged after the question was asked is not the file the user agreed to replace.
     Error error;
-    if (KonamiSystem573::ReplaceMemoryCardFile(slot, &error))
+    if (KonamiSystem573::GetInsertedMemoryCard(slot) != inserted)
+      Error::SetStringView(&error, tr("A different card is inserted now.").toStdString());
+    else if (KonamiSystem573::ReplaceMemoryCardFile(slot, &error))
       return;
 
     QtHost::RunOnUIThread([widget, description = QString::fromStdString(error.GetDescription())]() {
