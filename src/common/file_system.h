@@ -141,8 +141,9 @@ std::FILE* OpenSharedCFile(const char* filename, const char* mode, FileShareMode
 
 /// Atomically-updated file creation.
 /// The data goes to a temporary file beside the destination, which then replaces it. If closing or replacing fails,
-/// the destination is left as it was and the temporary file is removed. Releasing the file without committing it
-/// still replaces the destination, but a failure is only logged; use CommitAtomicRenamedFile() to learn the result.
+/// the destination is left as it was and the temporary file is removed. Destroying or resetting the pointer without
+/// committing also replaces the destination, but only logs a failure; use CommitAtomicRenamedFile() to learn the
+/// result. release() bypasses the deleter and leaves the temporary file open and in place.
 class AtomicRenamedFileDeleter
 {
 public:
