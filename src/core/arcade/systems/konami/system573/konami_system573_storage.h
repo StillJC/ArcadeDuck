@@ -39,6 +39,8 @@ public:
 
   // 'contents' must be a whole number of banks.
   void Assign(std::vector<u8> contents);
+  // Replaces the contents as a write would, so they are stored on the next save.
+  void Replace(std::vector<u8> contents);
 
   [[nodiscard]] u32 GetBankCount() const { return static_cast<u32>(m_data.size() / BANK_SIZE); }
   [[nodiscard]] std::span<const u8> GetData() const { return m_data; }

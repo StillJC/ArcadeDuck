@@ -8,6 +8,7 @@
 #include "common/log.h"
 
 #include <algorithm>
+#include <ctime>
 #include <string_view>
 
 Log_SetChannel(KonamiSystem573JVS);
@@ -101,15 +102,34 @@ struct DeviceProfile
 // The White I/O board advertises no switch, coin or analog functions: only the identification and version
 // commands are answered.
 constexpr DeviceProfile WHITE_IO_PROFILE = {"KONAMI CO.,LTD.;White I/O;Ver1.0;White I/O PCB", 0x11, 0x20, 0x10};
+constexpr DeviceProfile MASTER_CALENDAR_PROFILE = {"KONAMI CO.,LTD.;Master Calendar;Ver1.0;", 0x11, 0x20, 0x10};
+
+// Master Calendar vendor commands (MAME k573mcal): clock, area, IDs, ID write-back and the serial ID stream.
+constexpr u8 CMD_CALENDAR_CLOCK = 0x70;
+constexpr u8 CMD_CALENDAR_ROM = 0x71;
+constexpr u8 CMD_CALENDAR_READ_ID = 0x7c;
+constexpr u8 CMD_CALENDAR_WRITE_ID = 0x7d;
+constexpr u8 CMD_CALENDAR_ID_STREAM = 0x7e;
+// The device's own main ID and starting sub ID are not dumped; these are MAME's placeholder values.
+constexpr u32 CALENDAR_MAIN_ID = 41;
+constexpr u32 CALENDAR_SUB_ID = 6379;
 
 const DeviceProfile& GetProfile(JVSDeviceType type)
 {
   switch (type)
   {
+    case JVSDeviceType::MasterCalendar:
+      return MASTER_CALENDAR_PROFILE;
     case JVSDeviceType::MemoryCardReader:
     default:
       return WHITE_IO_PROFILE;
   }
+}
+
+void AppendBE32(std::array<u8, 4>& out, u32 value)
+{
+  out = {static_cast<u8>(value >> 24), static_cast<u8>(value >> 16), static_cast<u8>(value >> 8),
+         static_cast<u8>(value)};
 }
 
 } // namespace
@@ -144,6 +164,10 @@ void JVSBus::Reset()
     {
       std::fill(node.ram.begin(), node.ram.end(), 0);
       ResetReader(node);
+    }
+    else if (node.type == JVSDeviceType::MasterCalendar)
+    {
+      ResetCalendar(node);
     }
   }
 
@@ -190,6 +214,20 @@ void JVSBus::AddDevice(JVSDeviceType type, bool security_plate)
       plate.config = {0xff, 0xff, 0xac, 0x09, 0x00};
     }
   }
+}
+
+void JVSBus::AddMasterCalendar(u8 area)
+{
+  Node& node = m_nodes.emplace_back();
+  node.type = JVSDeviceType::MasterCalendar;
+  node.calendar_area = area;
+  ResetCalendar(node);
+}
+
+void JVSBus::ResetCalendar(Node& node)
+{
+  node.calendar_seconds = 0;
+  node.calendar_sub_id = CALENDAR_SUB_ID;
 }
 
 // The boot ROM runs; the uploaded firmware starts with the card subsystem not started.
@@ -320,6 +358,8 @@ void JVSBus::ProcessNode(Node& node, std::span<const u8> commands, bool send_rep
       node.last_reply.size = 0;
       if (node.type == JVSDeviceType::MemoryCardReader)
         node.firmware_running = false;
+      else if (node.type == JVSDeviceType::MasterCalendar)
+        ResetCalendar(node);
     }
     return;
   }
@@ -391,6 +431,90 @@ JVSBus::CommandResult JVSBus::ExecuteCommand(Node& node, std::span<const u8> com
     default:
       if (node.type == JVSDeviceType::MemoryCardReader)
         return ExecuteReaderCommand(node, command, consumed, reply);
+      if (node.type == JVSDeviceType::MasterCalendar)
+        return ExecuteCalendarCommand(node, command, consumed, reply);
+      return CommandResult::Unknown;
+  }
+}
+
+// Vendor commands of the Master Calendar, as MAME's k573mcal answers them. Each report starts with 01.
+JVSBus::CommandResult JVSBus::ExecuteCalendarCommand(Node& node, std::span<const u8> command, u32& consumed,
+                                                     Reply& reply)
+{
+  const auto need = [&](u32 size) {
+    consumed = std::min<u32>(size, static_cast<u32>(command.size()));
+    return command.size() >= size;
+  };
+  const auto result = [](bool appended) { return appended ? CommandResult::Ok : CommandResult::Overflow; };
+
+  switch (command[0])
+  {
+    case CMD_CALENDAR_CLOCK:
+    {
+      // The host's local date and time: year, month, day, weekday (Sunday 0), hour, minute, second.
+      const std::time_t now = std::time(nullptr);
+      std::tm local = {};
+#ifdef _MSC_VER
+      localtime_s(&local, &now);
+#else
+      localtime_r(&now, &local);
+#endif
+      const std::array<u8, 8> clock = {REPORT_NORMAL,
+                                       static_cast<u8>(local.tm_year % 100),
+                                       static_cast<u8>(local.tm_mon + 1),
+                                       static_cast<u8>(local.tm_mday),
+                                       static_cast<u8>(local.tm_wday),
+                                       static_cast<u8>(local.tm_hour),
+                                       static_cast<u8>(local.tm_min),
+                                       node.calendar_seconds};
+      node.calendar_seconds = static_cast<u8>((node.calendar_seconds + 1) % 60);
+      return result(reply.Append(clock));
+    }
+
+    case CMD_CALENDAR_ROM:
+      // 71 FF FF 01 asks for the area switch; the calendar ROM contents themselves are only used by other systems.
+      if (!need(4))
+        return result(reply.Append(REPORT_PARAMETER_ERROR));
+      return result(reply.Append(REPORT_NORMAL) && reply.Append(static_cast<u8>(node.calendar_area & 0x0f)));
+
+    case CMD_CALENDAR_READ_ID:
+    {
+      if (!need(4))
+        return result(reply.Append(REPORT_PARAMETER_ERROR));
+      std::array<u8, 4> value;
+      if (ReadBE16(command, 1) == 0x7f00)
+      {
+        AppendBE32(value, CALENDAR_MAIN_ID);
+        return result(reply.Append(REPORT_NORMAL) && reply.Append(value));
+      }
+      if (ReadBE16(command, 1) == 0x8000)
+      {
+        static constexpr std::string_view INIT_COMPLETE = "<INIT COMPLETE!>";
+        std::array<u8, 4> inverted;
+        AppendBE32(value, node.calendar_sub_id);
+        AppendBE32(inverted, ~node.calendar_sub_id);
+        return result(
+          reply.Append(REPORT_NORMAL) &&
+          reply.Append(std::span<const u8>(reinterpret_cast<const u8*>(INIT_COMPLETE.data()), INIT_COMPLETE.size())) &&
+          reply.Append(value) && reply.Append(inverted));
+      }
+      return CommandResult::Ok;
+    }
+
+    case CMD_CALENDAR_WRITE_ID:
+      if (!need(12))
+        return result(reply.Append(REPORT_PARAMETER_ERROR));
+      if (ReadBE16(command, 1) == 0x8010)
+        node.calendar_sub_id = (ReadBE16(command, 4) << 16) | ReadBE16(command, 6);
+      return result(reply.Append(REPORT_NORMAL));
+
+    case CMD_CALENDAR_ID_STREAM:
+      // The game streams the machine IDs a byte at a time; 01 takes the next byte.
+      if (!need(2))
+        return result(reply.Append(REPORT_PARAMETER_ERROR));
+      return result(reply.Append(REPORT_NORMAL));
+
+    default:
       return CommandResult::Unknown;
   }
 }
@@ -724,6 +848,14 @@ bool JVSBus::DoState(StateWrapper& sw)
     {
       sw.DoArray(node.plate->data.data(), node.plate->data.size());
       sw.DoArray(node.plate->config.data(), node.plate->config.size());
+    }
+    if (node.type == JVSDeviceType::MasterCalendar)
+    {
+      sw.Do(&node.calendar_area);
+      sw.Do(&node.calendar_seconds);
+      sw.Do(&node.calendar_sub_id);
+      if (sw.IsReading() && node.calendar_seconds >= 60)
+        return false;
     }
     if (sw.IsReading() && node.last_reply.size > node.last_reply.data.size())
       return false;

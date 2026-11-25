@@ -19,6 +19,9 @@ enum class JVSDeviceType : u8
   // "White I/O" board of the memory card reader (GE885). Its boot ROM loads RAM and starts firmware that the game
   // uploads; the firmware runs the memory card ports and the security plate.
   MemoryCardReader,
+  // Konami's Master Calendar, a factory and development tool. Games find it at boot and run their initialization
+  // code instead of the game: sales area, clock and, for some, the flash checksum table.
+  MasterCalendar,
 };
 
 // JVS bus behind the packet buffers of the main board.
@@ -44,6 +47,8 @@ public:
   // Adds a node to the end of the chain. Nodes come up unassigned. A memory card reader can have a security plate
   // fitted to its first plate connector (CN63).
   void AddDevice(JVSDeviceType type, bool security_plate = false);
+  // Adds a Master Calendar set to a sales area (its area switch: 0 JA, 1 UA, 2 EA, 4 AA, 5 KA, ...).
+  void AddMasterCalendar(u8 area);
 
   // Inserts a card image (MEMORY_CARD_SIZE bytes) into a reader port, or removes the card with an empty image.
   void SetMemoryCard(u32 slot, std::vector<u8> data);
@@ -99,6 +104,12 @@ private:
     u16 status = 0;
     std::array<std::array<u8, 8>, 2> plate_password{};
     std::optional<SecurityPlate> plate;
+
+    // Master Calendar: area switch, the seconds it reports (never the same twice in a row) and the sub ID the
+    // game writes back after initializing.
+    u8 calendar_area = 0;
+    u8 calendar_seconds = 0;
+    u32 calendar_sub_id = 0;
   };
 
   // A memory card in a reader port. Its FLAG byte reports "no write yet" (0x08) from power-up until the first sector
@@ -123,6 +134,9 @@ private:
   [[nodiscard]] CommandResult ExecuteCommand(Node& node, std::span<const u8> command, u32& consumed, Reply& reply);
   [[nodiscard]] CommandResult ExecuteReaderCommand(Node& node, std::span<const u8> command, u32& consumed,
                                                    Reply& reply);
+  [[nodiscard]] static CommandResult ExecuteCalendarCommand(Node& node, std::span<const u8> command, u32& consumed,
+                                                            Reply& reply);
+  static void ResetCalendar(Node& node);
   static void ResetReader(Node& node);
   void QueueReply(const Reply& reply);
   void ClearReply();

@@ -202,6 +202,12 @@ void FlashMemory::Assign(std::vector<u8> contents)
   m_dirty = false;
 }
 
+void FlashMemory::Replace(std::vector<u8> contents)
+{
+  Assign(std::move(contents));
+  m_dirty = true;
+}
+
 void FlashMemory::Reset()
 {
   std::fill(m_states.begin(), m_states.end(), State::ReadArray);

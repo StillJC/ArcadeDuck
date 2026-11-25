@@ -45,7 +45,10 @@
 #include "common/string_util.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
+#include <functional>
+#include <numeric>
 #include <memory>
 #include <optional>
 #include <span>
@@ -204,6 +207,14 @@ constexpr std::array<InputBit, 20> GCHGCHMP_INPUTS = {{
   {BASE_IO_JAMMA, 12, 1, "Left"},        {BASE_IO_JAMMA, 13, 1, "Up"},          {BASE_IO_JAMMA, 14, 1, "Right"},
   {BASE_IO_EXTRA_P1, 9, 1, "Down"},      {BASE_IO_JAMMA, 4, 1, "SelectLeft"},   {BASE_IO_JAMMA, 5, 1, "SelectUp"},
   {BASE_IO_JAMMA, 6, 1, "SelectRight"},  {BASE_IO_EXTRA_P2, 9, 1, "SelectDown"}, {BASE_IO_JAMMA, 7, 1, "Start"},
+}};
+
+// GunMania: the gun trigger and the lit Left and Right buttons on the first player's button lines. The cabinet's
+// safety-under and bullet tube sensors on its stick lines (IN2 bits 9-11) stay at their idle level; the front
+// safety sensor, the tank shutter and the cable holder are answered by the GunMania board.
+constexpr std::array<InputBit, 5> GUNMANIA_INPUTS = {{
+  {BASE_IO_MISC, 8, 0, "Coin"},      {BASE_IO_JAMMA, 12, 0, "Trigger"}, {BASE_IO_JAMMA, 13, 0, "Button2"},
+  {BASE_IO_JAMMA, 14, 0, "Button3"}, {BASE_IO_JAMMA, 15, 0, "Start"},
 }};
 
 // Two players; the second player's buttons and start use the first player's stick lines.
@@ -385,7 +396,7 @@ constexpr std::array<OutputLine, 8> PNCHMN_OUTPUTS = {{
 
 constexpr u32 MAX_CABINET_OUTPUTS = 32;
 
-constexpr std::array<CabinetInputs, 15> CABINET_INPUTS = {{
+constexpr std::array<CabinetInputs, 16> CABINET_INPUTS = {{
   {"konami573", DEFAULT_INPUTS},
   {"dmx", DMX_INPUTS},
   {"fbaitbc", DEFAULT_INPUTS},
@@ -396,6 +407,7 @@ constexpr std::array<CabinetInputs, 15> CABINET_INPUTS = {{
   {"drmn", DRMN_INPUTS, {}, DRMN_OUTPUTS},
   {"gchgchmp", GCHGCHMP_INPUTS},
   {"gtrfrks", GTRFRKS_INPUTS, {}, GTRFRKS_OUTPUTS, GTRFRKS_DIALS},
+  {"gunmania", GUNMANIA_INPUTS},
   {"hndlchmp", DEFAULT_INPUTS, HNDLCHMP_ANALOG},
   {"hyperbbc", HYPERBBC_INPUTS},
   {"hypbbc2p", HYPBBC2P_INPUTS},
@@ -2013,6 +2025,276 @@ private:
   u8 m_brake = 0;
 };
 
+// GunMania's I/O board. The register map comes from the GL906 JAA program; MAME documents the motor bits at 0xA8 and
+// the tank shutter and cable holder lines on IN2/IN3. The cabinet fires real airsoft pellets at a target sensor in
+// front of the screen. Here the mechanism is functional: a trigger press makes the game command a shot, and the
+// emulated board answers with the muzzle sensor pulse and a target sensor impact where the light gun points. The
+// game's own hit decoding, calibration, targets and scoring are unchanged.
+//
+// 0x80 R  target sensor column (bits 0-6, 0 = no impact), board DS2401 line (bit 7)
+// 0x88 R  target sensor row (bits 0-6), front safety sensor (bit 7, high: nothing in front of the cabinet)
+// 0x90 W  bit 0 enables the target sensor, bits 4-6 button lamps
+// 0x98 W  bits 1/4/6 shot outputs, bit 5 DS2401 line (low pulls it low)
+// 0xA8 W  tank shutter (bit 1 close, bit 3 open), pellet feed (bit 4 forward, bit 6 reverse), cable holder (bit 5
+//         release, bit 7 catch)
+// 0xB0 W  bit 4 latches the feed motor encoder count into 0xD0 and clears it
+// 0xC0 R  bit 7 pellet sensor: pellets passing in the feed, and the shot leaving the gun
+// 0xD0 R  latched feed encoder count
+class GunManiaIOBoard
+{
+public:
+  static constexpr u32 WINDOW_SIZE = 0x100;
+
+  void Initialize(const std::optional<DS2401Serial>& identity, u64 ticks_per_second)
+  {
+    m_ticks_per_second = std::max<u64>(ticks_per_second, 1);
+    m_has_identity = identity.has_value();
+    if (m_has_identity)
+      m_identity.Initialize(*identity, m_ticks_per_second, "GunMania board DS2401");
+  }
+
+  void Reset(u64 now)
+  {
+    m_control = 0;
+    m_gun = 0;
+    m_motor = 0;
+    m_encoder_control = 0;
+    m_last_update = now;
+    m_shutter_travel = 0;
+    m_cable_released = false;
+    m_encoder_fraction = 0;
+    m_encoder_count = 0;
+    m_encoder_latch = 0;
+    m_feed_time = 0;
+    m_shot_time = 0;
+    m_shot_fired = false;
+    m_impact_column = 0;
+    m_impact_row = 0;
+    if (m_has_identity)
+      m_identity.Reset();
+  }
+
+  [[nodiscard]] u16 ReadRegister(u32 offset, u64 now)
+  {
+    Advance(now);
+    switch (offset)
+    {
+      case 0x80:
+        return static_cast<u16>((IsImpactVisible(now) ? m_impact_column : 0) |
+                                ((!m_has_identity || m_identity.ReadLine(now)) ? 0x80 : 0));
+      case 0x88:
+        return static_cast<u16>((IsImpactVisible(now) ? m_impact_row : 0) | FRONT_SAFETY_CLEAR);
+      case 0xc0:
+        return IsPelletSensed(now) ? 0x80 : 0;
+      case 0xd0:
+        return m_encoder_latch;
+      default:
+        return 0;
+    }
+  }
+
+  void WriteRegister(u32 offset, u16 value, u64 now)
+  {
+    Advance(now);
+    switch (offset)
+    {
+      case 0x90:
+        m_control = value;
+        break;
+
+      case 0x98:
+        // The shot outputs rise together when the game accepts a trigger press.
+        if ((value & GUN_SHOT_OUTPUTS) != 0 && (m_gun & GUN_SHOT_OUTPUTS) == 0)
+          FireShot(now);
+        if (m_has_identity)
+          m_identity.SetHostDrive((value & GUN_DS2401_LINE) == 0, now);
+        m_gun = value;
+        break;
+
+      case 0xa8:
+        if ((value & MOTOR_CABLE_MASK) == MOTOR_CABLE_RELEASE)
+          m_cable_released = true;
+        else if ((value & MOTOR_CABLE_MASK) == MOTOR_CABLE_CATCH)
+          m_cable_released = false;
+        if (value != m_motor)
+        {
+          DEV_LOG("GunMania motors 0x{:02X}: shutter {}, feed {}, cable {}", value & 0xff,
+                  (value & MOTOR_SHUTTER_CLOSE) ? "close" : (value & MOTOR_SHUTTER_OPEN) ? "open" : "stop",
+                  (value & MOTOR_FEED_FORWARD) ? "forward" : (value & MOTOR_FEED_REVERSE) ? "reverse" : "stop",
+                  m_cable_released ? "released" : "caught");
+        }
+        m_motor = value;
+        break;
+
+      case 0xb0:
+        if ((value & ENCODER_LATCH) != 0 && (m_encoder_control & ENCODER_LATCH) == 0)
+        {
+          m_encoder_latch = static_cast<u16>(std::min<u32>(m_encoder_count, 0xff));
+          m_encoder_count = 0;
+        }
+        m_encoder_control = value;
+        break;
+
+      default:
+        break;
+    }
+  }
+
+  // The tank shutter line (IN2 bit 8) reads high when the shutter is closed and the cable holder line (IN3 bit 25)
+  // high when the cable is released; both are pulled up, so the other states pull them low.
+  void ApplySensorLines(std::array<u16, 5>& pressed, u64 now)
+  {
+    Advance(now);
+    if (m_shutter_travel != 0)
+      pressed[(BASE_IO_JAMMA - BASE_IO_MISC) / 2] |= UINT16_C(0x0100);
+    if (!m_cable_released)
+      pressed[(BASE_IO_EXTRA_P2 - BASE_IO_MISC) / 2] |= UINT16_C(0x0200);
+  }
+
+  bool DoState(StateWrapper& sw)
+  {
+    sw.Do(&m_control);
+    sw.Do(&m_gun);
+    sw.Do(&m_motor);
+    sw.Do(&m_encoder_control);
+    sw.Do(&m_last_update);
+    sw.Do(&m_shutter_travel);
+    sw.Do(&m_cable_released);
+    sw.Do(&m_encoder_fraction);
+    sw.Do(&m_encoder_count);
+    sw.Do(&m_encoder_latch);
+    sw.Do(&m_feed_time);
+    sw.Do(&m_shot_time);
+    sw.Do(&m_shot_fired);
+    sw.Do(&m_impact_column);
+    sw.Do(&m_impact_row);
+    if (sw.IsReading() && (m_shutter_travel > Microseconds(SHUTTER_TRAVEL_US) ||
+                           m_encoder_fraction >= m_ticks_per_second || m_impact_column > 0x7f || m_impact_row > 0x7f))
+    {
+      return false;
+    }
+    return (!m_has_identity || m_identity.DoState(sw)) && !sw.HasError();
+  }
+
+private:
+  static constexpr u16 FRONT_SAFETY_CLEAR = 0x0080;
+  static constexpr u16 GUN_SHOT_OUTPUTS = 0x0012;
+  static constexpr u16 GUN_DS2401_LINE = 0x0020;
+  static constexpr u16 CONTROL_SENSOR_ENABLE = 0x0001;
+  static constexpr u16 MOTOR_SHUTTER_CLOSE = 0x0002;
+  static constexpr u16 MOTOR_SHUTTER_OPEN = 0x0008;
+  static constexpr u16 MOTOR_FEED_FORWARD = 0x0010;
+  static constexpr u16 MOTOR_FEED_REVERSE = 0x0040;
+  static constexpr u16 MOTOR_CABLE_MASK = 0x00a0;
+  static constexpr u16 MOTOR_CABLE_RELEASE = 0x0020;
+  static constexpr u16 MOTOR_CABLE_CATCH = 0x0080;
+  static constexpr u16 ENCODER_LATCH = 0x0010;
+
+  // Mechanism timing (HLE). The game closes the shutter for up to 30 frames, reads the encoder every other frame and
+  // treats fewer than 2 counts per read as a stalled feed, and polls the target sensor once a frame, ignoring it for
+  // 8 frames after a hit and faulting when it stays set for 300.
+  static constexpr u32 SHUTTER_TRAVEL_US = 200000;
+  static constexpr u32 ENCODER_PULSES_PER_SECOND = 600;
+  static constexpr u32 FEED_PELLET_PERIOD_US = 100000;
+  static constexpr u32 FEED_PELLET_SENSED_US = 30000;
+  static constexpr u32 MUZZLE_DELAY_US = 10000;
+  static constexpr u32 MUZZLE_SENSED_US = 50000;
+  static constexpr u32 IMPACT_DELAY_US = 30000;
+  static constexpr u32 IMPACT_SENSED_US = 50000;
+
+  [[nodiscard]] u64 Microseconds(u32 us) const { return (static_cast<u64>(us) * m_ticks_per_second) / 1000000; }
+
+  void Advance(u64 now)
+  {
+    if (now <= m_last_update)
+      return;
+    const u64 elapsed = now - m_last_update;
+    m_last_update = now;
+
+    const u16 shutter = m_motor & (MOTOR_SHUTTER_CLOSE | MOTOR_SHUTTER_OPEN);
+    if (shutter == MOTOR_SHUTTER_OPEN)
+      m_shutter_travel = std::min(m_shutter_travel + elapsed, Microseconds(SHUTTER_TRAVEL_US));
+    else if (shutter == MOTOR_SHUTTER_CLOSE)
+      m_shutter_travel = (elapsed < m_shutter_travel) ? (m_shutter_travel - elapsed) : 0;
+
+    const u16 feed = m_motor & (MOTOR_FEED_FORWARD | MOTOR_FEED_REVERSE);
+    if (feed == MOTOR_FEED_FORWARD || feed == MOTOR_FEED_REVERSE)
+    {
+      const u64 pulses = m_encoder_fraction + elapsed * ENCODER_PULSES_PER_SECOND;
+      m_encoder_count = static_cast<u32>(std::min<u64>(m_encoder_count + pulses / m_ticks_per_second, 0xffff));
+      m_encoder_fraction = pulses % m_ticks_per_second;
+    }
+    m_feed_time = (feed == MOTOR_FEED_FORWARD) ? (m_feed_time + elapsed) : 0;
+  }
+
+  void FireShot(u64 now)
+  {
+    m_shot_time = now;
+    m_shot_fired = true;
+    m_impact_column = 0;
+    m_impact_row = 0;
+
+    const ArcadeInput::LightgunPresentationPort gun = ArcadeInput::GetLightgunPresentationState().ports[0];
+    if (gun.active && !gun.offscreen)
+    {
+      // Inverse of the game's conversion (0x80065324): the sensor's columns and rows map to pixels from the centre
+      // of the 320x240 picture with Y = 3.5 * row - 98 and X = 141 * (column - 38) / (37 - 3 * (row - 1) / 56), the
+      // sensor's columns spreading towards the bottom. Columns are wired as three overlapping 32-line strips (the
+      // game subtracts 7 above raw 0x20 and 14 above 0x40) and rows as two (4 above 0x20).
+      const float gx = (gun.x - 0.5f) * 320.0f;
+      const float gy = (gun.y - 0.5f) * 240.0f;
+      const s32 row = static_cast<s32>(std::lround((gy + 98.0f) / 3.5f));
+      const s32 column =
+        static_cast<s32>(std::lround(38.0f + gx * (37.0f - 3.0f * static_cast<float>(row - 1) / 56.0f) / 141.0f));
+      if (row >= 1 && row <= 56 && column >= 1 && column <= 75)
+      {
+        m_impact_column = static_cast<u8>((column <= 32) ? column : (column <= 57) ? (column + 7) : (column + 14));
+        m_impact_row = static_cast<u8>((row <= 32) ? row : (row + 4));
+      }
+    }
+
+    if (m_impact_column != 0)
+      DEV_LOG("GunMania shot: impact column {} row {}", m_impact_column, m_impact_row);
+    else
+      DEV_LOG("GunMania shot: outside the target sensor");
+  }
+
+  [[nodiscard]] bool IsImpactVisible(u64 now) const
+  {
+    return m_shot_fired && (m_control & CONTROL_SENSOR_ENABLE) != 0 && m_impact_column != 0 &&
+           now >= m_shot_time + Microseconds(IMPACT_DELAY_US) &&
+           now < m_shot_time + Microseconds(IMPACT_DELAY_US + IMPACT_SENSED_US);
+  }
+
+  [[nodiscard]] bool IsPelletSensed(u64 now) const
+  {
+    const bool muzzle = m_shot_fired && now >= m_shot_time + Microseconds(MUZZLE_DELAY_US) &&
+                        now < m_shot_time + Microseconds(MUZZLE_DELAY_US + MUZZLE_SENSED_US);
+    const bool feed =
+      m_feed_time != 0 && (m_feed_time % Microseconds(FEED_PELLET_PERIOD_US)) < Microseconds(FEED_PELLET_SENSED_US);
+    return muzzle || feed;
+  }
+
+  DS2401 m_identity;
+  bool m_has_identity = false;
+  u64 m_ticks_per_second = 1;
+  u16 m_control = 0;
+  u16 m_gun = 0;
+  u16 m_motor = 0;
+  u16 m_encoder_control = 0;
+  u64 m_last_update = 0;
+  u64 m_shutter_travel = 0;
+  bool m_cable_released = false;
+  u64 m_encoder_fraction = 0;
+  u32 m_encoder_count = 0;
+  u16 m_encoder_latch = 0;
+  u64 m_feed_time = 0;
+  u64 m_shot_time = 0;
+  bool m_shot_fired = false;
+  u8 m_impact_column = 0;
+  u8 m_impact_row = 0;
+};
+
 struct RuntimeState
 {
   RuntimeState()
@@ -2277,6 +2559,9 @@ struct RuntimeState
   std::optional<DanceStageBoards> stage;
   std::optional<PunchPads> punch;
   std::optional<FishingIOBoard> fishing;
+  std::optional<GunManiaIOBoard> gunmania;
+  // GunMania's flash and card were recognized as the set's at start-up.
+  bool gunmania_set = false;
   u64 pad_sample_tick = 0;
   u8 lamp_latch = 0;
   // Last published value of each cabinet output, -1 before the first.
@@ -2654,9 +2939,10 @@ struct SubBoardDescriptor
 };
 
 // The token is also the firmware id of the board's archive in the system definition.
-constexpr std::array<SubBoardDescriptor, 8> SUB_BOARDS = {{
+constexpr std::array<SubBoardDescriptor, 9> SUB_BOARDS = {{
   {"analog_io", SubBoard::AnalogIO, false},
   {"ge765_io", SubBoard::FishingIO, false},
+  {"gunmania_io", SubBoard::GunManiaIO, false},
   {"martial_io", SubBoard::MartialBeatIO, false},
   {"k573_dio", SubBoard::DigitalIO, true},
   {"k573_kara", SubBoard::Karaoke, true},
@@ -3075,6 +3361,9 @@ static void SampleCabinetInputs(RuntimeState& runtime)
     const u32 position = (0u - (ArcadeInput::GetRotaryCounter(dial.port) >> DIAL_STEP_SHIFT)) & 3;
     runtime.player_pressed[(dial.reg - BASE_IO_MISC) / 2] |= static_cast<u16>((~position & 3) << dial.bit);
   }
+
+  if (runtime.gunmania.has_value())
+    runtime.gunmania->ApplySensorLines(runtime.player_pressed, now);
 }
 
 // The main board's ADC0834 is driven from OUT0: DI on bit 0, CS on bit 1, CLK on bit 2. DO is IN1 bit 16.
@@ -3960,15 +4249,20 @@ static bool InitializeStorage(RuntimeState& runtime, std::string_view persistenc
            timekeeper_existed ? "loaded" : (storage.timekeeper_image.empty() ? "blank" : "seeded"),
            cassette_state[CASSETTE_GAME], cassette_state[CASSETTE_INSTALL], tk.Read(0x1fff),
            tk.Read(0x1ffe), tk.Read(0x1ffd), tk.Read(0x1ffb), tk.Read(0x1ffa), tk.Read(0x1ff9) & 0x7f);
+  return true;
+}
 
-  // The seed images are no longer needed once the persistent copies are loaded.
+// The seed images are no longer needed once the persistent copies are loaded and the boards that compare against
+// them are initialized.
+static void ReleaseStorageSeeds(RuntimeState& runtime)
+{
+  LoadedStorage& storage = runtime.storage;
   storage.internal_flash = {};
   storage.pccard1 = {};
   storage.pccard2 = {};
   storage.timekeeper_image = {};
   storage.game_cassette.image = {};
   storage.install_cassette.image = {};
-  return true;
 }
 
 // The memory card reader board is the node on the JVS bus.
@@ -3978,6 +4272,15 @@ static void InitializeJVS(RuntimeState& runtime)
   {
     if (board.board == SubBoard::MemoryCardReader)
       runtime.jvs.AddDevice(JVSDeviceType::MemoryCardReader, runtime.peripherals.reader_security_plate);
+  }
+
+  // The Master Calendar is an operator/factory tool attached only for initialization: while it is on the bus the
+  // game boots into its initialization code instead of the game.
+  if (Host::GetBoolSettingValue("ArcadeSystem573", "MasterCalendar", false))
+  {
+    runtime.jvs.AddMasterCalendar(
+      static_cast<u8>(std::clamp(Host::GetIntSettingValue("ArcadeSystem573", "MasterCalendarArea", 0), 0, 15)));
+    WARNING_LOG("Konami System 573 Master Calendar attached: the game will run its initialization code.");
   }
 }
 
@@ -4095,6 +4398,398 @@ static void InitializeMemoryCards(RuntimeState& runtime)
   }
 }
 
+// GunMania's factory initialization, done by the game itself with a Master Calendar attached (GL906 JAA program).
+// The Master Calendar boot writes the sales-area record into the first 16 bytes of flash bank 0 (0x80032148,
+// 0x8005f0dc, 0x800328a8), and with DIP switch 1 on and TEST held the game erases the checksum table at the end of
+// bank 3 (0x800321c4) and stores the complement of every sum the FLASH ROM CHECK computes (0x80061a70). The
+// distributed PC card dump does not match the table the set's flash holds, so the check fails until the table is
+// regenerated for it. This repeats that procedure on the writable flash at power-on, when the check would fail and
+// the flash and card hold exactly the set's data apart from the record and the table; anything else is left for the
+// game to report.
+namespace GunManiaFactory {
+
+constexpr u32 BANK_SIZE = FlashMemory::BANK_SIZE;
+// The check sums each bank from 0x20 to its end, in 16-bit arithmetic.
+constexpr u32 SUM_START = 0x20;
+// 0x16 words at the end of bank 3: card 2, card 1, the eight onboard chips and 31H's balancing word.
+constexpr u32 TABLE_SIZE = 0x16 * 2;
+constexpr u32 TABLE_OFFSET = 4 * BANK_SIZE - TABLE_SIZE;
+constexpr u32 RECORD_SIZE = 16;
+constexpr u32 ONBOARD_BANKS = 4;
+
+[[nodiscard]] u16 SumLane(std::span<const u8> image, u32 bank, u32 lane)
+{
+  u32 sum = 0;
+  for (u32 offset = bank * BANK_SIZE + SUM_START + lane; offset < (bank + 1) * BANK_SIZE; offset += 2)
+    sum += image[offset];
+  return static_cast<u16>(sum);
+}
+
+[[nodiscard]] u16 SumCard(std::span<const u8> card)
+{
+  u32 sum = 0;
+  for (u32 bank = 0; bank < card.size() / BANK_SIZE; bank++)
+  {
+    for (u32 offset = bank * BANK_SIZE + SUM_START; offset < (bank + 1) * BANK_SIZE; offset++)
+      sum += card[offset];
+  }
+  return static_cast<u16>(sum);
+}
+
+// The stored values are read backwards from the end of bank 3, low byte lane only, high byte first: card 2, card 1,
+// then 27H, 31H, 27J, 31J, 27L, 31L, 27M, 31M (0x8005b370).
+[[nodiscard]] u16 StoredValue(std::span<const u8> image, u32 index)
+{
+  const u32 offset = 4 * BANK_SIZE - 4 * (index + 1);
+  return static_cast<u16>((image[offset + 2] << 8) | image[offset]);
+}
+
+[[nodiscard]] bool ChecksPass(std::span<const u8> image, std::span<const u8> card)
+{
+  if (static_cast<u16>(SumCard(card) + StoredValue(image, 0)) != 0xffff || StoredValue(image, 1) != 0xffff)
+    return false;
+  for (u32 index = 0; index < 2 * ONBOARD_BANKS; index++)
+  {
+    const u32 bank = (ONBOARD_BANKS - 1) - index / 2;
+    const u32 lane = (index & 1) ? 0 : 1;
+    if (static_cast<u16>(SumLane(image, bank, lane) + StoredValue(image, index + 2)) != 0xffff)
+      return false;
+  }
+  return true;
+}
+
+// 0x80061a70 after the table has been erased: values are programmed downwards from the end of bank 3, each as high
+// then low byte; 31H's slot is filled last, and the complement of its value follows the other chips so that writing
+// the table leaves 31H's own sum as it was computed.
+void RegenerateTable(std::vector<u8>& image, std::span<const u8> card)
+{
+  std::fill(image.begin() + TABLE_OFFSET, image.begin() + 4 * BANK_SIZE, UINT8_C(0xff));
+
+  std::array<std::array<u16, 2>, ONBOARD_BANKS> sums;
+  for (u32 bank = 0; bank < ONBOARD_BANKS; bank++)
+    sums[bank] = {SumLane(image, bank, 0), SumLane(image, bank, 1)};
+  u16& sum_31h = sums[3][0];
+
+  u32 position = 4 * BANK_SIZE;
+  const auto write_pair = [&](u16 value) {
+    const u8 high = static_cast<u8>(value >> 8);
+    const u8 low = static_cast<u8>(value);
+    image[position -= 2] &= high;
+    image[position -= 2] &= low;
+    sum_31h = static_cast<u16>(sum_31h + high + low - 0x1fe);
+  };
+
+  write_pair(static_cast<u16>(~SumCard(card)));
+  write_pair(static_cast<u16>(~0u)); // card slot 1 is empty: its sum stays 0
+  for (s32 chip = 7; chip >= 0; chip--)
+  {
+    if (chip == 6)
+    {
+      position -= 4;
+      continue;
+    }
+    write_pair(static_cast<u16>(~sums[chip >> 1][chip & 1]));
+  }
+
+  const u16 value_31h = static_cast<u16>(~static_cast<u16>(sum_31h - 0x1fe));
+  image[position - 2] &= static_cast<u8>(~(value_31h >> 8));
+  image[position - 4] &= static_cast<u8>(~value_31h);
+  image[4 * BANK_SIZE - 0xe] &= static_cast<u8>(value_31h >> 8);
+  image[4 * BANK_SIZE - 0x10] &= static_cast<u8>(value_31h);
+}
+
+// The record written by every Master Calendar boot: the set's sales-area entry with the complement of the sum of its
+// first seven words at offset 0x0e.
+[[nodiscard]] std::array<u8, RECORD_SIZE> MakeRecord(std::span<const u8> entry)
+{
+  std::array<u8, RECORD_SIZE> record;
+  std::copy_n(entry.begin(), RECORD_SIZE, record.begin());
+  u32 sum = 0;
+  for (u32 i = 0; i < 14; i += 2)
+    sum += static_cast<u32>(record[i] | (record[i + 1] << 8));
+  record[14] = static_cast<u8>(~sum);
+  record[15] = static_cast<u8>(~sum >> 8);
+  return record;
+}
+
+enum class Outcome : u8
+{
+  AlreadyInitialized,
+  Initialized,
+  NotTheSet,
+};
+
+// 'flash_seed' and 'card_seed' are the set's own data; 'result' receives the initialized flash.
+[[nodiscard]] Outcome Initialize(std::span<const u8> flash, std::span<const u8> flash_seed, std::span<const u8> card,
+                                 std::span<const u8> card_seed, std::vector<u8>* result)
+{
+  if (flash.size() != 4 * BANK_SIZE || flash_seed.size() != flash.size() || card.empty() ||
+      card.size() % BANK_SIZE != 0)
+  {
+    return Outcome::NotTheSet;
+  }
+  // Initialized flash holds the sales-area record and a table that passes; the record is not part of the sums.
+  const std::array<u8, RECORD_SIZE> record = MakeRecord(flash_seed);
+  if (std::equal(record.begin(), record.end(), flash.begin()) && ChecksPass(flash, card))
+    return Outcome::AlreadyInitialized;
+
+  // Only the distributed set: the card as loaded, the flash as loaded outside the record and the table, and a record
+  // that is intact or erased by an interrupted update. The set's own record must be consistent.
+  const bool record_known =
+    std::equal(record.begin(), record.end(), flash.begin()) ||
+    (std::equal(record.begin(), record.begin() + 8, flash.begin()) &&
+     std::all_of(flash.begin() + 8, flash.begin() + RECORD_SIZE, [](u8 b) { return b == 0xff; }));
+  if (!record_known || !std::equal(record.begin(), record.end(), flash_seed.begin()) ||
+      !std::equal(flash.begin() + RECORD_SIZE, flash.begin() + TABLE_OFFSET, flash_seed.begin() + RECORD_SIZE) ||
+      !std::equal(card.begin(), card.end(), card_seed.begin(), card_seed.end()))
+  {
+    return Outcome::NotTheSet;
+  }
+
+  result->assign(flash.begin(), flash.end());
+  std::copy(record.begin(), record.end(), result->begin());
+  RegenerateTable(*result, card);
+  return ChecksPass(*result, card) ? Outcome::Initialized : Outcome::NotTheSet;
+}
+
+} // namespace GunManiaFactory
+
+// GunMania asks the operator, at every boot, to set the bookkeeping timer until BOOKKEEPING > CLOCK SETUP has been
+// committed once (the boot state machine at 0x800c5d6c tests the record's first word). This performs that commit
+// (0x80049018) on the timekeeper image, keeping the record's clock offset and taking the date from the clock, so
+// the operator step is not needed.
+namespace GunManiaClockSetup {
+
+// The boot compares the first 14 bytes of the timekeeper with the set's sales-area record (0x8005f188); a mismatch
+// makes the game initialize the timekeeper itself.
+constexpr u32 SALES_RECORD_COMPARE = 14;
+// The bookkeeping record (RAM 0x801d08ec), its checksum (low byte first) and the clock registers.
+constexpr u32 RECORD_OFFSET = 0x6c;
+constexpr u32 RECORD_SIZE = 0x308;
+constexpr u32 CHECKSUM_OFFSET = RECORD_OFFSET + 0x304;
+constexpr u32 CLOCK_OFFSET_FIELD = RECORD_OFFSET + 0x0c;
+constexpr u32 CLOCK_REGISTERS = 0x1ff8;
+constexpr u32 IMAGE_SIZE = 0x2000;
+constexpr u8 CLOCK_STOPPED = 0x80;
+
+enum class Outcome
+{
+  AlreadySet,
+  Set,
+  NotApplicable,
+};
+
+// The game's broken-down time (0x8009e2a4 and 0x80047f2c): month from 0, four-digit year.
+struct Date
+{
+  s32 sec;
+  s32 min;
+  s32 hour;
+  s32 mday;
+  s32 mon;
+  s32 year;
+  s32 wday;
+};
+
+[[nodiscard]] u32 ReadLE32(std::span<const u8> image, u32 offset)
+{
+  return image[offset] | (image[offset + 1] << 8) | (image[offset + 2] << 16) |
+         (static_cast<u32>(image[offset + 3]) << 24);
+}
+
+// 0x8004840c
+[[nodiscard]] s32 DaysInMonth(s32 mon, s32 year)
+{
+  static constexpr std::array<s32, 12> DAYS = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+  const bool leap = (year % 400 == 0) || (year % 4 == 0 && year % 100 != 0);
+  return DAYS[mon] + ((mon == 1 && leap) ? 1 : 0);
+}
+
+// 0x80047de4 (day number) and 0x80048338 (weekday) count from March, so January and February belong to the
+// previous year.
+[[nodiscard]] s32 DayCount(s32 mon, s32 mday, s32 year, s32 days_per_year, s32 month_factor)
+{
+  if (mon < 2)
+  {
+    year--;
+    mon += 12;
+  }
+  return days_per_year * year + year / 4 - year / 100 + year / 400 + (month_factor * (mon + 1) + 8) / 5 + mday;
+}
+
+[[nodiscard]] s32 DayNumber(s32 mon, s32 mday, s32 year)
+{
+  return DayCount(mon, mday, year, 365, 153);
+}
+
+[[nodiscard]] s32 Weekday(s32 mon, s32 mday, s32 year)
+{
+  return DayCount(mon, mday, year, 1, 13) % 7;
+}
+
+[[nodiscard]] bool DecodeBCD(u8 value, s32 low, s32 high, s32* out)
+{
+  if ((value & 0x0f) > 9 || (value >> 4) > 9)
+    return false;
+  *out = (value >> 4) * 10 + (value & 0x0f);
+  return *out >= low && *out <= high;
+}
+
+// 0x8009e2a4, with the year made four-digit as 0x80047f2c does.
+[[nodiscard]] bool ReadClock(std::span<const u8> image, Date* date)
+{
+  const u8* reg = image.data() + CLOCK_REGISTERS;
+  if ((reg[1] & CLOCK_STOPPED) != 0 || !DecodeBCD(reg[1], 0, 59, &date->sec) || !DecodeBCD(reg[2], 0, 59, &date->min) ||
+      !DecodeBCD(reg[3], 0, 23, &date->hour) || !DecodeBCD(reg[5], 1, 31, &date->mday) ||
+      !DecodeBCD(reg[6], 1, 12, &date->mon) || !DecodeBCD(reg[7], 0, 99, &date->year))
+  {
+    return false;
+  }
+  date->mon--;
+  date->year += (date->year < 70 ? 100 : 0) + 1900;
+  return date->mday <= DaysInMonth(date->mon, date->year);
+}
+
+// 0x80047f2c adds the record's clock offset; 0x80047ff4 carries it forward. A negative offset is never stored for this
+// set, so it is not handled.
+[[nodiscard]] bool AddSeconds(Date* date, s32 seconds)
+{
+  date->sec += seconds;
+  if (date->sec >= 60)
+  {
+    s32 days = date->sec / 86400;
+    date->sec %= 86400;
+    date->hour += date->sec / 3600;
+    date->sec %= 3600;
+    date->min += date->sec / 60;
+    date->sec %= 60;
+    date->hour += date->min / 60;
+    date->min %= 60;
+    days += date->hour / 24;
+    date->hour %= 24;
+    for (; days > 0; days--)
+    {
+      if (++date->mday > DaysInMonth(date->mon, date->year))
+      {
+        date->mday = 1;
+        if (++date->mon >= 12)
+        {
+          date->mon = 0;
+          if (++date->year >= 2070)
+            return false;
+        }
+      }
+    }
+  }
+  date->wday = Weekday(date->mon, date->mday, date->year);
+  return true;
+}
+
+// 0x8004f8c4: the complement of the sum of the record's bytes other than the checksum.
+[[nodiscard]] u16 RecordChecksum(std::span<const u8> image)
+{
+  u32 sum = 0;
+  for (u32 offset = RECORD_OFFSET; offset < RECORD_OFFSET + RECORD_SIZE; offset++)
+    sum += image[offset];
+  sum -= image[CHECKSUM_OFFSET] + image[CHECKSUM_OFFSET + 1];
+  return static_cast<u16>(~sum);
+}
+
+// 'image' is the timekeeper as the game sees it (RAM and the current clock registers). Only the record is changed.
+[[nodiscard]] Outcome Apply(std::span<const u8> image, std::span<const u8> sales_record, std::vector<u8>* result,
+                            Date* set_date)
+{
+  if (image.size() != IMAGE_SIZE || sales_record.size() < SALES_RECORD_COMPARE ||
+      !std::equal(sales_record.begin(), sales_record.begin() + SALES_RECORD_COMPARE, image.begin()) ||
+      RecordChecksum(image) != (image[CHECKSUM_OFFSET] | (image[CHECKSUM_OFFSET + 1] << 8)))
+  {
+    return Outcome::NotApplicable;
+  }
+  if (ReadLE32(image, RECORD_OFFSET) != 0)
+    return Outcome::AlreadySet;
+
+  const u32 clock_offset = ReadLE32(image, CLOCK_OFFSET_FIELD);
+  Date date;
+  if (clock_offset >= 86400 || !ReadClock(image, &date) || !AddSeconds(&date, static_cast<s32>(clock_offset)))
+    return Outcome::NotApplicable;
+
+  result->assign(image.begin(), image.end());
+  u8* record = result->data() + RECORD_OFFSET;
+  const u32 day = static_cast<u32>(DayNumber(date.mon, date.mday, date.year));
+  for (u32 i = 0; i < 4; i++)
+    record[i] = static_cast<u8>(day >> (i * 8));
+  record[4] = static_cast<u8>(date.hour);
+  record[5] = static_cast<u8>(date.min);
+  record[6] = static_cast<u8>(date.sec);
+  record[7] = static_cast<u8>(date.wday);
+  record[8] = static_cast<u8>(date.mon);
+  record[9] = static_cast<u8>(date.mday);
+  record[10] = static_cast<u8>(date.year);
+  record[11] = static_cast<u8>(date.year >> 8);
+  const u16 checksum = RecordChecksum(*result);
+  (*result)[CHECKSUM_OFFSET] = static_cast<u8>(checksum);
+  (*result)[CHECKSUM_OFFSET + 1] = static_cast<u8>(checksum >> 8);
+  *set_date = date;
+  return Outcome::Set;
+}
+
+} // namespace GunManiaClockSetup
+
+static bool InitializeGunManiaFlash(RuntimeState& runtime)
+{
+  if (!runtime.pccard[1].has_value())
+    return false;
+
+  std::vector<u8> image;
+  const std::span<const u8> flash = runtime.internal_flash.GetData();
+  switch (GunManiaFactory::Initialize(flash, runtime.storage.internal_flash, runtime.pccard[1]->GetData(),
+                                      runtime.storage.pccard2, &image))
+  {
+    case GunManiaFactory::Outcome::AlreadyInitialized:
+      return true;
+
+    case GunManiaFactory::Outcome::Initialized:
+      INFO_LOG(
+        "GunMania factory initialization: checksum table regenerated for the card ({} bytes changed).",
+        std::inner_product(image.begin(), image.end(), flash.begin(), size_t{0}, std::plus<>(), std::not_equal_to<>()));
+      runtime.internal_flash.Replace(std::move(image));
+      return true;
+
+    case GunManiaFactory::Outcome::NotTheSet:
+      WARNING_LOG("GunMania flash or card differs from the set; factory initialization was not applied.");
+      break;
+  }
+  return false;
+}
+
+// Runs at power-on and at every reset once the flash is known to be the set's (its header then holds the sales-area
+// record the boot compares), so a record the game created during the previous boot is completed before the next.
+static void InitializeGunManiaBookkeeping(RuntimeState& runtime)
+{
+  if (!runtime.gunmania_set)
+    return;
+
+  std::vector<u8> image(GunManiaClockSetup::IMAGE_SIZE);
+  for (u32 address = 0; address < image.size(); address++)
+    image[address] = runtime.timekeeper.Read(address);
+
+  std::vector<u8> result;
+  GunManiaClockSetup::Date date;
+  if (GunManiaClockSetup::Apply(image, runtime.internal_flash.GetData(), &result, &date) !=
+      GunManiaClockSetup::Outcome::Set)
+  {
+    return;
+  }
+
+  for (u32 address = 0; address < GunManiaClockSetup::CLOCK_REGISTERS; address++)
+  {
+    if (result[address] != image[address])
+      runtime.timekeeper.Write(address, result[address]);
+  }
+  INFO_LOG("GunMania bookkeeping clock setup applied: {:04}-{:02}-{:02} {:02}:{:02}.", date.year, date.mon + 1,
+           date.mday, date.hour, date.min);
+}
+
 // The board in the expansion window is selected by the set. Only the digital I/O board is modelled so far; for the
 // others the window reads as open bus and ignores writes. The multisession unit is not in the window: it is a serial
 // device.
@@ -4130,6 +4825,15 @@ static void InitializeExpansionBoards(RuntimeState& runtime)
     if (board.board == SubBoard::FishingIO)
     {
       runtime.fishing.emplace();
+      continue;
+    }
+
+    if (board.board == SubBoard::GunManiaIO)
+    {
+      runtime.gunmania.emplace().Initialize(runtime.storage.digital_board_id,
+                                            static_cast<u64>(System::GetTicksPerSecond()));
+      runtime.gunmania_set = InitializeGunManiaFlash(runtime);
+      InitializeGunManiaBookkeeping(runtime);
       continue;
     }
 
@@ -4197,6 +4901,7 @@ bool Initialize(const BIOS::Image& bios, const H8Response& h8_response, LoadedSt
   s_runtime->peripherals = std::move(peripherals);
   s_runtime->cabinet_inputs = FindCabinetInputs(s_runtime->peripherals.input_profile);
   InitializeExpansionBoards(*s_runtime);
+  ReleaseStorageSeeds(*s_runtime);
   InitializeJVS(*s_runtime);
   InitializeMemoryCards(*s_runtime);
   if (!s_runtime->peripherals.link_session.empty() && !s_runtime->msu.has_value() &&
@@ -4235,6 +4940,9 @@ void Reset()
   // read. Zeroing them makes TEST, START, coins and JAMMA controls appear held.
   BaseIOInputs inputs{};
   inputs.status = UINT16_C(0x1007);        // DIP1/2/3 off, startup device=flash, network off.
+  // DIP switch 1 (active low) selects maintenance functions, such as the checksum update in Master Calendar mode.
+  if (Host::GetBoolSettingValue("ArcadeSystem573", "DIPSwitch1", false))
+    inputs.status &= static_cast<u16>(~UINT16_C(0x0001));
   if (s_runtime->startup_from_cdrom)
     inputs.status |= BASE_IO_STATUS_STARTUP_CDROM;
   inputs.misc = UINT16_C(0x1300);          // Coin 1, Coin 2 and service inactive.
@@ -4270,6 +4978,11 @@ void Reset()
     s_runtime->punch->Reset(static_cast<u64>(System::GetGlobalTickCounter()));
   if (s_runtime->fishing.has_value())
     s_runtime->fishing->Reset(ArcadeInput::GetRotaryCounter(0));
+  if (s_runtime->gunmania.has_value())
+  {
+    s_runtime->gunmania->Reset(static_cast<u64>(System::GetGlobalTickCounter()));
+    InitializeGunManiaBookkeeping(*s_runtime);
+  }
   s_runtime->pad_sample_tick = 0;
   s_runtime->lamp_latch = 0;
   s_runtime->output_values.fill(-1);
@@ -4561,6 +5274,24 @@ void ApplyAmplifierEnable(s32* left, s32* right)
 
 [[nodiscard]] static u32 ReadExpansionWindow(u32 width, u32 byte_offset)
 {
+  if (s_runtime->gunmania.has_value())
+  {
+    if (byte_offset >= GunManiaIOBoard::WINDOW_SIZE || width > (GunManiaIOBoard::WINDOW_SIZE - byte_offset) ||
+        (width == 2 && (byte_offset & 1) != 0) || (width == 4 && (byte_offset & 3) != 0))
+    {
+      return UINT32_C(0xFFFFFFFF);
+    }
+
+    GunManiaIOBoard& board = *s_runtime->gunmania;
+    const u64 now = static_cast<u64>(System::GetGlobalTickCounter());
+    const u32 low = board.ReadRegister(byte_offset & ~UINT32_C(1), now);
+    if (width == 1)
+      return (low >> ((byte_offset & 1) * 8)) & 0xff;
+    if (width == 2)
+      return low;
+    return low | (static_cast<u32>(board.ReadRegister(byte_offset + 2, now)) << 16);
+  }
+
   if (s_runtime->fishing.has_value())
   {
     if (byte_offset >= FishingIOBoard::WINDOW_SIZE || width > (FishingIOBoard::WINDOW_SIZE - byte_offset))
@@ -4670,6 +5401,21 @@ static void UpdateOutputDevices(RuntimeState& runtime)
 
 static bool WriteExpansionWindow(u32 width, u32 byte_offset, u32 value)
 {
+  if (s_runtime->gunmania.has_value())
+  {
+    if (byte_offset >= GunManiaIOBoard::WINDOW_SIZE || width > (GunManiaIOBoard::WINDOW_SIZE - byte_offset) ||
+        width == 1 || (byte_offset & (width - 1)) != 0)
+    {
+      return false;
+    }
+
+    const u64 now = static_cast<u64>(System::GetGlobalTickCounter());
+    s_runtime->gunmania->WriteRegister(byte_offset, static_cast<u16>(value), now);
+    if (width == 4)
+      s_runtime->gunmania->WriteRegister(byte_offset + 2, static_cast<u16>(value >> 16), now);
+    return true;
+  }
+
   // The fishing board's registers also take byte writes: the game clears the reel count with one.
   if (s_runtime->fishing.has_value())
   {
@@ -5060,6 +5806,10 @@ bool DoState(StateWrapper& sw)
   {
     return false;
   }
+
+  // The GunMania board's presence is fixed by the set, so its section needs no flag of its own.
+  if (r.gunmania.has_value() && (!sw.DoMarker("S573GunMania") || !r.gunmania->DoState(sw)))
+    return false;
 
   if (!sw.DoMarker("S573JVS") || !r.jvs.DoState(sw))
     return false;

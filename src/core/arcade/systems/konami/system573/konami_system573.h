@@ -57,6 +57,7 @@ enum class SubBoard : u8
   NetworkUnit,
   FishingIO,
   MartialBeatIO,
+  GunManiaIO,
 };
 
 // The security connector holds one cassette at a time: the game's own or, to install from CD, the install one.
