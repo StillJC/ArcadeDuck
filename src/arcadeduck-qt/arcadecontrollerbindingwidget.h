@@ -49,6 +49,7 @@ private:
   Arcade::ArcadeControllerType getType() const;
   const Arcade::ArcadeControlLayoutInfo* getLayoutInfo() const;
   const Arcade::ArcadeControlLayoutInfo* getMartialBeatRightLayout() const;
+  bool hasDial() const;
   bool hasAdditionalSettings() const;
   bool usesNativeDevice() const;
 

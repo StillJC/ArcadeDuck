@@ -212,11 +212,24 @@ const Arcade::ArcadeControlLayoutInfo* ArcadeControllerBindingWidget::getLayoutI
   return Arcade::GetArcadeControlLayoutInfo(m_dialog->getStringValue(section.c_str(), "Layout", ""));
 }
 
+// An arcade layout with a TrackballX axis has a relative dial, such as a fishing reel, that turns the rotary counter.
+bool ArcadeControllerBindingWidget::hasDial() const
+{
+  const Arcade::ArcadeControlLayoutInfo* const layout_info = getLayoutInfo();
+  return getType() == Arcade::ArcadeControllerType::Arcade && layout_info &&
+         layout_info->controller_type == Arcade::ArcadeControllerType::Arcade &&
+         std::any_of(layout_info->bindings.begin(), layout_info->bindings.end(),
+                     [](const Arcade::ArcadeControlLayoutBindingInfo& binding) {
+                       return binding.kind == Arcade::ArcadeControlBindingKind::Axis &&
+                              binding.binding_key == "TrackballX";
+                     });
+}
+
 bool ArcadeControllerBindingWidget::hasAdditionalSettings() const
 {
   const Arcade::ArcadeControllerType type = getType();
   return type == Arcade::ArcadeControllerType::Trackball || type == Arcade::ArcadeControllerType::Lightgun ||
-         type == Arcade::ArcadeControllerType::Driving || type == Arcade::ArcadeControllerType::Turntable;
+         type == Arcade::ArcadeControllerType::Driving || type == Arcade::ArcadeControllerType::Turntable || hasDial();
 }
 
 bool ArcadeControllerBindingWidget::usesNativeDevice() const
@@ -605,9 +618,9 @@ void ArcadeControllerBindingWidget::addBindingsPage(QVBoxLayout* layout)
       }
 
       const bool native_pointer_axis =
-        usesNativeDevice() &&
-        type == Arcade::ArcadeControllerType::Trackball &&
-        (binding.binding_key == "TrackballX" || binding.binding_key == "TrackballY");
+        usesNativeDevice() && ((type == Arcade::ArcadeControllerType::Trackball &&
+                                (binding.binding_key == "TrackballX" || binding.binding_key == "TrackballY")) ||
+                               (binding.binding_key == "TrackballX" && hasDial()));
       if (native_pointer_axis)
         continue;
 
@@ -703,6 +716,53 @@ void ArcadeControllerBindingWidget::addSettingsPage(QVBoxLayout* layout)
     connect(sensitivity, QOverload<int>::of(&QSpinBox::valueChanged), this,
             [this](int value) { setIntValue("XSensitivity", value); });
     form->addRow(tr("Turntable Sensitivity"), sensitivity);
+
+    QCheckBox* reverse = new QCheckBox(group);
+    reverse->setChecked(m_dialog->getBoolValue(section.c_str(), "InvertX", false));
+    connect(reverse, &QCheckBox::toggled, this, [this](bool enabled) { setBoolValue("InvertX", enabled); });
+    form->addRow(tr("Reverse Direction"), reverse);
+
+    layout->addWidget(group);
+    if (!m_dialog->isGameControlsEditor())
+      layout->addStretch(1);
+    return;
+  }
+
+  if (hasDial())
+  {
+    // The dial's turn buttons stay bound in every mode; the mapped axis is replaced by the raw device.
+    const Arcade::ArcadeControlLayoutInfo* const layout_info = getLayoutInfo();
+    const auto dial = std::find_if(
+      layout_info->bindings.begin(), layout_info->bindings.end(),
+      [](const Arcade::ArcadeControlLayoutBindingInfo& binding) { return binding.binding_key == "TrackballX"; });
+    const QString name = QString::fromUtf8(dial->display_name.data(), static_cast<int>(dial->display_name.size()));
+
+    QComboBox* mode = new QComboBox(group);
+    ConfigureComboBoxPopup(mode);
+    mode->addItem(tr("Native Raw Input Device"), "NativeRawInputDevice");
+    mode->addItem(tr("Mapped Axis"), "BoundAxis");
+    const bool native_input = usesNativeDevice();
+    if (native_input)
+      m_dialog->ensureRawInputEnabled();
+    mode->setCurrentIndex(
+      mode->findData(native_input ? QStringLiteral("NativeRawInputDevice") : QStringLiteral("BoundAxis")));
+    connect(mode, &QComboBox::currentIndexChanged, this, [this, mode](int) {
+      if (mode->currentData().toString() == QStringLiteral("NativeRawInputDevice"))
+        m_dialog->ensureRawInputEnabled();
+      setStringValue("InputMode", mode->currentData().toString().toUtf8().constData());
+      queueRebuild();
+    });
+    form->addRow(tr("Input Mode"), mode);
+    if (native_input)
+      addPhysicalDeviceRow(form, group);
+
+    QSpinBox* sensitivity = new QSpinBox(group);
+    sensitivity->setRange(1, 500);
+    sensitivity->setSuffix("%");
+    sensitivity->setValue(m_dialog->getIntValue(section.c_str(), "XSensitivity", 100));
+    connect(sensitivity, QOverload<int>::of(&QSpinBox::valueChanged), this,
+            [this](int value) { setIntValue("XSensitivity", value); });
+    form->addRow(tr("%1 Sensitivity").arg(name), sensitivity);
 
     QCheckBox* reverse = new QCheckBox(group);
     reverse->setChecked(m_dialog->getBoolValue(section.c_str(), "InvertX", false));

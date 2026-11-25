@@ -287,8 +287,8 @@ constexpr std::array<AnalogInput, 4> HNDLCHMP_ANALOG = {{
   {3, 0, "Steering", 0x48, 0xb7},
 }};
 
-// The Marlin Challenge stick: Y on channel 0 (reversed), X on channel 1, 0x20-0xDF. The reel is a separate uPD4701
-// counter that is not modelled.
+// The Marlin Challenge stick: Y on channel 0 (reversed), X on channel 1, 0x20-0xDF. The reel is the uPD4701 counter on
+// the fishing I/O board (FishingIOBoard).
 constexpr std::array<AnalogInput, 2> FBAITMC_ANALOG = {{
   {0, 0, "LeftStickY", 0xdf, 0x20},
   {1, 0, "LeftStickX", 0x20, 0xdf},

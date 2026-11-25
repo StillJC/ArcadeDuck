@@ -543,7 +543,7 @@ void OnPointerMove(u32 port_index, InputBindingKey key, float delta)
     return;
   const bool x_axis = key.data == static_cast<u32>(InputPointerAxis::X);
   const float scale = (x_axis ? port.x_sensitivity : port.y_sensitivity) * (x_axis ? (port.invert_x ? -1.0f : 1.0f) : (port.invert_y ? -1.0f : 1.0f));
-  if (port.type == Arcade::ArcadeControllerType::Turntable)
+  if (port.type == Arcade::ArcadeControllerType::Turntable || port.has_dial)
   {
     if (x_axis)
       port.rotary_counter += static_cast<u32>(static_cast<s32>(delta * scale));
@@ -914,6 +914,11 @@ void CopyControllerConfiguration(
     switch (type)
     {
       case Arcade::ArcadeControllerType::Arcade:
+        copy_layout_bindings();
+        for (const char* key : {"InputMode", "PhysicalDevice", "PhysicalDeviceName", "XSensitivity", "InvertX"})
+          copy_value(key);
+        break;
+
       case Arcade::ArcadeControllerType::Mahjong:
         copy_layout_bindings();
         break;
@@ -1158,7 +1163,7 @@ void RegisterBindings(SettingsInterface& binding_si, SettingsInterface& operator
                                               binding.binding_key == "TrackballX";
                                      });
       }
-      if (state.has_dial)
+      if (state.has_dial && state.input_mode != "NativeRawInputDevice")
         AddAxisBindings(si, section, port, "TrackballX", true);
     }
     if (state.type == Arcade::ArcadeControllerType::Trackball)
@@ -1200,8 +1205,9 @@ void RegisterBindings(SettingsInterface& binding_si, SettingsInterface& operator
       AddDrivingAxisBindings(si, section, port, "Brake", DrivingAxis::Brake);
       AddDrivingAxisBindings(si, section, port, "Clutch", DrivingAxis::Clutch);
     }
-    if (state.input_mode == "NativeRawInputDevice" && (state.type == Arcade::ArcadeControllerType::Trackball ||
-                                                       state.type == Arcade::ArcadeControllerType::Turntable))
+    if (state.input_mode == "NativeRawInputDevice" &&
+        (state.type == Arcade::ArcadeControllerType::Trackball ||
+         state.type == Arcade::ArcadeControllerType::Turntable || state.has_dial))
     {
       InputManager::AddPointerMoveCallback(si.GetStringValue(section.c_str(), "PhysicalDevice", ""),
                                            [port](InputBindingKey key, float delta) { OnPointerMove(port, key, delta); });
@@ -1369,14 +1375,16 @@ void Update()
 
     if (state.has_dial)
     {
-      // Arcade dials turn with the bound axis or the TrackballLeft/Right buttons.
+      // Arcade dials turn with the bound axis or a raw device, and with the TrackballLeft/Right buttons.
       const s32 direction = static_cast<s32>(IsPressed(state, Control::TrackballRight)) -
                             static_cast<s32>(IsPressed(state, Control::TrackballLeft));
       const s32 button_delta =
         GetTrackballButtonDelta(state.trackball_button_axes[0], direction, state.x_sensitivity, state.invert_x,
                                 frame_seconds, ROTARY_BUTTON_MIN_SPEED, ROTARY_AXIS_SCALE);
-      const s32 axis_delta = static_cast<s32>(state.axis_x * state.x_sensitivity *
-                                              (state.invert_x ? -ROTARY_AXIS_SCALE : ROTARY_AXIS_SCALE));
+      const s32 axis_delta = (state.input_mode == "NativeRawInputDevice") ?
+                               0 :
+                               static_cast<s32>(state.axis_x * state.x_sensitivity *
+                                                (state.invert_x ? -ROTARY_AXIS_SCALE : ROTARY_AXIS_SCALE));
       state.rotary_counter += static_cast<u32>(button_delta + axis_delta);
     }
 
