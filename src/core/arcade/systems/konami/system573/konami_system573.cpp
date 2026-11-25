@@ -194,6 +194,18 @@ constexpr std::array<InputBit, 14> HYPERBBC_INPUTS = {{
   {BASE_IO_JAMMA, 7, 1, "Start"},
 }};
 
+// Two players with two eight-way sticks each (MAME gchgchmp). The first player's sticks use both players' stick
+// lines; the second player's use the button lines, with Down on button 5.
+constexpr std::array<InputBit, 20> GCHGCHMP_INPUTS = {{
+  {BASE_IO_MISC, 8, 0, "Coin"},          {BASE_IO_MISC, 9, 1, "Coin"},
+  {BASE_IO_JAMMA, 8, 0, "Left"},         {BASE_IO_JAMMA, 9, 0, "Right"},        {BASE_IO_JAMMA, 10, 0, "Up"},
+  {BASE_IO_JAMMA, 11, 0, "Down"},        {BASE_IO_JAMMA, 0, 0, "SelectLeft"},   {BASE_IO_JAMMA, 1, 0, "SelectRight"},
+  {BASE_IO_JAMMA, 2, 0, "SelectUp"},     {BASE_IO_JAMMA, 3, 0, "SelectDown"},   {BASE_IO_JAMMA, 15, 0, "Start"},
+  {BASE_IO_JAMMA, 12, 1, "Left"},        {BASE_IO_JAMMA, 13, 1, "Up"},          {BASE_IO_JAMMA, 14, 1, "Right"},
+  {BASE_IO_EXTRA_P1, 9, 1, "Down"},      {BASE_IO_JAMMA, 4, 1, "SelectLeft"},   {BASE_IO_JAMMA, 5, 1, "SelectUp"},
+  {BASE_IO_JAMMA, 6, 1, "SelectRight"},  {BASE_IO_EXTRA_P2, 9, 1, "SelectDown"}, {BASE_IO_JAMMA, 7, 1, "Start"},
+}};
+
 // Two players; the second player's buttons and start use the first player's stick lines.
 constexpr std::array<InputBit, 10> HYPBBC2P_INPUTS = {{
   {BASE_IO_MISC, 8, 0, "Coin"},      {BASE_IO_MISC, 9, 1, "Coin"},
@@ -373,7 +385,7 @@ constexpr std::array<OutputLine, 8> PNCHMN_OUTPUTS = {{
 
 constexpr u32 MAX_CABINET_OUTPUTS = 32;
 
-constexpr std::array<CabinetInputs, 14> CABINET_INPUTS = {{
+constexpr std::array<CabinetInputs, 15> CABINET_INPUTS = {{
   {"konami573", DEFAULT_INPUTS},
   {"dmx", DMX_INPUTS},
   {"fbaitbc", DEFAULT_INPUTS},
@@ -382,6 +394,7 @@ constexpr std::array<CabinetInputs, 14> CABINET_INPUTS = {{
   {"ddr", DEFAULT_INPUTS, {}, DDR_OUTPUTS}, // stage panels on the player directions, read through the stage boards
   {"ddrsolo", DDRSOLO_INPUTS, {}, DDRSOLO_OUTPUTS},
   {"drmn", DRMN_INPUTS, {}, DRMN_OUTPUTS},
+  {"gchgchmp", GCHGCHMP_INPUTS},
   {"gtrfrks", GTRFRKS_INPUTS, {}, GTRFRKS_OUTPUTS, GTRFRKS_DIALS},
   {"hndlchmp", DEFAULT_INPUTS, HNDLCHMP_ANALOG},
   {"hyperbbc", HYPERBBC_INPUTS},
