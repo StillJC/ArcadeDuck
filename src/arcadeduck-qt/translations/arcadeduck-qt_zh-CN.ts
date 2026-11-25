@@ -14448,5 +14448,19 @@ ArcadeDuck 需要基于 PS1 的街机 BIOS 才能运行。
         <source>&apos;{}&apos; was written but does not read back as this save. The previous save there was replaced.</source>
         <translation>&apos;{}&apos; 已写入，但无法作为此存档读回。该位置原有的存档已被替换。</translation>
     </message>
+    <message>
+        <location filename="../../core/arcade/systems/sony/zn/sony_zn.cpp" line="9285"/>
+        <location filename="../../core/arcade/systems/namco/system12/namco_system12.cpp" line="4490"/>
+        <source>System Link was active earlier in this session. Restart the game to save or load.</source>
+        <translation>本次会话中 System Link 曾处于启用状态。请重新启动游戏以保存或读取。</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/systems/konami/system573/konami_system573.cpp" line="4936"/>
+        <location filename="../../core/arcade/systems/konami/twinkle/konami_twinkle.cpp" line="606"/>
+        <location filename="../../core/arcade/systems/namco/system12/namco_system12.cpp" line="4483"/>
+        <location filename="../../core/arcade/systems/sony/zn/sony_zn.cpp" line="9278"/>
+        <source>Save states are not available while System Link is enabled for this game. Turn System Link off in the game&apos;s properties to save or load.</source>
+        <translation>此游戏启用 System Link 时无法使用即时存档。请在游戏属性中关闭 System Link 以保存或读取。</translation>
+    </message>
 </context>
 </TS>

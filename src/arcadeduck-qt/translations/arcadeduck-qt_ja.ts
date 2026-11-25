@@ -14453,5 +14453,19 @@ ArcadeDuck を実行するには PS1 ベースのアーケード BIOS が必要�
         <source>&apos;{}&apos; was written but does not read back as this save. The previous save there was replaced.</source>
         <translation>&apos;{}&apos; は書き込まれましたが、このセーブとして読み戻せません。そこにあった以前のセーブは置き換えられました。</translation>
     </message>
+    <message>
+        <location filename="../../core/arcade/systems/sony/zn/sony_zn.cpp" line="9285"/>
+        <location filename="../../core/arcade/systems/namco/system12/namco_system12.cpp" line="4490"/>
+        <source>System Link was active earlier in this session. Restart the game to save or load.</source>
+        <translation>このセッションでは以前に System Link が有効でした。セーブまたはロードするにはゲームを再起動してください。</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/systems/konami/system573/konami_system573.cpp" line="4936"/>
+        <location filename="../../core/arcade/systems/konami/twinkle/konami_twinkle.cpp" line="606"/>
+        <location filename="../../core/arcade/systems/namco/system12/namco_system12.cpp" line="4483"/>
+        <location filename="../../core/arcade/systems/sony/zn/sony_zn.cpp" line="9278"/>
+        <source>Save states are not available while System Link is enabled for this game. Turn System Link off in the game&apos;s properties to save or load.</source>
+        <translation>このゲームで System Link が有効な間はステートセーブを使用できません。セーブまたはロードするには、ゲームのプロパティで System Link をオフにしてください。</translation>
+    </message>
 </context>
 </TS>

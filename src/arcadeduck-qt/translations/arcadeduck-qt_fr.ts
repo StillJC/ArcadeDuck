@@ -14464,5 +14464,19 @@ Cela peut être dû au fait que votre GPU ne prend pas en charge le moteur de re
         <source>&apos;{}&apos; was written but does not read back as this save. The previous save there was replaced.</source>
         <translation>&apos;{}&apos; a été écrit, mais ne se relit pas comme cette sauvegarde. La sauvegarde précédente à cet emplacement a été remplacée.</translation>
     </message>
+    <message>
+        <location filename="../../core/arcade/systems/sony/zn/sony_zn.cpp" line="9285"/>
+        <location filename="../../core/arcade/systems/namco/system12/namco_system12.cpp" line="4490"/>
+        <source>System Link was active earlier in this session. Restart the game to save or load.</source>
+        <translation>System Link était actif plus tôt dans cette session. Redémarrez le jeu pour sauvegarder ou charger.</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/systems/konami/system573/konami_system573.cpp" line="4936"/>
+        <location filename="../../core/arcade/systems/konami/twinkle/konami_twinkle.cpp" line="606"/>
+        <location filename="../../core/arcade/systems/namco/system12/namco_system12.cpp" line="4483"/>
+        <location filename="../../core/arcade/systems/sony/zn/sony_zn.cpp" line="9278"/>
+        <source>Save states are not available while System Link is enabled for this game. Turn System Link off in the game&apos;s properties to save or load.</source>
+        <translation>Les sauvegardes d&apos;état ne sont pas disponibles tant que System Link est activé pour ce jeu. Désactivez System Link dans les propriétés du jeu pour sauvegarder ou charger.</translation>
+    </message>
 </context>
 </TS>

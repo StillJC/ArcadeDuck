@@ -14447,5 +14447,19 @@ This may be due to your GPU not supporting the chosen renderer ({1}), or because
         <source>&apos;{}&apos; was written but does not read back as this save. The previous save there was replaced.</source>
         <translation>&apos;{}&apos;이(가) 기록되었지만 이 저장 상태로 다시 읽히지 않습니다. 그 위치의 이전 저장 상태는 교체되었습니다.</translation>
     </message>
+    <message>
+        <location filename="../../core/arcade/systems/sony/zn/sony_zn.cpp" line="9285"/>
+        <location filename="../../core/arcade/systems/namco/system12/namco_system12.cpp" line="4490"/>
+        <source>System Link was active earlier in this session. Restart the game to save or load.</source>
+        <translation>이 세션에서 이전에 System Link가 활성화되었습니다. 저장하거나 불러오려면 게임을 다시 시작하십시오.</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/systems/konami/system573/konami_system573.cpp" line="4936"/>
+        <location filename="../../core/arcade/systems/konami/twinkle/konami_twinkle.cpp" line="606"/>
+        <location filename="../../core/arcade/systems/namco/system12/namco_system12.cpp" line="4483"/>
+        <location filename="../../core/arcade/systems/sony/zn/sony_zn.cpp" line="9278"/>
+        <source>Save states are not available while System Link is enabled for this game. Turn System Link off in the game&apos;s properties to save or load.</source>
+        <translation>이 게임에서 System Link가 활성화되어 있는 동안에는 상태 저장을 사용할 수 없습니다. 저장하거나 불러오려면 게임 속성에서 System Link를 끄십시오.</translation>
+    </message>
 </context>
 </TS>

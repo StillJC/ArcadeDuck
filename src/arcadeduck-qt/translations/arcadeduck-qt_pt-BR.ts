@@ -14452,5 +14452,19 @@ Depois de extraída, essa imagem de BIOS deve ser colocada na pasta bios dentro 
         <source>&apos;{}&apos; was written but does not read back as this save. The previous save there was replaced.</source>
         <translation>&apos;{}&apos; foi gravado, mas não é lido de volta como este estado salvo. O estado salvo anterior nesse local foi substituído.</translation>
     </message>
+    <message>
+        <location filename="../../core/arcade/systems/sony/zn/sony_zn.cpp" line="9285"/>
+        <location filename="../../core/arcade/systems/namco/system12/namco_system12.cpp" line="4490"/>
+        <source>System Link was active earlier in this session. Restart the game to save or load.</source>
+        <translation>O System Link esteve ativo antes nesta sessão. Reinicie o jogo para salvar ou carregar.</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/systems/konami/system573/konami_system573.cpp" line="4936"/>
+        <location filename="../../core/arcade/systems/konami/twinkle/konami_twinkle.cpp" line="606"/>
+        <location filename="../../core/arcade/systems/namco/system12/namco_system12.cpp" line="4483"/>
+        <location filename="../../core/arcade/systems/sony/zn/sony_zn.cpp" line="9278"/>
+        <source>Save states are not available while System Link is enabled for this game. Turn System Link off in the game&apos;s properties to save or load.</source>
+        <translation>Os estados salvos não estão disponíveis enquanto o System Link estiver ativado para este jogo. Desative o System Link nas propriedades do jogo para salvar ou carregar.</translation>
+    </message>
 </context>
 </TS>

@@ -14463,5 +14463,19 @@ Dies kann daran liegen, dass Ihre GPU den gewählten Renderer ({1}) nicht unters
         <source>&apos;{}&apos; was written but does not read back as this save. The previous save there was replaced.</source>
         <translation>&apos;{}&apos; wurde geschrieben, lässt sich aber nicht als dieser Spielstand zurücklesen. Der vorherige Spielstand dort wurde ersetzt.</translation>
     </message>
+    <message>
+        <location filename="../../core/arcade/systems/sony/zn/sony_zn.cpp" line="9285"/>
+        <location filename="../../core/arcade/systems/namco/system12/namco_system12.cpp" line="4490"/>
+        <source>System Link was active earlier in this session. Restart the game to save or load.</source>
+        <translation>System Link war in dieser Sitzung bereits aktiv. Starten Sie das Spiel neu, um zu speichern oder zu laden.</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/systems/konami/system573/konami_system573.cpp" line="4936"/>
+        <location filename="../../core/arcade/systems/konami/twinkle/konami_twinkle.cpp" line="606"/>
+        <location filename="../../core/arcade/systems/namco/system12/namco_system12.cpp" line="4483"/>
+        <location filename="../../core/arcade/systems/sony/zn/sony_zn.cpp" line="9278"/>
+        <source>Save states are not available while System Link is enabled for this game. Turn System Link off in the game&apos;s properties to save or load.</source>
+        <translation>Speicherstände sind für dieses Spiel nicht verfügbar, solange System Link aktiviert ist. Deaktivieren Sie System Link in den Eigenschaften des Spiels, um zu speichern oder zu laden.</translation>
+    </message>
 </context>
 </TS>
