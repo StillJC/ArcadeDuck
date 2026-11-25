@@ -1039,11 +1039,8 @@ public:
     return m_bios.has_value() ? &m_bios.value() : nullptr;
   }
 
-  bool SupportsSaveStates(const Database::GameDefinition& game) const override
-  {
-    // The communication board (coh3002t_comm) is an active network configuration.
-    return game.hardware_profile != "coh3002t_comm";
-  }
+  // The communication board (coh3002t_comm) is refused at save and load time while System Link attaches it.
+  bool SupportsSaveStates(const Database::GameDefinition& game) const override { return true; }
 
   u32 GetStateVersion() const override { return 1; }
 
@@ -1053,6 +1050,7 @@ public:
   }
 
   bool CanSaveState(Error* error) const override { return SonyZN::CanSaveState(error); }
+  bool CanLoadState(Error* error) const override { return SonyZN::CanLoadState(error); }
 
   bool DoState(StateWrapper& sw) override { return SonyZN::DoState(sw); }
 

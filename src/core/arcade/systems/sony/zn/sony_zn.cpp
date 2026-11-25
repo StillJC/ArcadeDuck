@@ -25,6 +25,7 @@
 #include "core/cpu_code_cache.h"
 #include "core/cpu_core.h"
 #include "core/gpu.h"
+#include "core/host.h"
 #include "core/settings.h"
 #include "core/system.h"
 #include "core/interrupt_controller.h"
@@ -9267,6 +9268,27 @@ void GetNVRAMComponents(std::vector<Arcade::SaveState::NVRAMComponent>* componen
   }
 }
 
+// Save states hold no Communication PCB state; the board is only consistent with a state while it stays detached,
+// as it is with System Link off. Once attached, it keeps state from that session until the next reset.
+static bool CheckLinkBoardsDetached(Error* error)
+{
+  if (TaitoGNetComm::IsActive())
+  {
+    Error::SetStringView(error, TRANSLATE_SV("System", "Save states are not available while System Link is enabled "
+                                                       "for this game. Turn System Link off in the game's properties "
+                                                       "to save or load."));
+    return false;
+  }
+  if (TaitoGNetComm::WasActive())
+  {
+    Error::SetStringView(error, TRANSLATE_SV("System", "System Link was active earlier in this session. Restart the "
+                                                       "game to save or load."));
+    return false;
+  }
+
+  return true;
+}
+
 bool CanSaveState(Error* error)
 {
   if (s_runtime.has_value() && s_runtime->board_type == BoardType::TaitoGNet && s_runtime->gnet_zoom_flash_dirty)
@@ -9275,7 +9297,12 @@ bool CanSaveState(Error* error)
     return false;
   }
 
-  return true;
+  return CheckLinkBoardsDetached(error);
+}
+
+bool CanLoadState(Error* error)
+{
+  return CheckLinkBoardsDetached(error);
 }
 
 static bool DoEventActivation(StateWrapper& sw, TimingEvent* event, TickCount reschedule_ticks)
@@ -9498,7 +9525,8 @@ static bool DoBustAMove2State(StateWrapper& sw, RuntimeState& r)
 
 bool DoState(StateWrapper& sw)
 {
-  if (!s_runtime.has_value())
+  // Also enforced here for saves that skip the readiness checks, such as diagnostic states.
+  if (!s_runtime.has_value() || !CheckLinkBoardsDetached(nullptr))
     return false;
 
   RuntimeState& r = *s_runtime;
