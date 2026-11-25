@@ -204,14 +204,14 @@ DEFINE_HOTKEY("OpenCheatMenu", TRANSLATE_NOOP("Hotkeys", "General"), TRANSLATE_N
                   FullscreenUI::OpenCheatMenu();
               })
 
-DEFINE_HIDDEN_HOTKEY("FastForward", TRANSLATE_NOOP("Hotkeys", "General"), TRANSLATE_NOOP("Hotkeys", "Fast Forward"),
+DEFINE_HOTKEY("FastForward", TRANSLATE_NOOP("Hotkeys", "General"), TRANSLATE_NOOP("Hotkeys", "Fast Forward"),
               [](s32 pressed) {
                 if (pressed < 0)
                   return;
                 System::SetFastForwardEnabled(pressed > 0);
               })
 
-DEFINE_HIDDEN_HOTKEY("ToggleFastForward", TRANSLATE_NOOP("Hotkeys", "General"),
+DEFINE_HOTKEY("ToggleFastForward", TRANSLATE_NOOP("Hotkeys", "General"),
               TRANSLATE_NOOP("Hotkeys", "Toggle Fast Forward"), [](s32 pressed) {
                 if (!pressed)
                   System::SetFastForwardEnabled(!System::IsFastForwardEnabled());
