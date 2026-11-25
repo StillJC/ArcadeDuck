@@ -20446,7 +20446,7 @@ games:
     boardCode: "700B04"
     hardwareProfile: "konami573"
     setFormat: "non_merged"
-    status: "working"
+    status: "not_working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -20484,7 +20484,7 @@ games:
     boardCode: "700A04"
     hardwareProfile: "konami573"
     setFormat: "non_merged"
-    status: "working"
+    status: "not_working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -23837,7 +23837,7 @@ games:
     boardCode: "GNA36"
     hardwareProfile: "kicknkick"
     setFormat: "non_merged"
-    status: "working"
+    status: "not_working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
