@@ -14,6 +14,7 @@
 #include <string_view>
 #include <vector>
 
+class StateWrapper;
 class TimingEvent;
 
 namespace Arcade::Namco
@@ -52,6 +53,12 @@ public:
 
   bool ReadHost(u32 width, u32 offset, u32* value) const;
   bool WriteHost(u32 width, u32 offset, u32 value);
+
+  // A system link transport was created at boot; it stays for the session.
+  bool IsLinked() const { return static_cast<bool>(m_link); }
+
+  // State of an unlinked board for save states; fails for a linked one.
+  bool DoState(StateWrapper& sw);
 
 private:
   struct RemoteBoard;

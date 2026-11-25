@@ -4471,18 +4471,35 @@ void DMARead(u32* destination, u32 word_count)
   DMA::SetRequest(DMA::Channel::PIO, false);
 }
 
-bool SupportsSaveStates(const Arcade::Database::GameDefinition& game)
+// The HSC board's state is saved only while it runs unlinked. Its transport is created at boot and stays for the
+// session, so turning System Link off takes effect once the game is restarted.
+static bool CheckLinkBoardDetached(Error* error)
 {
-  LoadedContent content;
-  const std::string* machine_config = FindGameProperty(game, "machineConfig");
-  const std::string* state_class = FindGameProperty(game, "stateClass");
-  content.machine_config = machine_config ? *machine_config : game.hardware_profile;
-  content.state_class = state_class ? *state_class : std::string();
-  return !HasLinkBoard(content);
+  if (!s_runtime.has_value() || !s_runtime->hsc)
+    return true;
+
+  if (g_settings.system_link_enabled)
+  {
+    Error::SetStringView(error, TRANSLATE_SV("System", "Save states are not available while System Link is enabled "
+                                                       "for this game. Turn System Link off in the game's properties "
+                                                       "to save or load."));
+    return false;
+  }
+  if (s_runtime->hsc->IsLinked())
+  {
+    Error::SetStringView(error, TRANSLATE_SV("System", "System Link was active earlier in this session. Restart the "
+                                                       "game to save or load."));
+    return false;
+  }
+
+  return true;
 }
 
 bool CanSaveState(Error* error)
 {
+  if (!CheckLinkBoardDetached(error))
+    return false;
+
   if (s_runtime.has_value() && !s_runtime->h8_cyberlead.IsLEDSaveReady())
   {
     Error::SetStringView(error, TRANSLATE_SV("System", "The Cyber Lead LED board is still initializing or programming "
@@ -4491,6 +4508,11 @@ bool CanSaveState(Error* error)
   }
 
   return true;
+}
+
+bool CanLoadState(Error* error)
+{
+  return CheckLinkBoardDetached(error);
 }
 
 bool IsSaveReadinessPending(std::string* message)
@@ -4526,8 +4548,7 @@ void GetNVRAMComponents(std::vector<Arcade::SaveState::NVRAMComponent>* componen
 // stored. Host configuration (content, callbacks, JVS chain wiring) and diagnostic counters are excluded.
 bool DoState(StateWrapper& sw)
 {
-  if (!s_runtime.has_value() || !s_runtime->h8_cpu || !s_runtime->h8_timing_event || s_runtime->hsc ||
-      !sw.DoMarker("S12Board"))
+  if (!s_runtime.has_value() || !s_runtime->h8_cpu || !s_runtime->h8_timing_event || !sw.DoMarker("S12Board"))
   {
     return false;
   }
@@ -4634,6 +4655,10 @@ bool DoState(StateWrapper& sw)
     if (!r.cdxa_timing_event || !r.cdxa->DoState(sw))
       return false;
   }
+
+  // The HSC board is fitted by the set, so its section needs no presence flag and other states keep their layout.
+  if (r.hsc && !r.hsc->DoState(sw))
+    return false;
 
   return !sw.HasError();
 }

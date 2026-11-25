@@ -762,10 +762,7 @@ public:
     return true;
   }
 
-  bool SupportsSaveStates(const Database::GameDefinition& game) const override
-  {
-    return NamcoSystem12::SupportsSaveStates(game);
-  }
+  bool SupportsSaveStates(const Database::GameDefinition& game) const override { return true; }
 
   u32 GetStateVersion() const override { return 1; }
 
@@ -775,6 +772,7 @@ public:
   }
 
   bool CanSaveState(Error* error) const override { return NamcoSystem12::CanSaveState(error); }
+  bool CanLoadState(Error* error) const override { return NamcoSystem12::CanLoadState(error); }
   bool IsSaveReadinessPending(std::string* message) const override
   {
     return NamcoSystem12::IsSaveReadinessPending(message);
