@@ -210,8 +210,8 @@ constexpr std::array<InputBit, 20> GCHGCHMP_INPUTS = {{
 }};
 
 // GunMania: the gun trigger and the lit Left and Right buttons on the first player's button lines. The cabinet's
-// safety-under and bullet tube sensors on its stick lines (IN2 bits 9-11) stay at their idle level; the front
-// safety sensor, the tank shutter and the cable holder are answered by the GunMania board.
+// under-side safety sensor (IN2 bit 9), front-side safety sensor, tank shutter and cable holder are answered by the
+// GunMania board; the bullet tube sensors (IN2 bits 10-11) stay at their idle level.
 constexpr std::array<InputBit, 5> GUNMANIA_INPUTS = {{
   {BASE_IO_MISC, 8, 0, "Coin"},      {BASE_IO_JAMMA, 12, 0, "Trigger"}, {BASE_IO_JAMMA, 13, 0, "Button2"},
   {BASE_IO_JAMMA, 14, 0, "Button3"}, {BASE_IO_JAMMA, 15, 0, "Start"},
@@ -2032,8 +2032,9 @@ private:
 // game's own hit decoding, calibration, targets and scoring are unchanged.
 //
 // 0x80 R  target sensor column (bits 0-6, 0 = no impact), board DS2401 line (bit 7)
-// 0x88 R  target sensor row (bits 0-6), front safety sensor (bit 7, high: nothing in front of the cabinet)
-// 0x90 W  bit 0 enables the target sensor, bits 4-6 button lamps
+// 0x88 R  target sensor row (bits 0-6), front-side gun safety sensor (bit 7, low: gun inside the firing area)
+// 0x90 W  bit 0 enables the target sensor, bit 2 the gun safety sensors (bit 1 is pulsed with it), bits 4-6 button
+//         lamps
 // 0x98 W  bits 1/4/6 shot outputs, bit 5 DS2401 line (low pulls it low)
 // 0xA8 W  tank shutter (bit 1 close, bit 3 open), pellet feed (bit 4 forward, bit 6 reverse), cable holder (bit 5
 //         release, bit 7 catch)
@@ -2083,7 +2084,8 @@ public:
         return static_cast<u16>((IsImpactVisible(now) ? m_impact_column : 0) |
                                 ((!m_has_identity || m_identity.ReadLine(now)) ? 0x80 : 0));
       case 0x88:
-        return static_cast<u16>((IsImpactVisible(now) ? m_impact_row : 0) | FRONT_SAFETY_CLEAR);
+        return static_cast<u16>((IsImpactVisible(now) ? m_impact_row : 0) |
+                                (IsGunInFiringArea() ? 0 : FRONT_SAFETY_LINE));
       case 0xc0:
         return IsPelletSensed(now) ? 0x80 : 0;
       case 0xd0:
@@ -2141,12 +2143,15 @@ public:
   }
 
   // The tank shutter line (IN2 bit 8) reads high when the shutter is closed and the cable holder line (IN3 bit 25)
-  // high when the cable is released; both are pulled up, so the other states pull them low.
+  // high when the cable is released; both are pulled up, so the other states pull them low. The under-side gun
+  // safety sensor (IN2 bit 9) reads low, like the front-side one, while the gun is inside the firing area.
   void ApplySensorLines(std::array<u16, 5>& pressed, u64 now)
   {
     Advance(now);
     if (m_shutter_travel != 0)
       pressed[(BASE_IO_JAMMA - BASE_IO_MISC) / 2] |= UINT16_C(0x0100);
+    if (IsGunInFiringArea())
+      pressed[(BASE_IO_JAMMA - BASE_IO_MISC) / 2] |= UINT16_C(0x0200);
     if (!m_cable_released)
       pressed[(BASE_IO_EXTRA_P2 - BASE_IO_MISC) / 2] |= UINT16_C(0x0200);
   }
@@ -2177,10 +2182,11 @@ public:
   }
 
 private:
-  static constexpr u16 FRONT_SAFETY_CLEAR = 0x0080;
+  static constexpr u16 FRONT_SAFETY_LINE = 0x0080;
   static constexpr u16 GUN_SHOT_OUTPUTS = 0x0012;
   static constexpr u16 GUN_DS2401_LINE = 0x0020;
   static constexpr u16 CONTROL_SENSOR_ENABLE = 0x0001;
+  static constexpr u16 CONTROL_SAFETY_ENABLE = 0x0004;
   static constexpr u16 MOTOR_SHUTTER_CLOSE = 0x0002;
   static constexpr u16 MOTOR_SHUTTER_OPEN = 0x0008;
   static constexpr u16 MOTOR_FEED_FORWARD = 0x0010;
@@ -2258,6 +2264,11 @@ private:
     else
       DEV_LOG("GunMania shot: outside the target sensor");
   }
+
+  // The player holds the gun inside the firing area whenever a game has the safety sensors enabled. The game permits
+  // a shot only while both sensors see the gun (0x80063608, else the "move the gun into the firing area" warning,
+  // 0x8003dbf8), and reports a fault if either stays active for 120 polls while they are disabled (0x80063ba0).
+  [[nodiscard]] bool IsGunInFiringArea() const { return (m_control & CONTROL_SAFETY_ENABLE) != 0; }
 
   [[nodiscard]] bool IsImpactVisible(u64 now) const
   {
