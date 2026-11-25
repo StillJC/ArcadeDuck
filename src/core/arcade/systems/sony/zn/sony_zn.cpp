@@ -9268,18 +9268,19 @@ void GetNVRAMComponents(std::vector<Arcade::SaveState::NVRAMComponent>* componen
   }
 }
 
-// Save states hold no Communication PCB state; the board is only consistent with a state while it stays detached,
-// as it is with System Link off. Once attached, it keeps state from that session until the next reset.
+// The G-Net board has no state section and the GR2 link's remote session is not stored; both are only consistent with
+// a save state while they stay detached, as they do with System Link off. Once attached, they keep state from that
+// session until the next reset.
 static bool CheckLinkBoardsDetached(Error* error)
 {
-  if (TaitoGNetComm::IsActive())
+  if (TaitoGNetComm::IsActive() || TecmoGR2Link::IsLinkAttached())
   {
     Error::SetStringView(error, TRANSLATE_SV("System", "Save states are not available while System Link is enabled "
                                                        "for this game. Turn System Link off in the game's properties "
                                                        "to save or load."));
     return false;
   }
-  if (TaitoGNetComm::WasActive())
+  if (TaitoGNetComm::WasActive() || TecmoGR2Link::WasLinkAttached())
   {
     Error::SetStringView(error, TRANSLATE_SV("System", "System Link was active earlier in this session. Restart the "
                                                        "game to save or load."));
@@ -9541,7 +9542,7 @@ bool DoState(StateWrapper& sw)
   const bool other = (r.board_type == BoardType::VideoSystemZN1 || r.board_type == BoardType::AtlusZN1 ||
                       r.board_type == BoardType::EightingRaizingZN1 || r.board_type == BoardType::BustAMove2ZN1 ||
                       r.board_type == BoardType::TimeWarnerZN1 || r.board_type == BoardType::AcclaimZN1 ||
-                      (r.board_type == BoardType::TecmoTPS && !r.tecmo_gr2_link_enabled));
+                      r.board_type == BoardType::TecmoTPS);
   if (!capcom && !taito && !other)
     return false;
 
@@ -9617,7 +9618,11 @@ bool DoState(StateWrapper& sw)
     sw.Do(&cbaj_sound);
     if (cbaj_sound != r.tecmo_cbaj_sound_enabled)
       return false;
-    return (!cbaj_sound || TecmoCBAJSound::DoState(sw)) && !sw.HasError();
+
+    // The GR2 link board is fitted by the set, so its section needs no presence flag; it keeps the other Tecmo
+    // states unchanged.
+    return (!cbaj_sound || TecmoCBAJSound::DoState(sw)) && (!r.tecmo_gr2_link_enabled || TecmoGR2Link::DoState(sw)) &&
+           !sw.HasError();
   }
 
   // FM1208S FRAM writes complete immediately; its contents are matched by fingerprint, not stored.

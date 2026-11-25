@@ -3,11 +3,13 @@
 
 #include "core/arcade/systems/sony/zn/tecmo_gr2_link.h"
 
+#include "core/arcade/devices/cpu/z80_state.h"
 #include "core/arcade/third_party/z80_superzazu/z80.h"
 #include "core/settings.h"
 #include "core/system.h"
 
 #include "util/sockets.h"
+#include "util/state_wrapper.h"
 
 #include "common/error.h"
 #include "common/log.h"
@@ -15,6 +17,8 @@
 #include <algorithm>
 #include <array>
 #include <cstring>
+#include <initializer_list>
+#include <limits>
 #include <memory>
 #include <string>
 #include <vector>
@@ -30,6 +34,9 @@ constexpr u32 Z80_ROM_END = 0x7fff;
 constexpr u32 Z80_RAM_BASE = 0x8000;
 constexpr u32 Z80_RAM_SIZE = 0x8000;
 constexpr u32 FIFO_CAPACITY = 1024;
+// RunCycles leaves at most one z80_step of overshoot: an instruction, whose redundant DD/FD prefixes (4 cycles each)
+// are bounded by the 64 KiB address space, plus one interrupt acceptance.
+constexpr s64 MAX_STEP_CYCLES = (0x10000 * 4) + 64;
 
 constexpr u8 HOST_IRQ_VECTOR = UINT8_C(0xe7);       // IM0 RST 20h.
 constexpr u8 CONTROLLER_IRQ_VECTOR = UINT8_C(0xef); // IM0 RST 28h.
@@ -141,6 +148,8 @@ struct State
 
   bool transport_config_checked = false;
   bool transport_enabled = false;
+  // The transport was enabled since the last reset, so RAM and the game may hold link session state.
+  bool link_used = false;
   bool transport_identity_valid = false;
   bool transport_identity_invalid_logged = false;
   bool transport_connect_failure_logged = false;
@@ -243,6 +252,7 @@ void ConfigureTransport()
   if (!s_state.transport_enabled)
     return;
 
+  s_state.link_used = true;
   s_state.transport_port = g_settings.system_link_port;
   s_state.transport_server_address =
     g_settings.system_link_server_address.empty() ? "127.0.0.1" : g_settings.system_link_server_address;
@@ -977,6 +987,7 @@ void Reset()
   StopTransport();
   s_state.transport_config_checked = false;
   s_state.transport_enabled = false;
+  s_state.link_used = false;
   s_state.transport_identity_invalid_logged = false;
   s_state.transport_connect_failure_logged = false;
   s_state.transport_port = TRANSPORT_DEFAULT_PORT;
@@ -1041,6 +1052,85 @@ void Shutdown()
 bool IsActive()
 {
   return s_state.active;
+}
+
+bool IsLinkAttached()
+{
+  return s_state.active && (g_settings.system_link_enabled || s_state.transport_enabled);
+}
+
+bool WasLinkAttached()
+{
+  return s_state.link_used;
+}
+
+// The board's own state: Z80, RAM, host FIFOs, uPD72103A latches and timing. The virtual cable, its peers and the
+// diagnostic counters are excluded; states are only taken while the link has not been used since reset.
+bool DoState(StateWrapper& sw)
+{
+  if (!s_state.active)
+    return false;
+
+  // Bring the board up to the save point, so no host time is pending and the sync point need not be stored.
+  if (sw.IsWriting())
+    SynchronizeHostTime();
+
+  if (!sw.DoMarker("TecmoGR2Link") || !Arcade::Z80State::DoState(sw, s_state.cpu))
+    return false;
+
+  sw.DoArray(s_state.ram.data(), s_state.ram.size());
+  for (ByteFIFO* fifo : {&s_state.main_to_link, &s_state.link_to_main})
+  {
+    sw.DoArray(fifo->data.data(), fifo->data.size());
+    sw.Do(&fifo->read);
+    sw.Do(&fifo->write);
+    sw.Do(&fifo->count);
+  }
+
+  ControllerState& controller = s_state.controller;
+  sw.Do(&controller.mset_fifo_active);
+  sw.Do(&controller.mset_complete);
+  sw.Do(&controller.irq_latched);
+  sw.DoArray(controller.fifo.data(), controller.fifo.size());
+  sw.Do(&controller.fifo_count);
+
+  sw.Do(&s_state.ymz_register);
+  sw.Do(&s_state.cycle_balance);
+  sw.Do(&s_state.host_target_cycles);
+  sw.Do(&s_state.scheduled_target_cycles);
+  sw.Do(&s_state.host_tick_fraction);
+  sw.Do(&s_state.last_ticks_per_second);
+  sw.Do(&s_state.host_irq_latched);
+
+  if (sw.IsReading())
+  {
+    for (const ByteFIFO* fifo : {&s_state.main_to_link, &s_state.link_to_main})
+    {
+      if (fifo->read >= FIFO_CAPACITY || fifo->count > FIFO_CAPACITY ||
+          fifo->write != (fifo->read + fifo->count) % FIFO_CAPACITY)
+      {
+        return false;
+      }
+    }
+
+    // RunToTarget always catches up to the host target, the balance is the overshoot of the last step, the tick rate
+    // is a TickCount and the fraction is a remainder of it. The target grows by 4 million per emulated second, so
+    // half the range is never reached by a real session.
+    if (controller.fifo_count > controller.fifo.size() ||
+        s_state.scheduled_target_cycles != s_state.host_target_cycles ||
+        s_state.host_target_cycles > (std::numeric_limits<u64>::max() / 2) || s_state.cycle_balance > 0 ||
+        s_state.cycle_balance < -MAX_STEP_CYCLES ||
+        s_state.last_ticks_per_second > static_cast<u64>(std::numeric_limits<TickCount>::max()) ||
+        s_state.host_tick_fraction >= std::max<u64>(s_state.last_ticks_per_second, 1))
+    {
+      return false;
+    }
+
+    // Re-anchor to the restored tick counter at the first sync, keeping the fraction.
+    s_state.last_ticks_per_second = 0;
+  }
+
+  return !sw.HasError();
 }
 
 void ProcessFrame()

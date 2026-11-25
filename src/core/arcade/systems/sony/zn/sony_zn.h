@@ -245,9 +245,8 @@ void Reset();
 void Shutdown();
 bool IsActive();
 
-/// Board section for save states. Supported for every board except the Tecmo GR2 link. The G-Net communication board
-/// has no section; it is refused while System Link attaches it and until reset after it did (CanSaveState/CanLoadState,
-/// and here).
+/// Board section for save states. The G-Net communication board has no section; it and the Tecmo GR2 link are refused
+/// while System Link attaches them and until reset after it did (CanSaveState/CanLoadState, and here).
 bool DoState(StateWrapper& sw);
 void GetNVRAMComponents(std::vector<Arcade::SaveState::NVRAMComponent>* components);
 bool CanSaveState(Error* error);
