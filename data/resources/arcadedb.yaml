@@ -692,7 +692,7 @@ controlLayouts:
     joystickMode: "none"
     bindings:
       - { key: "Trigger", displayName: "Trigger — Fire", kind: "button" }
-      - { key: "Reload", displayName: "Reload", kind: "button" }
+      - { key: "Reload", displayName: "Reload / Secondary", kind: "button" }
       - { key: "GunX", displayName: "Gun X", kind: "axis" }
       - { key: "GunY", displayName: "Gun Y", kind: "axis" }
 
@@ -701,11 +701,11 @@ controlLayouts:
     controllerType: "trackball"
     joystickMode: "none"
     bindings:
-      - { key: "Left", displayName: "Left", kind: "button" }
-      - { key: "Button1", displayName: "Select", kind: "button" }
-      - { key: "Right", displayName: "Right", kind: "button" }
-      - { key: "TrackballX", displayName: "Trackball X — Throw Direction / Trajectory", kind: "axis" }
-      - { key: "TrackballY", displayName: "Trackball Y — Throw Speed / Forward Motion", kind: "axis" }
+      - { key: "Left", displayName: "Left (Control Panel)", kind: "button" }
+      - { key: "Button1", displayName: "Select (Control Panel)", kind: "button" }
+      - { key: "Right", displayName: "Right (Control Panel)", kind: "button" }
+      - { key: "TrackballX", displayName: "Bowling Ball X — Throw Direction / Trajectory", kind: "axis" }
+      - { key: "TrackballY", displayName: "Bowling Ball Y — Throw Speed / Forward Motion", kind: "axis" }
 
   simpbowl:
     displayName: "The Simpsons Bowling"
@@ -714,8 +714,8 @@ controlLayouts:
     bindings:
       - { key: "Button1", displayName: "Button 1 — Action / Select / Confirm / Lock Setting / Start Approach", kind: "button" }
       - { key: "Button2", displayName: "Button 2 — Action / Select / Confirm / Lock Setting / Start Approach", kind: "button" }
-      - { key: "TrackballX", displayName: "Trackball X — Menu Selection / Character Position / Curve / Roll Power / Accuracy", kind: "axis" }
-      - { key: "TrackballY", displayName: "Trackball Y — Menu Selection / Character Position / Curve / Roll Power / Accuracy", kind: "axis" }
+      - { key: "TrackballX", displayName: "Trackball X — Menu Selection / Character Position / Curve / Bowling Roll / Power / Accuracy", kind: "axis" }
+      - { key: "TrackballY", displayName: "Trackball Y — Menu Selection / Character Position / Curve / Bowling Roll / Power / Accuracy", kind: "axis" }
 
   btchamp:
     displayName: "Beat the Champ"
@@ -1341,7 +1341,7 @@ controlLayouts:
     bindings:
       - { key: "Steering", displayName: "Steering", kind: "axis" }
       - { key: "Accelerator", displayName: "Accelerator", kind: "axis" }
-      - { key: "View", displayName: "View Change", kind: "button" }
+      - { key: "View", displayName: "View — Toggle View", kind: "button" }
 
   primglex:
     displayName: "J-League Soccer Prime Goal EX"
@@ -1353,9 +1353,9 @@ controlLayouts:
       - { key: "Left", displayName: "Left", kind: "button" }
       - { key: "Right", displayName: "Right", kind: "button" }
       - { key: "Button1", displayName: "Button 1 — Kick / Action / Confirm", kind: "button" }
-      - { key: "Button2", displayName: "Button 2", kind: "button" }
-      - { key: "Button3", displayName: "Button 3", kind: "button" }
-      - { key: "Button4", displayName: "Button 4", kind: "button" }
+      - { key: "Button2", displayName: "Button 2 — Unverified Input", kind: "button" }
+      - { key: "Button3", displayName: "Button 3 — Unverified Input", kind: "button" }
+      - { key: "Button4", displayName: "Button 4 — Unverified Input", kind: "button" }
 
   pointblank2:
     displayName: "Point Blank 2 / Gunbarl"
@@ -1444,19 +1444,19 @@ controlLayouts:
       - { key: "Down", displayName: "Down", kind: "button" }
       - { key: "Left", displayName: "Left", kind: "button" }
       - { key: "Right", displayName: "Right", kind: "button" }
-      - { key: "Button1", displayName: "Button 1 — Anti-Air Shot", kind: "button" }
-      - { key: "Button2", displayName: "Button 2 — Anti-Ground Shot", kind: "button" }
+      - { key: "Button1", displayName: "Button 1 — Anti-Air Attack", kind: "button" }
+      - { key: "Button2", displayName: "Button 2 — Anti-Ground Attack / Bomb", kind: "button" }
 
   aplarail:
     displayName: "Attack Pla Rail"
     controllerType: "driving"
     joystickMode: "none"
     bindings:
-      - { key: "Accelerator", displayName: "Master Controller (Throttle / Brake)", kind: "axis" }
+      - { key: "Accelerator", displayName: "Speed Lever / Master Controller — Control Train Speed (Throttle / Brake)", kind: "axis" }
       - { key: "Button1", displayName: "Button 1 — Left", kind: "button" }
       - { key: "Button2", displayName: "Button 2 — OK / Horn", kind: "button" }
       - { key: "Button3", displayName: "Button 3 — Right", kind: "button" }
-      - { key: "Start", displayName: "Start / OK / Horn", kind: "button" }
+      - { key: "Start", displayName: "Start / OK / Horn — Confirm / Sound Horn", kind: "button" }
 
   aquarush:
     displayName: "Aqua Rush"
@@ -1467,9 +1467,9 @@ controlLayouts:
       - { key: "Down", displayName: "Down (Test Menu)", kind: "button" }
       - { key: "Left", displayName: "Left (Test Menu)", kind: "button" }
       - { key: "Right", displayName: "Right (Test Menu)", kind: "button" }
-      - { key: "Button1", displayName: "Button 1 — Extend Left Column", kind: "button" }
-      - { key: "Button2", displayName: "Button 2 — Extend Center Column", kind: "button" }
-      - { key: "Button3", displayName: "Button 3 — Extend Right Column", kind: "button" }
+      - { key: "Button1", displayName: "Button 1 — Raise / Extend Left Bubble Column", kind: "button" }
+      - { key: "Button2", displayName: "Button 2 — Raise / Extend Center Bubble Column", kind: "button" }
+      - { key: "Button3", displayName: "Button 3 — Raise / Extend Right Bubble Column", kind: "button" }
 
   ehrgeiz:
     displayName: "Ehrgeiz"
@@ -1533,7 +1533,7 @@ controlLayouts:
       - { key: "Button3", displayName: "Button 3 — Footwork / Ball Control", kind: "button" }
       - { key: "Button4", displayName: "Button 4 — Offensive Strategy", kind: "button" }
       - { key: "Button5", displayName: "Button 5 — Defensive Strategy", kind: "button" }
-      - { key: "Button6", displayName: "Button 6", kind: "button" }
+      - { key: "Button6", displayName: "Button 6 — Unverified / Possibly Unused", kind: "button" }
 
   mdhorse:
     displayName: "Derby Quiz My Dream Horse / Kaiun Quiz"
@@ -1598,12 +1598,12 @@ controlLayouts:
       - { key: "Down", displayName: "Down", kind: "button" }
       - { key: "Left", displayName: "Left", kind: "button" }
       - { key: "Right", displayName: "Right", kind: "button" }
-      - { key: "Button1", displayName: "Button 1", kind: "button" }
-      - { key: "Button2", displayName: "Button 2", kind: "button" }
-      - { key: "Button3", displayName: "Button 3", kind: "button" }
-      - { key: "Button4", displayName: "Button 4", kind: "button" }
-      - { key: "Button5", displayName: "Button 5", kind: "button" }
-      - { key: "Button6", displayName: "Button 6", kind: "button" }
+      - { key: "Button1", displayName: "Button 1 — Wrestling Action Not Yet Assigned", kind: "button" }
+      - { key: "Button2", displayName: "Button 2 — Wrestling Action Not Yet Assigned", kind: "button" }
+      - { key: "Button3", displayName: "Button 3 — Wrestling Action Not Yet Assigned", kind: "button" }
+      - { key: "Button4", displayName: "Button 4 — Wrestling Action Not Yet Assigned", kind: "button" }
+      - { key: "Button5", displayName: "Button 5 — Wrestling Action Not Yet Assigned", kind: "button" }
+      - { key: "Button6", displayName: "Button 6 — Wrestling Action Not Yet Assigned", kind: "button" }
 
   questff:
     displayName: "Quest for Fame"
@@ -1715,7 +1715,7 @@ controlLayouts:
       - { key: "Down", displayName: "Down", kind: "button" }
       - { key: "Left", displayName: "Left", kind: "button" }
       - { key: "Right", displayName: "Right", kind: "button" }
-      - { key: "Button1", displayName: "Button 1 — Shot", kind: "button" }
+      - { key: "Button1", displayName: "Button 1 — Primary Shot", kind: "button" }
       - { key: "Button2", displayName: "Button 2 — Lock-On Laser", kind: "button" }
 
   sfchamp:
@@ -2177,7 +2177,7 @@ controlLayouts:
     controllerType: "arcade"
     joystickMode: "none"
     bindings:
-      - { key: "Button1", displayName: "Button 1 — Jump", kind: "button" }
+      - { key: "Button1", displayName: "Button 1 — Action (Jump)", kind: "button" }
       - { key: "Start", displayName: "Start", kind: "button" }
 
   konotako:
@@ -12122,8 +12122,8 @@ games:
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
     controls:
       ports:
-        - { type: "arcade", joystick: "none", layout: "mgexio_medal" }
-        - { type: "arcade", joystick: "none", layout: "mgexio_medal" }
+        - { type: "arcade", joystick: "none" }
+        - { type: "arcade", joystick: "none" }
     romRegions:
       - { id: "maincpu:rom", size: 0x400000, width: 32, endianness: "little" }
       - { id: "nand0", size: 0x1080000, width: 32, endianness: "little" }
@@ -12394,8 +12394,8 @@ games:
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
     controls:
       ports:
-        - { type: "arcade", joystick: "none", layout: "mgexio_medal" }
-        - { type: "arcade", joystick: "none", layout: "mgexio_medal" }
+        - { type: "arcade", joystick: "none" }
+        - { type: "arcade", joystick: "none" }
     romRegions:
       - { id: "maincpu:rom", size: 0x400000, width: 32, endianness: "little" }
       - { id: "nand0", size: 0x2100000, width: 32, endianness: "little" }
@@ -12601,8 +12601,8 @@ games:
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
     controls:
       ports:
-        - { type: "arcade", joystick: "none", layout: "mgexio_medal" }
-        - { type: "arcade", joystick: "none", layout: "mgexio_medal" }
+        - { type: "arcade", joystick: "none" }
+        - { type: "arcade", joystick: "none" }
     romRegions:
       - { id: "maincpu:rom", size: 0x400000, width: 32, endianness: "little" }
       - { id: "nand0", size: 0x2100000, width: 32, endianness: "little" }
@@ -13070,8 +13070,8 @@ games:
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
     controls:
       ports:
-        - { type: "arcade", joystick: "none", layout: "mgexio_medal" }
-        - { type: "arcade", joystick: "none", layout: "mgexio_medal" }
+        - { type: "arcade", joystick: "none" }
+        - { type: "arcade", joystick: "none" }
     romRegions:
       - { id: "maincpu:rom", size: 0x400000, width: 32, endianness: "little" }
       - { id: "nand0", size: 0x1080000, width: 32, endianness: "little" }
@@ -13223,8 +13223,8 @@ games:
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
     controls:
       ports:
-        - { type: "arcade", joystick: "none", layout: "mgexio_medal" }
-        - { type: "arcade", joystick: "none", layout: "mgexio_medal" }
+        - { type: "arcade", joystick: "none" }
+        - { type: "arcade", joystick: "none" }
     romRegions:
       - { id: "maincpu:rom", size: 0x400000, width: 32, endianness: "little" }
       - { id: "nand0", size: 0x1080000, width: 32, endianness: "little" }
@@ -13260,8 +13260,8 @@ games:
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
     controls:
       ports:
-        - { type: "arcade", joystick: "none", layout: "mgexio_medal" }
-        - { type: "arcade", joystick: "none", layout: "mgexio_medal" }
+        - { type: "arcade", joystick: "none" }
+        - { type: "arcade", joystick: "none" }
     romRegions:
       - { id: "maincpu:rom", size: 0x400000, width: 32, endianness: "little" }
       - { id: "nand0", size: 0x1080000, width: 32, endianness: "little" }
@@ -13296,8 +13296,8 @@ games:
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
     controls:
       ports:
-        - { type: "arcade", joystick: "none", layout: "mgexio_medal" }
-        - { type: "arcade", joystick: "none", layout: "mgexio_medal" }
+        - { type: "arcade", joystick: "none" }
+        - { type: "arcade", joystick: "none" }
     romRegions:
       - { id: "maincpu:rom", size: 0x400000, width: 32, endianness: "little" }
       - { id: "nand0", size: 0x1080000, width: 32, endianness: "little" }
@@ -13335,8 +13335,8 @@ games:
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
     controls:
       ports:
-        - { type: "arcade", joystick: "none", layout: "mgexio_medal" }
-        - { type: "arcade", joystick: "none", layout: "mgexio_medal" }
+        - { type: "arcade", joystick: "none" }
+        - { type: "arcade", joystick: "none" }
     romRegions:
       - { id: "maincpu:rom", size: 0x400000, width: 32, endianness: "little" }
       - { id: "nand0", size: 0x1080000, width: 32, endianness: "little" }
@@ -13373,8 +13373,8 @@ games:
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
     controls:
       ports:
-        - { type: "arcade", joystick: "none", layout: "mgexio_medal" }
-        - { type: "arcade", joystick: "none", layout: "mgexio_medal" }
+        - { type: "arcade", joystick: "none" }
+        - { type: "arcade", joystick: "none" }
     romRegions:
       - { id: "maincpu:rom", size: 0x400000, width: 32, endianness: "little" }
       - { id: "nand0", size: 0x1080000, width: 32, endianness: "little" }
@@ -13410,8 +13410,8 @@ games:
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
     controls:
       ports:
-        - { type: "arcade", joystick: "none", layout: "mgexio_medal" }
-        - { type: "arcade", joystick: "none", layout: "mgexio_medal" }
+        - { type: "arcade", joystick: "none" }
+        - { type: "arcade", joystick: "none" }
     romRegions:
       - { id: "maincpu:rom", size: 0x400000, width: 32, endianness: "little" }
       - { id: "nand0", size: 0x1080000, width: 32, endianness: "little" }
@@ -13545,8 +13545,8 @@ games:
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
     controls:
       ports:
-        - { type: "arcade", joystick: "none", layout: "mgexio_medal" }
-        - { type: "arcade", joystick: "none", layout: "mgexio_medal" }
+        - { type: "arcade", joystick: "none" }
+        - { type: "arcade", joystick: "none" }
     romRegions:
       - { id: "maincpu:rom", size: 0x400000, width: 32, endianness: "little" }
       - { id: "nand0", size: 0x1080000, width: 32, endianness: "little" }
@@ -13582,8 +13582,8 @@ games:
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
     controls:
       ports:
-        - { type: "arcade", joystick: "none", layout: "mgexio_medal" }
-        - { type: "arcade", joystick: "none", layout: "mgexio_medal" }
+        - { type: "arcade", joystick: "none" }
+        - { type: "arcade", joystick: "none" }
     romRegions:
       - { id: "maincpu:rom", size: 0x400000, width: 32, endianness: "little" }
       - { id: "nand0", size: 0x1080000, width: 32, endianness: "little" }
@@ -13619,8 +13619,8 @@ games:
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
     controls:
       ports:
-        - { type: "arcade", joystick: "none", layout: "mgexio_medal" }
-        - { type: "arcade", joystick: "none", layout: "mgexio_medal" }
+        - { type: "arcade", joystick: "none" }
+        - { type: "arcade", joystick: "none" }
     romRegions:
       - { id: "maincpu:rom", size: 0x400000, width: 32, endianness: "little" }
       - { id: "nand0", size: 0x1080000, width: 32, endianness: "little" }
