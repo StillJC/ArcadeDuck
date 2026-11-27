@@ -26,6 +26,7 @@
 #include "core/achievements.h"
 #include "core/arcade/arcade_database.h"
 #include "core/arcade/devices/jvs/namco_cyberlead.h"
+#include "core/arcade/systems/konami/system573/konami_system573.h"
 #include "core/arcade/arcade_machine_handler.h"
 #include "core/arcade/arcade_rom_loader.h"
 #include "core/arcade/arcade_save_state.h"
@@ -130,22 +131,36 @@ bool CopyCyberLeadLEDFrameSnapshot(std::span<u8> pixels);
 u64 GetCyberLeadLEDSnapshotVersion();
 }
 
-class CyberLeadLEDWindow final : public QWidget
+class CabinetLEDWindow final : public QWidget
 {
 public:
-  CyberLeadLEDWindow()
+  explicit CabinetLEDWindow(bool punch) : m_punch(punch)
   {
-    setWindowTitle(QStringLiteral("Cyber Lead LED"));
+    setWindowTitle(punch ? QStringLiteral("Punch Mania LED") : QStringLiteral("Cyber Lead LED"));
     setAttribute(Qt::WA_OpaquePaintEvent, true);
-    setMinimumSize(288, 48);
+    setMinimumSize(punch ? 192 : 288, 48);
 
     m_refresh_timer.setInterval(16);
     connect(&m_refresh_timer, &QTimer::timeout, this, [this]() {
-      if (ImGuiManager::GetCyberLeadLEDSnapshotVersion() != m_panel_version)
+      if (m_punch)
+      {
+        const auto pixels = KonamiSystem573::GetPunchMatrixSnapshot();
+        if (pixels != m_punch_pixels)
+        {
+          m_punch_pixels = pixels;
+          m_panel = QPixmap();
+          update();
+        }
+      }
+      else if (ImGuiManager::GetCyberLeadLEDSnapshotVersion() != m_panel_version)
+      {
         update();
+      }
     });
     m_refresh_timer.start();
   }
+
+  bool isPunchMatrix() const { return m_punch; }
 
   void setPanelSize(u8 size)
   {
@@ -187,8 +202,8 @@ protected:
     Q_UNUSED(event);
 
     // The panel is only redrawn when the LED frame, window size or colour changes.
-    const u64 version = ImGuiManager::GetCyberLeadLEDSnapshotVersion();
-    const u8 color = std::min<u8>(g_settings.arcade_namco_system12_cyber_lead_led_color, 8);
+    const u64 version = m_punch ? 0 : ImGuiManager::GetCyberLeadLEDSnapshotVersion();
+    const u8 color = m_punch ? 0 : std::min<u8>(g_settings.arcade_namco_system12_cyber_lead_led_color, 8);
     const qreal dpr = devicePixelRatioF();
     if (m_panel.isNull() || version != m_panel_version || color != m_panel_color || size() != m_panel_size_px ||
         dpr != m_panel.devicePixelRatio())
@@ -213,18 +228,26 @@ private:
     painter.fillRect(rect(), Qt::black);
     painter.setRenderHint(QPainter::Antialiasing, true);
 
-    static constexpr u32 WIDTH = 96;
+    const u32 WIDTH = m_punch ? 64 : 96;
     static constexpr u32 HEIGHT = 16;
-    std::array<u8, WIDTH * HEIGHT> pixels{};
-    if (!ImGuiManager::CopyCyberLeadLEDFrameSnapshot(std::span<u8>(pixels.data(), pixels.size())))
+    std::array<u8, 96 * HEIGHT> pixels{};
+    if (m_punch)
+    {
+      if (!m_punch_pixels)
+        return;
+      std::copy(m_punch_pixels->begin(), m_punch_pixels->end(), pixels.begin());
+    }
+    else if (!ImGuiManager::CopyCyberLeadLEDFrameSnapshot(std::span<u8>(pixels.data(), pixels.size())))
+    {
       return;
+    }
 
-    const int grid_width = std::max(width(), 1);
+    const int grid_width = m_punch ? std::max(1, std::min(width(), height() * 4)) : std::max(width(), 1);
     const int grid_height = std::max(
       static_cast<int>(std::lround((static_cast<double>(grid_width) * static_cast<double>(HEIGHT)) /
                                    static_cast<double>(WIDTH))),
       1);
-    const int grid_x = 0;
+    const int grid_x = (width() - grid_width) / 2;
     const int grid_y = (height() - grid_height) / 2;
     const qreal nominal_cell =
       std::max<qreal>(1.0, static_cast<qreal>(grid_width) / static_cast<qreal>(WIDTH));
@@ -242,7 +265,10 @@ private:
       {{QColor(12, 5, 20), QColor(52, 12, 96), QColor(120, 24, 208), QColor(200, 80, 255)}},
       {{QColor(12, 12, 12), QColor(72, 72, 72), QColor(176, 176, 176), QColor(255, 255, 255)}},
     }};
-    const auto& colors = COLOR_PALETTES[color];
+    static const std::array<QColor, 4> PUNCH_COLORS = {{
+      QColor(28, 22, 18), QColor(255, 40, 24), QColor(32, 230, 48), QColor(255, 140, 20),
+    }};
+    const auto& colors = m_punch ? PUNCH_COLORS : COLOR_PALETTES[color];
 
     painter.setPen(Qt::NoPen);
     for (u32 y = 0; y < HEIGHT; y++)
@@ -259,6 +285,13 @@ private:
         const qreal radius = dot_size * 0.2;
 
         painter.setBrush(colors[pixels[(y * WIDTH) + x] & 3]);
+        if (m_punch)
+        {
+          const qreal pitch = static_cast<qreal>(grid_width) / WIDTH;
+          painter.drawEllipse(QPointF(grid_x + (x + 0.5) * pitch, grid_y + (y + 0.5) * pitch),
+                              pitch * 0.36, pitch * 0.36);
+          continue;
+        }
         painter.drawRoundedRect(QRectF(static_cast<qreal>(cell_left), static_cast<qreal>(cell_top),
                                        static_cast<qreal>(dot_right - cell_left),
                                        static_cast<qreal>(dot_bottom - cell_top)),
@@ -274,7 +307,8 @@ private:
       QSize(768, 128),
       QSize(960, 160),
     };
-    return WINDOW_SIZES[std::clamp<u8>(m_panel_size, 1, 3) - 1];
+    const QSize size = WINDOW_SIZES[std::clamp<u8>(m_panel_size, 1, 3) - 1];
+    return m_punch ? QSize(size.height() * 4, size.height()) : size;
   }
 
   QScreen* resolveTargetScreen(QScreen* fallback_screen) const
@@ -310,6 +344,8 @@ private:
     move(available.center() - QPoint(width() / 2, height() / 2));
   }
 
+  const bool m_punch;
+  std::optional<KonamiSystem573::PunchMatrixPixels> m_punch_pixels;
   QTimer m_refresh_timer;
   QPixmap m_panel;
   QSize m_panel_size_px;
@@ -901,48 +937,55 @@ void MainWindow::setBezelAspectRatioLockForGame(std::string_view game_serial, bo
   setBezelAspectRatioLockEnabled(enabled);
 }
 
-void MainWindow::updateCyberLeadLEDWindow()
+void MainWindow::updateCabinetLEDWindow()
 {
-  const bool want_window =
-    s_system_valid &&
-    g_settings.arcade_namco_system12_cyber_lead_led_mode == 3 &&
-    Arcade::JVS::NamcoCyberLead::IsLEDHardwareActive() &&
-    IsCyberLeadGame(s_current_game_serial.toStdString());
+  const bool punch = KonamiSystem573::IsPunchMatrixGame(s_current_game_serial.toStdString());
+  const bool want_window = s_system_valid &&
+    (punch ? g_settings.arcade_punch_matrix_mode == 3 :
+             (g_settings.arcade_namco_system12_cyber_lead_led_mode == 3 &&
+              Arcade::JVS::NamcoCyberLead::IsLEDHardwareActive() &&
+              IsCyberLeadGame(s_current_game_serial.toStdString())));
+
+  if (m_cabinet_led_window && m_cabinet_led_window->isPunchMatrix() != punch)
+    destroyCabinetLEDWindow();
 
   if (!want_window)
   {
-    destroyCyberLeadLEDWindow();
+    destroyCabinetLEDWindow();
     return;
   }
 
-  const bool created = (m_cyber_lead_led_window == nullptr);
+  const bool created = (m_cabinet_led_window == nullptr);
   if (created)
   {
-    m_cyber_lead_led_window = new CyberLeadLEDWindow();
-    m_cyber_lead_led_window->setWindowIcon(windowIcon());
+    m_cabinet_led_window = new CabinetLEDWindow(punch);
+    m_cabinet_led_window->setWindowIcon(windowIcon());
   }
 
   QScreen* const fallback_screen = getDisplayContainer() ? getDisplayContainer()->screen() : screen();
-  m_cyber_lead_led_window->setPanelSize(g_settings.arcade_namco_system12_cyber_lead_led_size);
-  m_cyber_lead_led_window->setTargetScreen(
-    QString::fromStdString(g_settings.arcade_namco_system12_cyber_lead_led_monitor), fallback_screen);
-  m_cyber_lead_led_window->setBorderlessFullscreen(
-    g_settings.arcade_namco_system12_cyber_lead_led_borderless_fullscreen, fallback_screen);
+  m_cabinet_led_window->setPanelSize(punch ? g_settings.arcade_punch_matrix_size :
+                                                g_settings.arcade_namco_system12_cyber_lead_led_size);
+  m_cabinet_led_window->setTargetScreen(
+    QString::fromStdString(punch ? g_settings.arcade_punch_matrix_monitor :
+                                  g_settings.arcade_namco_system12_cyber_lead_led_monitor), fallback_screen);
+  m_cabinet_led_window->setBorderlessFullscreen(
+    punch ? g_settings.arcade_punch_matrix_borderless_fullscreen :
+            g_settings.arcade_namco_system12_cyber_lead_led_borderless_fullscreen, fallback_screen);
 
   if (created)
-    m_cyber_lead_led_window->show();
+    m_cabinet_led_window->show();
   else
-    m_cyber_lead_led_window->update();
+    m_cabinet_led_window->update();
 }
 
-void MainWindow::destroyCyberLeadLEDWindow()
+void MainWindow::destroyCabinetLEDWindow()
 {
-  if (!m_cyber_lead_led_window)
+  if (!m_cabinet_led_window)
     return;
 
-  m_cyber_lead_led_window->close();
-  m_cyber_lead_led_window->deleteLater();
-  m_cyber_lead_led_window = nullptr;
+  m_cabinet_led_window->close();
+  m_cabinet_led_window->deleteLater();
+  m_cabinet_led_window = nullptr;
 }
 
 void MainWindow::applyBezelAspectRatioToCurrentWindow()
@@ -1009,7 +1052,7 @@ void MainWindow::onSystemStarted()
   updateStatusBarWidgetVisibility();
   updateDisplayWidgetCursor();
   setBezelAspectRatioLockEnabled(g_settings.display_bezel_enabled && !g_settings.display_bezel_path.empty());
-  updateCyberLeadLEDWindow();
+  updateCabinetLEDWindow();
 }
 
 void MainWindow::onSystemPaused()
@@ -1056,7 +1099,7 @@ void MainWindow::onSystemDestroyed()
   s_system_valid = false;
   s_system_paused = false;
   setBezelAspectRatioLockEnabled(false);
-  destroyCyberLeadLEDWindow();
+  destroyCabinetLEDWindow();
 
   // If we're closing or in batch mode, quit the whole application now.
   if (m_is_closing || QtHost::InBatchMode())
@@ -1088,7 +1131,7 @@ void MainWindow::onRunningGameChanged(const QString& filename, const QString& ga
   if (s_system_valid)
   {
     setBezelAspectRatioLockEnabled(g_settings.display_bezel_enabled && !g_settings.display_bezel_path.empty());
-    updateCyberLeadLEDWindow();
+    updateCabinetLEDWindow();
   }
 }
 
@@ -1244,7 +1287,7 @@ void MainWindow::destroySubWindows()
   QtUtils::CloseAndDeleteWindow(m_cheat_manager_window);
   QtUtils::CloseAndDeleteWindow(m_controller_settings_window);
   QtUtils::CloseAndDeleteWindow(m_settings_window);
-  destroyCyberLeadLEDWindow();
+  destroyCabinetLEDWindow();
 
   SettingsWindow::closeGamePropertiesDialogs();
 
@@ -3166,11 +3209,11 @@ void MainWindow::checkForSettingChanges()
   if (s_system_valid)
   {
     setBezelAspectRatioLockEnabled(g_settings.display_bezel_enabled && !g_settings.display_bezel_path.empty());
-    updateCyberLeadLEDWindow();
+    updateCabinetLEDWindow();
   }
   else
   {
-    destroyCyberLeadLEDWindow();
+    destroyCabinetLEDWindow();
   }
 }
 

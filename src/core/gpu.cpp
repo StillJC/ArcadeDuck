@@ -8,6 +8,7 @@
 #include "core/arcade/arcade_database.h"
 #include "core/arcade/arcade_input.h"
 #include "core/arcade/devices/jvs/namco_cyberlead.h"
+#include "core/arcade/systems/konami/system573/konami_system573.h"
 #include "core/arcade/systems/namco/system12/namco_system12.h"
 #include "core/arcade/systems/konami/twinkle/konami_twinkle.h"
 #include "dma.h"
@@ -3221,13 +3222,15 @@ bool GPU::ApplyChromaSmoothing()
 }
 
 bool GPU::CalculateCyberLeadLEDAttachedRect(s32 window_width, s32 window_height, bool apply_rotation,
-                                             bool apply_aspect_ratio, GSVector4i* led_rect) const
+                                             bool apply_aspect_ratio, GSVector4i* led_rect, bool punch) const
 {
-  static constexpr s32 LED_ASPECT_WIDTH = 96;
+  const s32 LED_ASPECT_WIDTH = punch ? 64 : 96;
   static constexpr s32 LED_ASPECT_HEIGHT = 16;
 
-  const u32 mode = g_settings.arcade_namco_system12_cyber_lead_led_mode;
-  if (!Arcade::JVS::NamcoCyberLead::IsLEDHardwareActive() || !IsCyberLeadLEDGame() ||
+  const u32 mode = punch ? g_settings.arcade_punch_matrix_mode : g_settings.arcade_namco_system12_cyber_lead_led_mode;
+  const bool active = punch ? KonamiSystem573::IsPunchMatrixGame(System::GetGameSerial()) :
+                              (Arcade::JVS::NamcoCyberLead::IsLEDHardwareActive() && IsCyberLeadLEDGame());
+  if (!active ||
       (mode != 1 && mode != 2) || window_width < LED_ASPECT_WIDTH ||
       window_height <= LED_ASPECT_HEIGHT)
   {
@@ -3235,13 +3238,14 @@ bool GPU::CalculateCyberLeadLEDAttachedRect(s32 window_width, s32 window_height,
   }
 
   const s32 width_percentage =
-    static_cast<s32>(g_settings.GetNamcoSystem12CyberLeadLEDWidthPercentage());
+    punch ? (25 + 25 * g_settings.arcade_punch_matrix_size) :
+            static_cast<s32>(g_settings.GetNamcoSystem12CyberLeadLEDWidthPercentage());
   GSVector4i candidate_display_rect;
   GSVector4i candidate_draw_rect;
   s32 panel_height = 1;
 
   // Panel height affects the final game width that the panel is sized from. Iterate to the
-  // stable 6:1 height; this converges quickly because the panel is much wider than it is tall.
+  // stable panel height; this converges quickly because the panel is much wider than it is tall.
   for (u32 i = 0; i < 16; i++)
   {
     CalculateDrawRect(window_width, window_height - panel_height, apply_rotation, apply_aspect_ratio,
@@ -3275,10 +3279,11 @@ void GPU::CalculatePresentationDrawRect(s32 window_width, s32 window_height, boo
   s32 content_height = window_height;
 
   GSVector4i led_rect;
-  if (CalculateCyberLeadLEDAttachedRect(window_width, window_height, apply_rotation, apply_aspect_ratio, &led_rect))
+  const bool punch = KonamiSystem573::IsPunchMatrixGame(System::GetGameSerial());
+  if (CalculateCyberLeadLEDAttachedRect(window_width, window_height, apply_rotation, apply_aspect_ratio, &led_rect, punch))
   {
     content_height -= led_rect.height();
-    if (g_settings.arcade_namco_system12_cyber_lead_led_mode == 1)
+    if ((punch ? g_settings.arcade_punch_matrix_mode : g_settings.arcade_namco_system12_cyber_lead_led_mode) == 1)
       content_top = led_rect.height();
   }
 

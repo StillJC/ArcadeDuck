@@ -50,6 +50,7 @@
 #include <functional>
 #include <numeric>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <span>
 #include <utility>
@@ -2575,6 +2576,10 @@ struct RuntimeState
   bool gunmania_set = false;
   u64 pad_sample_tick = 0;
   u8 lamp_latch = 0;
+  std::array<PunchMatrixPixels, 2> punch_matrix{};
+  std::array<u8, 64> punch_matrix_shift{};
+  u8 punch_matrix_count = 0;
+  u8 punch_matrix_bank = 0;
   // Last published value of each cabinet output, -1 before the first.
   std::array<s8, MAX_CABINET_OUTPUTS> output_values{};
   std::optional<MultisessionUnit> msu;
@@ -2622,6 +2627,42 @@ struct RuntimeState
 };
 
 std::optional<RuntimeState> s_runtime;
+std::mutex s_punch_matrix_mutex;
+std::optional<PunchMatrixPixels> s_punch_matrix_snapshot;
+
+static void PublishPunchMatrix(const RuntimeState& runtime)
+{
+  const std::lock_guard lock(s_punch_matrix_mutex);
+  s_punch_matrix_snapshot = runtime.punch_matrix[runtime.punch_matrix_bank];
+}
+
+static void WritePunchMatrix(RuntimeState& runtime, u8 value)
+{
+  const u8 rising = value & ~runtime.lamp_latch;
+  if ((rising & 0x04) && !(value & 0x01))
+  {
+    if (runtime.punch_matrix_count < runtime.punch_matrix_shift.size())
+      runtime.punch_matrix_shift[runtime.punch_matrix_count++] = (value >> 3) & 3;
+    else
+      runtime.punch_matrix_count = 65;
+  }
+  if ((rising & 0x02) && (value & 0x01))
+  {
+    if (runtime.punch_matrix_count == runtime.punch_matrix_shift.size())
+    {
+      const u8 address = value >> 3;
+      const u8 bank = address >> 4;
+      const u8 row = address & 15;
+      std::copy(runtime.punch_matrix_shift.begin(), runtime.punch_matrix_shift.end(),
+                runtime.punch_matrix[bank].begin() + row * 64);
+      // The guest writes both screen memories. Present the most recently completed bank until
+      // the cabinet's display-select wiring is verified.
+      if (row == 15)
+        runtime.punch_matrix_bank = bank;
+    }
+    runtime.punch_matrix_count = 0;
+  }
+}
 u32 s_atapi_trace_count = 0;
 u32 s_storage_trace_count = 0;
 u32 s_timekeeper_trace_count = 0;
@@ -4996,6 +5037,12 @@ void Reset()
   }
   s_runtime->pad_sample_tick = 0;
   s_runtime->lamp_latch = 0;
+  s_runtime->punch_matrix = {};
+  s_runtime->punch_matrix_shift = {};
+  s_runtime->punch_matrix_count = 0;
+  s_runtime->punch_matrix_bank = 0;
+  if (s_runtime->punch.has_value())
+    PublishPunchMatrix(*s_runtime);
   s_runtime->output_values.fill(-1);
   if (s_runtime->msu.has_value())
     s_runtime->msu->Reset();
@@ -5041,6 +5088,8 @@ void Shutdown()
       SIO::AttachDevice(nullptr);
   }
   s_runtime.reset();
+  const std::lock_guard lock(s_punch_matrix_mutex);
+  s_punch_matrix_snapshot.reset();
 }
 
 bool IsActive()
@@ -5237,11 +5286,19 @@ bool CreateBlankMemoryCard(std::string_view path, Error* error)
   return SavePersistentImage(path, image, error);
 }
 
+std::optional<PunchMatrixPixels> GetPunchMatrixSnapshot()
+{
+  const std::lock_guard lock(s_punch_matrix_mutex);
+  return s_punch_matrix_snapshot;
+}
+
 void ProcessFrame()
 {
   if (!s_runtime.has_value())
     return;
 
+  if (s_runtime->punch.has_value())
+    PublishPunchMatrix(*s_runtime);
   if (s_runtime->link.has_value())
     s_runtime->link->ProcessFrame();
   if (s_runtime->martial.has_value())
@@ -5641,6 +5698,8 @@ bool WriteEXP1(u32 width, u32 offset, u32 value)
 
     case EXP1Target::DigitalOutput:
       // The main board's lamp latch: the low 8 bits drive cabinet lamps.
+      if (s_runtime->punch.has_value())
+        WritePunchMatrix(*s_runtime, static_cast<u8>(value));
       s_runtime->lamp_latch = static_cast<u8>(value);
       PublishCabinetOutputs(*s_runtime);
       return true;
@@ -5822,6 +5881,29 @@ bool DoState(StateWrapper& sw)
   if (r.gunmania.has_value() && (!sw.DoMarker("S573GunMania") || !r.gunmania->DoState(sw)))
     return false;
 
+  if (r.punch.has_value())
+  {
+    if (sw.GetVersion() >= 77)
+    {
+      if (!sw.DoMarker("S573PunchMatrix"))
+        return false;
+      for (PunchMatrixPixels& bank : r.punch_matrix)
+        sw.DoArray(bank.data(), bank.size());
+      sw.DoArray(r.punch_matrix_shift.data(), r.punch_matrix_shift.size());
+      sw.Do(&r.punch_matrix_count);
+      sw.Do(&r.punch_matrix_bank);
+      if (sw.HasError() || r.punch_matrix_bank >= 2 || r.punch_matrix_count > 65)
+        return false;
+    }
+    else if (sw.IsReading())
+    {
+      r.punch_matrix = {};
+      r.punch_matrix_shift = {};
+      r.punch_matrix_count = 0;
+      r.punch_matrix_bank = 0;
+    }
+  }
+
   if (!sw.DoMarker("S573JVS") || !r.jvs.DoState(sw))
     return false;
   if (!sw.DoMarker("S573SIOLine") || !SIO::DoLineState(sw))
@@ -5838,6 +5920,8 @@ bool DoState(StateWrapper& sw)
       r.flush_event->Deactivate();
 
     // Outputs are published again from their restored values, and inputs are sampled from the host again.
+    if (r.punch.has_value())
+      PublishPunchMatrix(r);
     r.output_values.fill(-1);
     r.test_pressed = false;
     r.service_pressed = false;

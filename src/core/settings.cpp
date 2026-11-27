@@ -177,6 +177,11 @@ void Settings::Load(SettingsInterface& si, SettingsInterface& controller_si)
   arcade_namco_system11_dip_freeze =
     si.GetBoolValue("ArcadeMachine", "NamcoSystem11DIPFreeze", false);
 
+  arcade_punch_matrix_mode = static_cast<u8>(std::clamp(si.GetIntValue("ArcadeMachine", "PunchMatrixMode", 0), 0, 3));
+  arcade_punch_matrix_size = static_cast<u8>(std::clamp(si.GetIntValue("ArcadeMachine", "PunchMatrixSize", 2), 1, 3));
+  arcade_punch_matrix_monitor = si.GetStringValue("ArcadeMachine", "PunchMatrixMonitor", "");
+  arcade_punch_matrix_borderless_fullscreen = si.GetBoolValue("ArcadeMachine", "PunchMatrixBorderlessFullscreen", false);
+
   arcade_namco_system12_cyber_lead_led_hardware_enabled =
     si.GetBoolValue("ArcadeMachine", "NamcoSystem12CyberLeadLEDHardwareEnabled", false);
 
@@ -542,6 +547,11 @@ void Settings::Save(SettingsInterface& si, bool ignore_base) const
                     arcade_namco_system11_dip_test);
     si.SetBoolValue("ArcadeMachine", "NamcoSystem11DIPFreeze",
                     arcade_namco_system11_dip_freeze);
+
+    si.SetIntValue("ArcadeMachine", "PunchMatrixMode", arcade_punch_matrix_mode);
+    si.SetIntValue("ArcadeMachine", "PunchMatrixSize", arcade_punch_matrix_size);
+    si.SetStringValue("ArcadeMachine", "PunchMatrixMonitor", arcade_punch_matrix_monitor.c_str());
+    si.SetBoolValue("ArcadeMachine", "PunchMatrixBorderlessFullscreen", arcade_punch_matrix_borderless_fullscreen);
 
     si.SetBoolValue("ArcadeMachine", "NamcoSystem12CyberLeadLEDHardwareEnabled",
                     arcade_namco_system12_cyber_lead_led_hardware_enabled);

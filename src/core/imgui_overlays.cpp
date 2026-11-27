@@ -8,6 +8,7 @@
 #include "core/arcade/arcade_database.h"
 #include "core/arcade/devices/jvs/namco_cyberlead.h"
 #include "core/arcade/arcade_output.h"
+#include "core/arcade/systems/konami/system573/konami_system573.h"
 #include "cdrom.h"
 #include "cpu_core_private.h"
 #include "dma.h"
@@ -431,6 +432,41 @@ static void DrawCyberLeadLEDAttached(float scale)
   }
 }
 
+static void DrawPunchMatrixAttached()
+{
+  const u8 mode = g_settings.arcade_punch_matrix_mode;
+  if ((mode != 1 && mode != 2) || !g_gpu || !KonamiSystem573::IsPunchMatrixGame(System::GetGameSerial()))
+    return;
+
+  const auto matrix = KonamiSystem573::GetPunchMatrixSnapshot();
+  if (!matrix)
+    return;
+
+  const ImVec2 display = ImGui::GetIO().DisplaySize;
+  GSVector4i panel_rect;
+  if (!g_gpu->CalculateCyberLeadLEDAttachedRect(static_cast<s32>(display.x), static_cast<s32>(display.y),
+                                               !g_settings.debugging.show_vram, true, &panel_rect, true))
+    return;
+
+  const float pitch = std::min(panel_rect.width() / 64.0f, panel_rect.height() / 16.0f);
+  const float x = panel_rect.x + (panel_rect.width() - pitch * 64.0f) * 0.5f;
+  const float y = panel_rect.y + (panel_rect.height() - pitch * 16.0f) * 0.5f;
+  static constexpr std::array<ImU32, 4> colors = {{
+    IM_COL32(28, 22, 18, 255), IM_COL32(255, 40, 24, 255),
+    IM_COL32(32, 230, 48, 255), IM_COL32(255, 140, 20, 255),
+  }};
+  ImDrawList* const dl = ImGui::GetBackgroundDrawList();
+  dl->AddRectFilled(ImVec2(x, y), ImVec2(x + pitch * 64.0f, y + pitch * 16.0f), IM_COL32(12, 12, 12, 255));
+  for (u32 row = 0; row < 16; row++)
+  {
+    for (u32 col = 0; col < 64; col++)
+    {
+      dl->AddCircleFilled(ImVec2(x + (col + 0.5f) * pitch, y + (row + 0.5f) * pitch),
+                          pitch * 0.36f, colors[(*matrix)[row * 64 + col] & 3], 6);
+    }
+  }
+}
+
 void ImGuiManager::RenderCabinetOverlays()
 {
   if (System::GetState() == System::State::Shutdown)
@@ -438,6 +474,7 @@ void ImGuiManager::RenderCabinetOverlays()
 
   UpdateCyberLeadLEDSnapshot();
   DrawCyberLeadLEDAttached(ImGuiManager::GetGlobalScale());
+  DrawPunchMatrixAttached();
 }
 
 void ImGuiManager::RenderPunchManiaOverlay()
@@ -451,8 +488,7 @@ void ImGuiManager::RenderPunchManiaOverlay()
   }
 
   const std::string& serial = System::GetGameSerial();
-  if (serial != "fghtmn" && serial != "fghtmna" && serial != "fghtmnk" && serial != "fghtmnu" &&
-      serial != "pnchmn" && serial != "pnchmna")
+  if (!KonamiSystem573::IsPunchMatrixGame(serial))
   {
     return;
   }

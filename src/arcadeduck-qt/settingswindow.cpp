@@ -408,6 +408,88 @@ QWidget* SettingsWindow::createArcadeOperatorPage()
                  tr("Physical motherboard DIP S551:4 used by this hardware profile for game test mode."));
     }
   }
+  else if (KonamiSystem573::IsPunchMatrixGame(m_game_serial))
+  {
+    description->setText(tr("Punch Mania cabinet LED panel (64 x 16 dot matrix). The game controls the display colors. "
+                            "These settings are independent of the punch-pad overlay."));
+
+    QComboBox* mode_combo = new QComboBox(group);
+    mode_combo->addItem(tr("Off"), 0);
+    mode_combo->addItem(tr("Above Game"), 1);
+    mode_combo->addItem(tr("Below Game"), 2);
+    mode_combo->addItem(tr("Separate Window"), 3);
+
+    mode_combo->setCurrentIndex(std::clamp(getIntValue("ArcadeMachine", "PunchMatrixMode", 0).value_or(0), 0, 3));
+
+    const QString mode_label = tr("LED Display Mode:");
+    form->addRow(mode_label, mode_combo);
+    registerWidgetHelp(mode_combo, mode_label, tr("Off"),
+                       tr("Places the Punch Mania LED panel above or below the game without covering it, or renders "
+                          "the panel in a separate window."));
+
+    QComboBox* size_combo = new QComboBox(group);
+    size_combo->addItem(tr("Small"), 1);
+    size_combo->addItem(tr("Medium"), 2);
+    size_combo->addItem(tr("Large"), 3);
+    size_combo->setCurrentIndex(
+      std::clamp(getIntValue("ArcadeMachine", "PunchMatrixSize", 2).value_or(2), 1, 3) - 1);
+    connect(size_combo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this, size_combo](int index) {
+      setIntSettingValue("ArcadeMachine", "PunchMatrixSize", size_combo->itemData(index).toInt());
+    });
+    const QString size_label = tr("LED Display Size:");
+    form->addRow(size_label, size_combo);
+    registerWidgetHelp(size_combo, size_label, tr("Medium"),
+                       tr("Controls the attached panel height and the initial size of the separate LED window."));
+
+    QComboBox* monitor_combo = new QComboBox(group);
+    monitor_combo->addItem(tr("Default / Current Monitor"), QString());
+    const QList<QScreen*> screens = QGuiApplication::screens();
+    for (qsizetype i = 0; i < screens.size(); i++)
+    {
+      const QScreen* const screen = screens.at(i);
+      monitor_combo->addItem(tr("Monitor %1 - %2").arg(static_cast<int>(i + 1)).arg(screen->name()), screen->name());
+    }
+
+    const QString monitor_name = QString::fromStdString(
+      getStringValue("ArcadeMachine", "PunchMatrixMonitor", "").value_or(""));
+    const int monitor_index = monitor_combo->findData(monitor_name);
+    monitor_combo->setCurrentIndex((monitor_index >= 0) ? monitor_index : 0);
+
+    connect(monitor_combo, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
+            [this, monitor_combo](int index) {
+              const QByteArray value = monitor_combo->itemData(index).toString().toUtf8();
+              setStringSettingValue("ArcadeMachine", "PunchMatrixMonitor", value.constData());
+            });
+    const QString monitor_label = tr("LED Display Monitor:");
+    form->addRow(monitor_label, monitor_combo);
+    registerWidgetHelp(monitor_combo, monitor_label, tr("Default / Current Monitor"),
+                       tr("Selects the monitor used by Separate Window mode. The saved screen name is used instead of "
+                          "a numeric monitor index so display reordering does not change the target."));
+
+    QCheckBox* fullscreen_check = new QCheckBox(tr("Borderless Fullscreen"), group);
+    fullscreen_check->setChecked(
+      getBoolValue("ArcadeMachine", "PunchMatrixBorderlessFullscreen", false).value_or(false));
+    connect(fullscreen_check, &QCheckBox::toggled, this, [this](bool checked) {
+      setBoolSettingValue("ArcadeMachine", "PunchMatrixBorderlessFullscreen", checked);
+    });
+    const QString fullscreen_label = tr("Separate Window:");
+    form->addRow(fullscreen_label, fullscreen_check);
+    registerWidgetHelp(fullscreen_check, fullscreen_label, tr("Unchecked"),
+                       tr("Makes the separate Punch Mania LED window frameless and fills the selected monitor."));
+
+    const auto update_options = [mode_combo, size_combo, monitor_combo, fullscreen_check]() {
+      const int mode = mode_combo->currentData().toInt();
+      size_combo->setEnabled(mode != 0);
+      monitor_combo->setEnabled(mode == 3);
+      fullscreen_check->setEnabled(mode == 3);
+    };
+    connect(mode_combo, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
+            [this, mode_combo, update_options](int index) {
+              setIntSettingValue("ArcadeMachine", "PunchMatrixMode", mode_combo->itemData(index).toInt());
+              update_options();
+            });
+    update_options();
+  }
   else if (has_cyber_lead_led)
   {
     using Arcade::JVS::NamcoCyberLead;

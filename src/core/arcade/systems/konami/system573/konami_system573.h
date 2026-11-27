@@ -30,6 +30,15 @@ struct SystemDefinition;
 
 namespace KonamiSystem573 {
 
+inline bool IsPunchMatrixGame(std::string_view serial)
+{
+  return serial == "fghtmn" || serial == "fghtmna" || serial == "fghtmnk" || serial == "fghtmnu" ||
+         serial == "pnchmn" || serial == "pnchmna" || serial == "pnchmn2";
+}
+
+using PunchMatrixPixels = std::array<u8, 64 * 16>;
+std::optional<PunchMatrixPixels> GetPunchMatrixSnapshot();
+
 // System 573 peripherals are decoded inside the PlayStation EXP1 window
 // (physical 0x1F000000-0x1F7FFFFF). Keep the expansion-board window as a
 // separate target: hardware at 0x1F640000 varies by machine configuration.

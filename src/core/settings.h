@@ -233,6 +233,11 @@ struct Settings
   bool arcade_namco_system11_dip_test : 1 = false;
   bool arcade_namco_system11_dip_freeze : 1 = false;
 
+  u8 arcade_punch_matrix_mode = 0;
+  u8 arcade_punch_matrix_size = 2;
+  std::string arcade_punch_matrix_monitor;
+  bool arcade_punch_matrix_borderless_fullscreen : 1 = false;
+
   // Namco System 12 Cyber Lead LED panel: mode 0 off, 1 above game, 2 below game,
   // 3 separate window; size 1 small, 2 medium, 3 large; color 0-8 selects the presentation tint.
   bool arcade_namco_system12_cyber_lead_led_hardware_enabled : 1 = false;
