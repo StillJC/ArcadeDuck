@@ -182,6 +182,20 @@ void SetValue(std::string_view name, s32 value, std::string_view source)
   }
 }
 
+u32 GetActiveMask(std::span<const std::string_view> names)
+{
+  std::lock_guard<std::mutex> lock(s_mutex);
+  u32 mask = 0;
+  for (size_t i = 0; i < std::min<size_t>(names.size(), 32); i++)
+  {
+    const auto it = std::find_if(s_outputs.begin(), s_outputs.end(),
+                                 [name = names[i]](const OutputState& state) { return state.name == name; });
+    if (it != s_outputs.end() && it->value != 0)
+      mask |= (u32(1) << i);
+  }
+  return mask;
+}
+
 void ClearValues()
 {
   std::lock_guard<std::mutex> lock(s_mutex);

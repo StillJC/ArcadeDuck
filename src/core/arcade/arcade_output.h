@@ -5,6 +5,7 @@
 
 #include "core/types.h"
 
+#include <span>
 #include <string_view>
 
 namespace Arcade::Output {
@@ -12,6 +13,8 @@ namespace Arcade::Output {
 void Reset();
 void SetContext(std::string_view game_id, std::string_view system_id);
 void SetValue(std::string_view name, s32 value, std::string_view source = {});
+// Returns the active bits for up to 32 output names in the supplied order.
+u32 GetActiveMask(std::span<const std::string_view> names);
 void ClearValues();
 void Shutdown();
 void ResetStatistics();

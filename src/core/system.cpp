@@ -6583,6 +6583,7 @@ bool System::PresentDisplay(bool skip_present, bool explicit_present)
   {
     ImGuiManager::RenderCabinetOverlays();
     ImGuiManager::RenderBezelOverlay(g_settings.display_bezel_enabled, g_settings.display_bezel_path);
+    ImGuiManager::RenderPunchManiaOverlay();
     FullscreenUI::Render();
     ImGuiManager::RenderTextOverlays();
     ImGuiManager::RenderOSDMessages();

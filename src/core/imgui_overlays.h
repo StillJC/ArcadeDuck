@@ -9,6 +9,7 @@
 
 namespace ImGuiManager {
 void RenderCabinetOverlays();
+void RenderPunchManiaOverlay();
 void RenderTextOverlays();
 void RenderDebugWindows();
 

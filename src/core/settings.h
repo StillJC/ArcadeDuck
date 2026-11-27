@@ -163,6 +163,11 @@ struct Settings
   u16 display_aspect_ratio_custom_numerator = 0;
   u16 display_aspect_ratio_custom_denominator = 0;
   std::string display_bezel_path;
+  u8 display_fighting_mania_overlay = 2;
+  u8 display_fighting_mania_overlay_color = 0;
+  u8 display_fighting_mania_overlay_opacity = 85;
+  u8 display_fighting_mania_overlay_size = 100;
+  bool display_fighting_mania_show_inactive = true;
   s16 display_active_start_offset = 0;
   s16 display_active_end_offset = 0;
   s8 display_line_start_offset = 0;

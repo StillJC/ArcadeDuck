@@ -225,11 +225,19 @@ bool ArcadeControllerBindingWidget::hasDial() const
                      });
 }
 
+bool ArcadeControllerBindingWidget::hasPunchManiaOverlay() const
+{
+  const Arcade::ArcadePortProfile* const profile = m_dialog->getGamePortProfile(m_port_number);
+  return m_dialog->isEditingGameSettings() && m_port_number == 0 && profile &&
+         profile->game_layout_key == "pnchmn";
+}
+
 bool ArcadeControllerBindingWidget::hasAdditionalSettings() const
 {
   const Arcade::ArcadeControllerType type = getType();
   return type == Arcade::ArcadeControllerType::Trackball || type == Arcade::ArcadeControllerType::Lightgun ||
-         type == Arcade::ArcadeControllerType::Driving || type == Arcade::ArcadeControllerType::Turntable || hasDial();
+         type == Arcade::ArcadeControllerType::Driving || type == Arcade::ArcadeControllerType::Turntable || hasDial() ||
+         hasPunchManiaOverlay();
 }
 
 bool ArcadeControllerBindingWidget::usesNativeDevice() const
@@ -703,6 +711,65 @@ void ArcadeControllerBindingWidget::addSettingsPage(QVBoxLayout* layout)
   const Arcade::ArcadeControllerType type = getType();
   if (!hasAdditionalSettings())
     return;
+
+  if (hasPunchManiaOverlay())
+  {
+    QGroupBox* group = new QGroupBox(tr("Cabinet Output Overlay"), this);
+    QFormLayout* form = new QFormLayout(group);
+
+    QComboBox* placement = new QComboBox(group);
+    placement->addItem(tr("Disabled"));
+    placement->addItem(tr("Bezel Area"));
+    placement->addItem(tr("On-Screen Hit Areas"));
+    placement->addItem(tr("Both"));
+    placement->setCurrentIndex(std::clamp(m_dialog->getIntValue("Display", "FightingManiaOverlay", 2), 0, 3));
+    connect(placement, &QComboBox::currentIndexChanged, this, [this](int value) {
+      m_dialog->setIntValue("Display", "FightingManiaOverlay", value);
+    });
+    form->addRow(tr("Overlay Placement"), placement);
+
+    QComboBox* color = new QComboBox(group);
+    color->addItem(tr("Red"));
+    color->addItem(tr("Amber"));
+    color->addItem(tr("Green"));
+    color->addItem(tr("White"));
+    color->setCurrentIndex(std::clamp(m_dialog->getIntValue("Display", "FightingManiaOverlayColor", 0), 0, 3));
+    connect(color, &QComboBox::currentIndexChanged, this, [this](int value) {
+      m_dialog->setIntValue("Display", "FightingManiaOverlayColor", value);
+    });
+    form->addRow(tr("Indicator Color"), color);
+
+    QSpinBox* opacity = new QSpinBox(group);
+    opacity->setRange(10, 100);
+    opacity->setSuffix("%");
+    opacity->setValue(m_dialog->getIntValue("Display", "FightingManiaOverlayOpacity", 85));
+    connect(opacity, QOverload<int>::of(&QSpinBox::valueChanged), this, [this](int value) {
+      m_dialog->setIntValue("Display", "FightingManiaOverlayOpacity", value);
+    });
+    form->addRow(tr("Indicator Opacity"), opacity);
+
+    QSpinBox* size = new QSpinBox(group);
+    size->setRange(50, 150);
+    size->setSuffix("%");
+    size->setValue(m_dialog->getIntValue("Display", "FightingManiaOverlaySize", 100));
+    connect(size, QOverload<int>::of(&QSpinBox::valueChanged), this, [this](int value) {
+      m_dialog->setIntValue("Display", "FightingManiaOverlaySize", value);
+    });
+    form->addRow(tr("Indicator Size"), size);
+
+    QCheckBox* inactive = new QCheckBox(group);
+    inactive->setChecked(m_dialog->getBoolValue("Display", "FightingManiaShowInactive", true));
+    connect(inactive, &QCheckBox::toggled, this, [this](bool enabled) {
+      m_dialog->setBoolValue("Display", "FightingManiaShowInactive", enabled);
+    });
+    form->addRow(tr("Show Inactive Bezel Indicators"), inactive);
+
+    layout->addWidget(group);
+    if (!m_dialog->isGameControlsEditor())
+      layout->addStretch(1);
+    return;
+  }
+
   const std::string section = getConfigSection();
   QGroupBox* group = new QGroupBox(tr("Controller Settings"), this);
   QFormLayout* form = new QFormLayout(group);

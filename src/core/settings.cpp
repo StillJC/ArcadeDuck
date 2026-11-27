@@ -348,6 +348,15 @@ void Settings::Load(SettingsInterface& si, SettingsInterface& controller_si)
   display_force_4_3_for_24bit = si.GetBoolValue("Display", "Force4_3For24Bit", false);
   display_bezel_enabled = si.GetBoolValue("Display", "BezelEnabled", false);
   display_bezel_path = si.GetStringValue("Display", "BezelPath", "");
+  display_fighting_mania_overlay =
+    static_cast<u8>(std::clamp(si.GetIntValue("Display", "FightingManiaOverlay", 2), 0, 3));
+  display_fighting_mania_overlay_color =
+    static_cast<u8>(std::clamp(si.GetIntValue("Display", "FightingManiaOverlayColor", 0), 0, 3));
+  display_fighting_mania_overlay_opacity =
+    static_cast<u8>(std::clamp(si.GetIntValue("Display", "FightingManiaOverlayOpacity", 85), 10, 100));
+  display_fighting_mania_overlay_size =
+    static_cast<u8>(std::clamp(si.GetIntValue("Display", "FightingManiaOverlaySize", 100), 50, 150));
+  display_fighting_mania_show_inactive = si.GetBoolValue("Display", "FightingManiaShowInactive", true);
   display_active_start_offset = static_cast<s16>(si.GetIntValue("Display", "ActiveStartOffset", 0));
   display_active_end_offset = static_cast<s16>(si.GetIntValue("Display", "ActiveEndOffset", 0));
   display_line_start_offset = static_cast<s8>(si.GetIntValue("Display", "LineStartOffset", 0));
@@ -633,6 +642,11 @@ void Settings::Save(SettingsInterface& si, bool ignore_base) const
   si.SetBoolValue("Display", "Force4_3For24Bit", display_force_4_3_for_24bit);
   si.SetBoolValue("Display", "BezelEnabled", display_bezel_enabled);
   si.SetStringValue("Display", "BezelPath", display_bezel_path.c_str());
+  si.SetIntValue("Display", "FightingManiaOverlay", display_fighting_mania_overlay);
+  si.SetIntValue("Display", "FightingManiaOverlayColor", display_fighting_mania_overlay_color);
+  si.SetIntValue("Display", "FightingManiaOverlayOpacity", display_fighting_mania_overlay_opacity);
+  si.SetIntValue("Display", "FightingManiaOverlaySize", display_fighting_mania_overlay_size);
+  si.SetBoolValue("Display", "FightingManiaShowInactive", display_fighting_mania_show_inactive);
   si.SetStringValue("Display", "AspectRatio", GetDisplayAspectRatioName(display_aspect_ratio));
   si.SetStringValue("Display", "Alignment", GetDisplayAlignmentName(display_alignment));
   si.SetStringValue("Display", "Rotation", GetDisplayRotationName(display_rotation));
