@@ -1488,10 +1488,10 @@ controlLayouts:
       - { key: "Down", displayName: "Down", kind: "button" }
       - { key: "Left", displayName: "Left", kind: "button" }
       - { key: "Right", displayName: "Right", kind: "button" }
-      - { key: "Button1", displayName: "Button 1 — Guard", kind: "button" }
-      - { key: "Button2", displayName: "Button 2 — Low Attack", kind: "button" }
-      - { key: "Button3", displayName: "Button 3 — High Attack", kind: "button" }
-      - { key: "Button4", displayName: "Button 4 — Special Attack", kind: "button" }
+      - { key: "Button1", displayName: "Button 1 — Low Attack", kind: "button" }
+      - { key: "Button2", displayName: "Button 2 — High Attack", kind: "button" }
+      - { key: "Button3", displayName: "Button 3 — Special Attack", kind: "button" }
+      - { key: "Button4", displayName: "Button 4 — Guard", kind: "button" }
 
   ghlpanic:
     displayName: "Ghoul Panic / Oh! Bakyuuun"
