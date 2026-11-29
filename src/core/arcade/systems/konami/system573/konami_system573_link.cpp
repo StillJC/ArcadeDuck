@@ -3,16 +3,29 @@
 
 #include "core/arcade/systems/konami/system573/konami_system573_link.h"
 
+#include "core/system.h"
+
 #include "common/log.h"
 
 Log_SetChannel(KonamiSystem573Link);
 
 namespace KonamiSystem573 {
 
+namespace {
+constexpr TickCount LINK_POLL_INTERVAL = System::MASTER_CLOCK / 4000;
+} // namespace
+
 bool CabinetLink::Open(std::string_view session)
 {
   if (!m_bridge.Open(session, this))
     return false;
+
+  if (session == "punchmania2")
+  {
+    m_poll_event = std::make_unique<TimingEvent>("Punch Mania 2 Link", LINK_POLL_INTERVAL, LINK_POLL_INTERVAL,
+                                                &CabinetLink::PollEvent, this);
+    m_poll_event->Deactivate();
+  }
 
   SIO::AttachDevice(this);
   SIO::SetModemInputs(false, true);
@@ -25,6 +38,12 @@ void CabinetLink::Close()
   if (!m_bridge.IsOpen())
     return;
 
+  if (m_poll_event)
+  {
+    m_poll_event->Deactivate();
+    m_poll_event.reset();
+  }
+
   SIO::AttachDevice(nullptr);
   m_bridge.Close();
 }
@@ -36,12 +55,28 @@ void CabinetLink::Reset()
     return;
 
   SIO::SetModemInputs(false, true);
+  if (m_poll_event)
+    m_poll_event->Deactivate();
   m_bridge.Reset();
 }
 
 void CabinetLink::ProcessFrame()
 {
-  m_bridge.ProcessFrame();
+  if (!m_poll_event)
+  {
+    m_bridge.ProcessFrame();
+    return;
+  }
+
+  if (!m_poll_event->IsActive())
+    m_poll_event->Schedule(LINK_POLL_INTERVAL);
+}
+
+void CabinetLink::PollEvent(void* param, TickCount, TickCount)
+{
+  CabinetLink* const link = static_cast<CabinetLink*>(param);
+  link->m_poll_event->Schedule(LINK_POLL_INTERVAL);
+  link->m_bridge.ProcessFrame();
 }
 
 void CabinetLink::OnByteTransmitted(u8 data)

@@ -105,6 +105,7 @@ constexpr u32 BASE_IO_JAMMA = 0x08;
 constexpr u32 BASE_IO_EXTRA_P1 = 0x0c;
 constexpr u32 BASE_IO_EXTRA_P2 = 0x0e;
 constexpr u16 BASE_IO_STATUS_SERIAL_LINE = UINT16_C(0x4000);
+constexpr u16 BASE_IO_STATUS_NETWORK_OFF = UINT16_C(0x1000);
 constexpr u16 BASE_IO_STATUS_STARTUP_CDROM = UINT16_C(0x0008);
 constexpr u16 BANK_CONTROL_ZS01_SDA = UINT16_C(0x0040);
 constexpr u32 CASSETTE_SLOT_COUNT = 2;
@@ -3439,6 +3440,12 @@ static void DriveMainADC(RuntimeState& runtime)
     Cassette& cassette = s_runtime->GetInsertedCassette();
     if (register_offset == 0x04)
     {
+      // Punch Mania 2 checks the active-low network input independently of SIO1.
+      if (s_runtime->peripherals.link_session == "punchmania2" && s_runtime->link.has_value() &&
+          s_runtime->link->HasPeer())
+      {
+        value = static_cast<u16>(value & ~BASE_IO_STATUS_NETWORK_OFF);
+      }
       value = static_cast<u16>(value & ~BASE_IO_STATUS_SERIAL_LINE);
       if (cassette.ReadSerialLine(static_cast<u64>(System::GetGlobalTickCounter())))
         value = static_cast<u16>(value | BASE_IO_STATUS_SERIAL_LINE);
@@ -3949,6 +3956,9 @@ std::optional<SetPeripherals> LoadPeripherals(std::string_view archive_path, std
     }
     peripherals.link_session = "gfdm-" + *session;
   }
+
+  if (game.id == "pnchmn2")
+    peripherals.link_session = "punchmania2";
 
   const auto locate_disc = [&](std::string_view role) {
     DiscImage disc;
@@ -5084,6 +5094,8 @@ void Shutdown()
 
     // The multisession unit and the Martial Beat I/O are attached to SIO by this board; the cabinet link detaches
     // itself when it is destroyed.
+    if (s_runtime->link.has_value() && s_runtime->peripherals.link_session == "punchmania2")
+      s_runtime->link->Close();
     if (s_runtime->msu.has_value() || s_runtime->martial.has_value())
       SIO::AttachDevice(nullptr);
   }

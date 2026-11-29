@@ -43,6 +43,7 @@ public:
   void Close();
   bool IsOpen() const { return static_cast<bool>(m_transport); }
   u8 GetCabinetID() const;
+  bool HasPeer() const { return m_peer_mask != 0; }
 
   // A byte left the transmitter.
   void Transmit(u8 data);

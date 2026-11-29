@@ -5,6 +5,7 @@
 
 #include "core/arcade/arcade_serial_link.h"
 #include "core/sio.h"
+#include "core/timing_event.h"
 #include "core/types.h"
 
 #include <string_view>
@@ -26,6 +27,7 @@ public:
   void Close();
   void Reset();
   void ProcessFrame();
+  bool HasPeer() const { return m_bridge.HasPeer(); }
 
   void OnByteTransmitted(u8 data) override;
   void OnModemOutputsChanged(bool dtr, bool rts) override;
@@ -35,7 +37,10 @@ public:
   u32 GetBitRate() const override;
 
 private:
+  static void PollEvent(void* param, TickCount ticks, TickCount ticks_late);
+
   Arcade::Link::SerialBridge m_bridge;
+  std::unique_ptr<TimingEvent> m_poll_event;
 };
 
 } // namespace KonamiSystem573

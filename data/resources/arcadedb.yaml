@@ -11033,6 +11033,7 @@ games:
     status: "working"
     minPlayers: 1
     maxPlayers: 2
+    supportsSystemLink: true
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
     controls:
       ports:
