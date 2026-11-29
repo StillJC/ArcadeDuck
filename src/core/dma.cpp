@@ -571,7 +571,11 @@ ALWAYS_INLINE_RELEASE void DMA::CompleteTransfer(Channel channel, ChannelState& 
 
 TickCount DMA::GetMaxSliceTicks(TickCount max_slice_size)
 {
-  const TickCount max = Pad::IsTransmitting() ? SLICE_SIZE_WHEN_TRANSMITTING_PAD : max_slice_size;
+  // Software-timed serial loops (pad transfers, the System 573 cassette's DS2401) need the CPU to keep running; a long
+  // slice would stall it for the whole slice at once.
+  const TickCount max = (Pad::IsTransmitting() || KonamiSystem573::IsSecurityOneWireActive()) ?
+                          SLICE_SIZE_WHEN_TRANSMITTING_PAD :
+                          max_slice_size;
   if (!TimingEvents::IsRunningEvents())
     return max;
 

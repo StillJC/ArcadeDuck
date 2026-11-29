@@ -312,6 +312,10 @@ void Reset();
 void Shutdown();
 [[nodiscard]] bool IsActive();
 
+// Whether the game is bit-banging the security cassette's DS2401. Its slot timing comes from CPU polling loops run
+// with interrupts disabled, so DMA must not take the bus from the CPU for long while this is true.
+[[nodiscard]] bool IsSecurityOneWireActive();
+
 // Exchanges the linked cabinets' serial traffic once per frame.
 void ProcessFrame();
 

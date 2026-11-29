@@ -5097,6 +5097,12 @@ bool IsActive()
   return s_runtime.has_value();
 }
 
+bool IsSecurityOneWireActive()
+{
+  return s_runtime.has_value() &&
+         s_runtime->GetInsertedCassette().IsSerialTransactionActive(static_cast<u64>(System::GetGlobalTickCounter()));
+}
+
 bool GameHasMemoryCardReader(const Arcade::Database::GameDefinition& game)
 {
   const std::string* sub_boards = FindGameProperty(game, "subBoards");

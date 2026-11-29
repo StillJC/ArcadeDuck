@@ -74,6 +74,8 @@ public:
   static constexpr u32 PRESENCE_DELAY_US = 30;
   static constexpr u32 PRESENCE_LOW_US = 120;
   static constexpr u32 READ_LOW_US = 30;
+  // Longest host gap between falling edges inside a transaction is the reset pulse plus the presence wait (~1.3 ms).
+  static constexpr u32 LINE_BUSY_US = 2000;
   static constexpr u8 COMMAND_READ_ROM = 0x33;
   static constexpr u8 COMMAND_READ_ROM_LEGACY = 0x0f;
 
@@ -86,6 +88,14 @@ public:
 
   // Level of the line, true when high.
   [[nodiscard]] bool ReadLine(u64 now);
+
+  // Whether the host may be in the middle of a transaction: it is driving the line low, or its last falling edge was
+  // less than LINE_BUSY_US ago. The host times its slots with CPU polling loops, so the emulator must not stall the
+  // CPU for long while this is true.
+  [[nodiscard]] bool IsTransactionActive(u64 now) const
+  {
+    return m_host_low || (now - m_fall_time) < MicrosecondsToTicks(LINE_BUSY_US);
+  }
 
   bool DoState(StateWrapper& sw);
 
@@ -480,6 +490,8 @@ public:
   [[nodiscard]] bool ReadData() const;
   // The 1-Wire line level seen by the host (true = high).
   [[nodiscard]] bool ReadSerialLine(u64 now);
+  // Whether the host is in the middle of a DS2401 transaction (see DS2401::IsTransactionActive()).
+  [[nodiscard]] bool IsSerialTransactionActive(u64 now) const { return m_serial && m_serial->IsTransactionActive(now); }
 
   [[nodiscard]] std::span<const u8> GetImage() const;
   [[nodiscard]] bool IsDirty() const;
