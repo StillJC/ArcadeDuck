@@ -86,6 +86,8 @@ constexpr u32 STREAM_PREAMBLE_BITS = 12; // fill byte plus the preamble's first 
 constexpr u64 STREAM_TRAILING_BITS = 7;
 // The header's 24-bit length count limits the size of a configuration stream.
 constexpr u32 MAX_STREAM_BYTES = static_cast<u32>((0xffffffu + STREAM_TRAILING_BITS + 7) / 8);
+// CRC-32 of the configuration stream DDR Solo Bass Mix (GQ894) uploads.
+constexpr u32 SOLO_BASS_MIX_PROGRAM_CRC = 0xC0D58BCA;
 
 u8 ReverseBits(u8 value)
 {
@@ -387,6 +389,7 @@ void DigitalIOBoard::Reset()
     m_identity.Reset();
   m_identity_pulled_low = false;
   m_state = ConfigState::Unconfigured;
+  m_solo_bass_mix_program = false;
   m_stream.clear();
   m_stream_byte = 0;
   m_stream_bits = 0;
@@ -401,7 +404,7 @@ void DigitalIOBoard::Reset()
   m_mpeg_end = 0;
   m_fpga_control = 0;
   m_mpeg_control.Reset();
-  RestartStream();
+  RestartStream(0);
   m_mpeg_status = 0;
   m_ram_write_address = 0;
   m_ram_read_address = 0;
@@ -438,6 +441,7 @@ void DigitalIOBoard::LogUnsupported(bool write, u32 offset, u16 value) const
 void DigitalIOBoard::BeginReceiving()
 {
   m_state = ConfigState::Receiving;
+  m_solo_bass_mix_program = false;
   m_stream.clear();
   m_stream_byte = 0;
   m_stream_bits = 0;
@@ -468,7 +472,7 @@ void DigitalIOBoard::ParseStreamHeader()
   DEV_LOG("[S573DIO] configuration stream declares {} bits (header {} bits)", length_count, STREAM_PREAMBLE_BITS);
 }
 
-void DigitalIOBoard::ReceiveConfigurationBit(bool bit)
+void DigitalIOBoard::ReceiveConfigurationBit(bool bit, u64 now)
 {
   m_stream_byte = static_cast<u8>((m_stream_byte >> 1) | (bit ? 0x80 : 0x00));
   if (++m_stream_bits < 8)
@@ -487,7 +491,11 @@ void DigitalIOBoard::ReceiveConfigurationBit(bool bit)
   if (m_header_valid && m_stream.size() * 8 >= m_declared_bits)
   {
     m_state = ConfigState::Configured;
-    INFO_LOG("[S573DIO] FPGA configured: {} bytes, crc32 0x{:08X}", m_stream.size(), GetUploadCRC());
+    const u32 crc = GetUploadCRC();
+    m_solo_bass_mix_program = (crc == SOLO_BASS_MIX_PROGRAM_CRC);
+    m_counter_updated = now;
+    INFO_LOG("[S573DIO] FPGA configured: {} bytes, crc32 0x{:08X}{}", m_stream.size(), crc,
+             m_solo_bass_mix_program ? " (Solo Bass Mix program)" : "");
   }
 }
 
@@ -518,7 +526,7 @@ void DigitalIOBoard::WriteRAM(u16 value)
   m_ram_write_address = (m_ram_write_address + 2) & RAM_ADDRESS_MASK;
 }
 
-void DigitalIOBoard::RestartStream()
+void DigitalIOBoard::RestartStream(u64 now)
 {
   m_stream_address = m_mpeg_start;
   m_stream_start = m_mpeg_start;
@@ -530,6 +538,7 @@ void DigitalIOBoard::RestartStream()
   m_frame_counter = 0;
   m_counter_synced = false;
   m_counter_ticks = 0;
+  m_counter_updated = now;
   m_decoder.ResetPlayback();
 }
 
@@ -553,6 +562,14 @@ u16 DigitalIOBoard::DecryptStreamWord(u16 data)
 {
   static constexpr std::array<u8, 16> KEY_ORDER = {{15, 13, 14, 12, 11, 10, 9, 7, 8, 6, 5, 4, 3, 1, 2, 0}};
   static constexpr std::array<u8, 16> KEY3_ORDER = {{7, 0, 6, 1, 5, 2, 4, 3, 3, 4, 2, 5, 1, 6, 0, 7}};
+
+  // The Solo Bass Mix program uses key 1 directly and rotates it left once per word.
+  if (m_solo_bass_mix_program)
+  {
+    data = DecryptCommon(data, m_stream_key1);
+    m_stream_key1 = static_cast<u16>((m_stream_key1 << 1) | (m_stream_key1 >> 15));
+    return data;
+  }
 
   data = DecryptCommon(data, SwapBits(m_stream_key1 ^ m_stream_key2, KEY_ORDER));
   data ^= SwapBits(m_stream_key3, KEY3_ORDER);
@@ -624,7 +641,8 @@ void DigitalIOBoard::GenerateAudioFrame(s32* left, s32* right, u64 now)
 
 void DigitalIOBoard::UpdatePlayCounter(u64 now)
 {
-  if (!m_counter_synced)
+  // Only the Solo Bass Mix program's counter runs before the decoder's first frame sync.
+  if (!m_counter_synced && !m_solo_bass_mix_program)
     return;
   m_counter_ticks += now - m_counter_updated;
   m_counter_updated = now;
@@ -739,6 +757,7 @@ void DigitalIOBoard::WriteRegister(u32 offset, u16 value, u64 now)
       if ((value & 0x3000) != 0x3000)
       {
         m_state = ConfigState::Unconfigured;
+        m_solo_bass_mix_program = false;
         m_stream.clear();
         m_stream_bits = 0;
       }
@@ -750,7 +769,7 @@ void DigitalIOBoard::WriteRegister(u32 offset, u16 value, u64 now)
 
     case REG_CONFIG_DATA:
       if (m_state == ConfigState::Receiving)
-        ReceiveConfigurationBit((value & 0x8000) != 0);
+        ReceiveConfigurationBit((value & 0x8000) != 0, now);
       return;
 
     case REG_RESET_LATCH:
@@ -807,31 +826,31 @@ void DigitalIOBoard::WriteRegister(u32 offset, u16 value, u64 now)
     // Changing a stream address or key restarts the stream from its start with the new keys.
     case REG_MPEG_START_HIGH:
       m_mpeg_start = (m_mpeg_start & 0x0000ffff) | (static_cast<u32>(value) << 16);
-      RestartStream();
+      RestartStream(now);
       return;
     case REG_MPEG_START_LOW:
       m_mpeg_start = (m_mpeg_start & 0xffff0000) | value;
-      RestartStream();
+      RestartStream(now);
       return;
     case REG_MPEG_END_HIGH:
       m_mpeg_end = (m_mpeg_end & 0x0000ffff) | (static_cast<u32>(value) << 16);
-      RestartStream();
+      RestartStream(now);
       return;
     case REG_MPEG_END_LOW:
       m_mpeg_end = (m_mpeg_end & 0xffff0000) | value;
-      RestartStream();
+      RestartStream(now);
       return;
     case REG_MPEG_FRAMES_OR_KEY1:
       m_mpeg_keys[0] = value;
-      RestartStream();
+      RestartStream(now);
       return;
     case REG_MPEG_KEY2:
       m_mpeg_keys[1] = value;
-      RestartStream();
+      RestartStream(now);
       return;
     case REG_MPEG_KEY3:
       m_mpeg_keys[2] = static_cast<u8>(value);
-      RestartStream();
+      RestartStream(now);
       return;
     case REG_MPEG_I2C:
       m_mpeg_control.SetLines((value & 0x2000) != 0, (value & 0x1000) != 0);
@@ -845,9 +864,10 @@ void DigitalIOBoard::WriteRegister(u32 offset, u16 value, u64 now)
       SetStreamControl(value);
       return;
     case REG_PLAY_COUNTER_LOW:
-      // Stops the counter at zero until the decoder's next frame sync.
+      // Restarts the counter at zero. The standard program then holds it until the decoder's next frame sync.
       m_counter_synced = false;
       m_counter_ticks = 0;
+      m_counter_updated = now;
       return;
     case REG_RAM_WRITE_ADDRESS_HIGH:
       m_ram_write_address = (m_ram_write_address & 0x0000ffff) | ((static_cast<u32>(value) << 16) & RAM_ADDRESS_MASK);
@@ -940,6 +960,8 @@ bool DigitalIOBoard::DoState(StateWrapper& sw)
     m_stream.resize(stream_size);
   }
   sw.DoBytes(m_stream.data(), m_stream.size());
+  if (sw.IsReading())
+    m_solo_bass_mix_program = (m_state == ConfigState::Configured && GetUploadCRC() == SOLO_BASS_MIX_PROGRAM_CRC);
   sw.Do(&m_stream_byte);
   sw.Do(&m_stream_bits);
   sw.Do(&m_declared_bits);

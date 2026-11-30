@@ -91,7 +91,8 @@ private:
 // The game stores the encrypted MP3 stream of a song in the DRAM and gives the FPGA its start and end addresses and
 // three keys. While streaming is enabled the FPGA decrypts the stream into the decoder as the decoder asks for data.
 // From the decoder's first frame sync a play counter runs at 44.1 kHz; the game times the chart from it.
-// NOTE: DDR Solo Bass Mix's FPGA program decrypts the stream and runs the counter differently; it is not modelled.
+// DDR Solo Bass Mix uploads an earlier FPGA program: it decrypts with key 1 alone, and its play counter runs from its
+// last reset (stream restart, counter write or first frame sync) instead of waiting for the frame sync.
 //
 // All registers are 16 bits wide and sit on even offsets of the 256-byte window.
 class DigitalIOBoard
@@ -137,14 +138,14 @@ private:
   };
 
   void BeginReceiving();
-  void ReceiveConfigurationBit(bool bit);
+  void ReceiveConfigurationBit(bool bit, u64 now);
   void ParseStreamHeader();
   void LogUnsupported(bool write, u32 offset, u16 value) const;
 
   [[nodiscard]] u16 ReadRAM();
   void WriteRAM(u16 value);
 
-  void RestartStream();
+  void RestartStream(u64 now);
   void SetStreamControl(u16 value);
   void FeedDecoder();
   [[nodiscard]] u16 DecryptStreamWord(u16 data);
@@ -157,6 +158,7 @@ private:
   bool m_has_identity = false;
   bool m_identity_pulled_low = false;
   ConfigState m_state = ConfigState::Unconfigured;
+  bool m_solo_bass_mix_program = false; // derived from the configuration stream
 
   // Configuration stream, bytes assembled from the bits as they are clocked in (least significant bit first).
   std::vector<u8> m_stream;
