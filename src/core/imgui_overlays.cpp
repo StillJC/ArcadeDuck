@@ -512,7 +512,7 @@ void ImGuiManager::RenderPunchManiaOverlay()
     "right bottom lamp",
   }};
   static constexpr std::array<float, 3> row_positions = {{0.503f, 0.673f, 0.841f}};
-  static constexpr std::array<const char*, 6> labels = {{"1", "2", "3", "4", "5", "6"}};
+  static constexpr std::array<const char*, 6> labels = {{"UL", "UR", "ML", "MR", "LL", "LR"}};
   const u32 lamps = Arcade::Output::GetActiveMask(lamp_names);
   const float right = left + width;
   const float right_space = static_cast<float>(window_width) - right;

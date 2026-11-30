@@ -1257,12 +1257,12 @@ controlLayouts:
     controllerType: "arcade"
     joystickMode: "none"
     bindings:
-      - { key: "Button1", displayName: "Top Left", kind: "button" }
-      - { key: "Button2", displayName: "Top Right", kind: "button" }
+      - { key: "Button1", displayName: "Upper Left", kind: "button" }
+      - { key: "Button2", displayName: "Upper Right", kind: "button" }
       - { key: "Button3", displayName: "Middle Left", kind: "button" }
       - { key: "Button4", displayName: "Middle Right", kind: "button" }
-      - { key: "Button5", displayName: "Bottom Left", kind: "button" }
-      - { key: "Button6", displayName: "Bottom Right", kind: "button" }
+      - { key: "Button5", displayName: "Lower Left", kind: "button" }
+      - { key: "Button6", displayName: "Lower Right", kind: "button" }
       - { key: "SelectLeft", displayName: "Select Left", kind: "button" }
       - { key: "SelectRight", displayName: "Select Right", kind: "button" }
 
