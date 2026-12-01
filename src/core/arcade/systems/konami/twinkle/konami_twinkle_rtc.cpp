@@ -389,7 +389,7 @@ void BuildStateImage()
 // The file is replaced atomically, so a failed write leaves the previous contents.
 bool SaveFile(const std::string& path, const void* data, size_t size)
 {
-  const std::string nvram_root(Path::Combine(EmuFolders::DataRoot, "nvram"));
+  const std::string nvram_root(EmuFolders::NVRAM);
   Error error;
   if (!FileSystem::CreateDirectory(nvram_root.c_str(), false, &error) ||
       !FileSystem::CreateDirectory(std::string(Path::GetDirectory(path)).c_str(), false, &error) ||

@@ -1252,7 +1252,7 @@ void InputManager::UpdateHostMouseMode()
 
 bool InputManager::IsUsingRawInput()
 {
-#if defined(_WIN32)
+#if defined(_WIN32) || defined(__linux__)
   return static_cast<bool>(s_input_sources[static_cast<u32>(InputSourceType::RawInput)]);
 #else
   return false;
@@ -1476,6 +1476,8 @@ std::vector<PointerDeviceInfo> InputManager::EnumeratePointerDevices()
 #ifdef _WIN32
   // Raw Input device discovery does not require the event source to be initialized.
   return InputSource::CreateWin32RawInputSource()->EnumeratePointerDevices();
+#elif defined(__linux__)
+  return InputSource::CreateEvdevRawInputSource()->EnumeratePointerDevices();
 #else
   return {};
 #endif
@@ -1557,7 +1559,7 @@ GenericInputBindingMapping InputManager::GetGenericBindingMapping(std::string_vi
 
 bool InputManager::IsInputSourceEnabled(SettingsInterface& si, InputSourceType type)
 {
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__linux__)
   if (type == InputSourceType::RawInput)
   {
     static constexpr const char* sections[] = {
@@ -1611,6 +1613,9 @@ void InputManager::ReloadSources(SettingsInterface& si, std::unique_lock<std::mu
   UpdateInputSourceState(si, settings_lock, InputSourceType::DInput, &InputSource::CreateDInputSource);
   UpdateInputSourceState(si, settings_lock, InputSourceType::XInput, &InputSource::CreateXInputSource);
   UpdateInputSourceState(si, settings_lock, InputSourceType::RawInput, &InputSource::CreateWin32RawInputSource);
+#endif
+#ifdef __linux__
+  UpdateInputSourceState(si, settings_lock, InputSourceType::RawInput, &InputSource::CreateEvdevRawInputSource);
 #endif
   UpdateInputSourceState(si, settings_lock, InputSourceType::SDL, &InputSource::CreateSDLSource);
 

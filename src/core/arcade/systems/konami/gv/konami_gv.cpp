@@ -305,7 +305,7 @@ static bool LoadEEPROM(GVRuntimeState& runtime, Error* error)
 
   if (persistence_changed)
   {
-    const std::string nvram_root(Path::Combine(EmuFolders::DataRoot, "nvram"));
+    const std::string nvram_root(EmuFolders::NVRAM);
     if (!FileSystem::CreateDirectory(nvram_root.c_str(), false) ||
         !FileSystem::CreateDirectory(runtime.persistence_directory.c_str(), false) ||
         !FileSystem::WriteBinaryFile(runtime.eeprom_path.c_str(), runtime.eeprom.data(), runtime.eeprom.size()))
@@ -331,7 +331,7 @@ static void SaveEEPROM(GVRuntimeState& runtime)
 {
   if (!runtime.eeprom_dirty || Arcade::SaveState::IsRestoring())
     return;
-  const std::string nvram_root(Path::Combine(EmuFolders::DataRoot, "nvram"));
+  const std::string nvram_root(EmuFolders::NVRAM);
   if (!FileSystem::CreateDirectory(nvram_root.c_str(), false) ||
       !FileSystem::CreateDirectory(runtime.persistence_directory.c_str(), false) ||
       !FileSystem::WriteBinaryFile(runtime.eeprom_path.c_str(), runtime.eeprom.data(), runtime.eeprom.size()))
@@ -375,7 +375,7 @@ static bool IsSharpFlashFilled(const GVRuntimeState& runtime, u8 value)
 
 static bool WriteSharpFlashPersistence(const GVRuntimeState& runtime, Error* error)
 {
-  const std::string nvram_root(Path::Combine(EmuFolders::DataRoot, "nvram"));
+  const std::string nvram_root(EmuFolders::NVRAM);
   if (!FileSystem::CreateDirectory(nvram_root.c_str(), false) ||
       !FileSystem::CreateDirectory(runtime.persistence_directory.c_str(), false) ||
       !FileSystem::WriteBinaryFile(runtime.sharp_flash_path.c_str(), runtime.sharp_flash.data(),
@@ -481,7 +481,7 @@ static void SaveSharpFlash(GVRuntimeState& runtime)
   if (!runtime.sharp_flash_active || !runtime.sharp_flash_dirty || Arcade::SaveState::IsRestoring())
     return;
 
-  const std::string nvram_root(Path::Combine(EmuFolders::DataRoot, "nvram"));
+  const std::string nvram_root(EmuFolders::NVRAM);
   if (!FileSystem::CreateDirectory(nvram_root.c_str(), false) ||
       !FileSystem::CreateDirectory(runtime.persistence_directory.c_str(), false) ||
       !FileSystem::WriteBinaryFile(runtime.sharp_flash_path.c_str(), runtime.sharp_flash.data(), runtime.sharp_flash.size()))
@@ -809,7 +809,7 @@ static bool PopulateSimpsonsFujitsuFlashFromMedia(GVRuntimeState& runtime, Error
     }
   }
 
-  const std::string nvram_root(Path::Combine(EmuFolders::DataRoot, "nvram"));
+  const std::string nvram_root(EmuFolders::NVRAM);
   if (!FileSystem::CreateDirectory(nvram_root.c_str(), false) ||
       !FileSystem::CreateDirectory(runtime.persistence_directory.c_str(), false))
   {
@@ -907,7 +907,7 @@ static void SaveFujitsuFlash(GVRuntimeState& runtime)
   if (!needs_save)
     return;
 
-  const std::string nvram_root(Path::Combine(EmuFolders::DataRoot, "nvram"));
+  const std::string nvram_root(EmuFolders::NVRAM);
   if (!FileSystem::CreateDirectory(nvram_root.c_str(), false) ||
       !FileSystem::CreateDirectory(runtime.persistence_directory.c_str(), false))
   {
@@ -1209,7 +1209,7 @@ static void SaveTokimekiPrinterPage(GVRuntimeState& runtime)
     return;
   }
 
-  const std::string prints_root = Path::Combine(EmuFolders::DataRoot, "prints");
+  const std::string prints_root = EmuFolders::Prints;
   const std::string prints_directory = Path::Combine(prints_root, runtime.set_name);
   Error error;
   if (!FileSystem::CreateDirectory(prints_root.c_str(), false, &error) ||

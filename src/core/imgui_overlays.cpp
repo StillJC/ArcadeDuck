@@ -1555,6 +1555,20 @@ void SaveStateSelectorUI::SaveCurrentSlot()
   Close();
 }
 
+void SaveStateSelectorUI::LoadSlot(s32 slot)
+{
+  s_current_slot = slot - 1;
+  s_current_slot_global = false;
+  LoadCurrentSlot();
+}
+
+void SaveStateSelectorUI::SaveSlot(s32 slot)
+{
+  s_current_slot = slot - 1;
+  s_current_slot_global = false;
+  SaveCurrentSlot();
+}
+
 void SaveStateSelectorUI::ShowSlotOSDMessage()
 {
   const std::string path = GetCurrentSlotPath();
