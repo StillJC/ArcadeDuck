@@ -35,4 +35,8 @@ bool IsCurrentSlotGlobal();
 void LoadCurrentSlot();
 void SaveCurrentSlot();
 
+/// Selects a per-game slot (1-based) and loads from or saves to it.
+void LoadSlot(s32 slot);
+void SaveSlot(s32 slot);
+
 } // namespace SaveStateSelectorUI

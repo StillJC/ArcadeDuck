@@ -46,13 +46,13 @@ struct BootContext
   const Database::FirmwareDefinition* firmware_definition = nullptr;
   std::string_view region;
   const Database::DisplayDefinition* display = nullptr;
-  std::string data_root;
+  std::string nvram_root;
 };
 
 BootContext BuildBootContext(std::string_view archive_path, const Database::GameDefinition& game,
-                             const Database::SystemDefinition& system, std::string_view data_root);
+                             const Database::SystemDefinition& system, std::string_view nvram_root);
 
-std::string GetPersistentStorageDirectory(std::string_view data_root, std::string_view canonical_game_id);
+std::string GetPersistentStorageDirectory(std::string_view nvram_root, std::string_view canonical_game_id);
 
 class MachineHandler
 {

@@ -1175,7 +1175,7 @@ void CreateMGEXIOBoard(RuntimeState& runtime)
 
   // The battery-backed first 32 KiB of the board RAM are kept with the set's NVRAM.
   runtime.mgexio_backup_path =
-    Path::Combine(Path::Combine(Path::Combine(EmuFolders::DataRoot, "nvram"), runtime.set_name), "mgexio_ram");
+    Path::Combine(Path::Combine(EmuFolders::NVRAM, runtime.set_name), "mgexio_ram");
   const std::span<u8> backup = runtime.mgexio->GetBackupRAM();
   runtime.mgexio_backup_file.SetPath(runtime.mgexio_backup_path);
   runtime.mgexio_backup_file.RecordDiskAbsent();
@@ -1247,7 +1247,7 @@ void CreateExpansionBoard(RuntimeState& runtime)
   {
     // The LED PCB keeps the data games program into it with the set's NVRAM.
     const std::string flash_path =
-      Path::Combine(Path::Combine(Path::Combine(EmuFolders::DataRoot, "nvram"), runtime.set_name), "cl1-leda.ic5");
+      Path::Combine(Path::Combine(EmuFolders::NVRAM, runtime.set_name), "cl1-leda.ic5");
     const std::vector<u8> factory_firmware = Arcade::JVS::NamcoCyberLead::LoadFactoryLEDFirmware();
     runtime.cyberlead.InitializeLEDFlash(std::span<const u8>(factory_firmware), flash_path);
     Arcade::JVS::NamcoCyberLead::SetActive(&runtime.cyberlead);
@@ -1444,7 +1444,7 @@ bool WriteMemMFlashArrayWord(RuntimeState& runtime, u32 word_address, u16 value)
 
 bool LoadMemMProgramFlashPersistence(RuntimeState& runtime, Error* error)
 {
-  const std::string nvram_root(Path::Combine(EmuFolders::DataRoot, "nvram"));
+  const std::string nvram_root(EmuFolders::NVRAM);
   runtime.memm_persistence_directory = Path::Combine(nvram_root, runtime.set_name);
   runtime.memm_flash_path = Path::Combine(runtime.memm_persistence_directory, "28f640j5");
   runtime.memm_flash_dirty = false;
@@ -1478,7 +1478,7 @@ void SaveMemMProgramFlashPersistence(RuntimeState& runtime)
   if (!runtime.memm_flash_dirty || Arcade::SaveState::IsRestoring())
     return;
 
-  const std::string nvram_root(Path::Combine(EmuFolders::DataRoot, "nvram"));
+  const std::string nvram_root(EmuFolders::NVRAM);
   if (!FileSystem::CreateDirectory(nvram_root.c_str(), false) ||
       !FileSystem::CreateDirectory(runtime.memm_persistence_directory.c_str(), false) ||
       !FileSystem::WriteBinaryFile(runtime.memm_flash_path.c_str(), runtime.memm_program_flash.data(),
@@ -1497,7 +1497,7 @@ void SaveMemMProgramFlashPersistence(RuntimeState& runtime)
 
 bool LoadMemNPersistence(RuntimeState& runtime, Error* error)
 {
-  const std::string nvram_root(Path::Combine(EmuFolders::DataRoot, "nvram"));
+  const std::string nvram_root(EmuFolders::NVRAM);
   const std::string persistence_directory = Path::Combine(nvram_root, runtime.set_name);
 
   runtime.nand_ids.clear();
@@ -1546,7 +1546,7 @@ void SaveMemNPersistence(RuntimeState& runtime)
   if (!has_dirty_nand || Arcade::SaveState::IsRestoring())
     return;
 
-  const std::string nvram_root(Path::Combine(EmuFolders::DataRoot, "nvram"));
+  const std::string nvram_root(EmuFolders::NVRAM);
   const std::string persistence_directory = Path::Combine(nvram_root, runtime.set_name);
   if (!FileSystem::CreateDirectory(nvram_root.c_str(), false) ||
       !FileSystem::CreateDirectory(persistence_directory.c_str(), false))

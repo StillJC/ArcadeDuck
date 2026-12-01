@@ -626,6 +626,29 @@ DEFINE_HIDDEN_HOTKEY("SaveStateAndSelectNextSlot", TRANSLATE_NOOP("Hotkeys", "Sa
                 }
               })
 
+#define MAKE_SLOT_HOTKEYS(slot)                                                                                        \
+  DEFINE_HOTKEY("LoadGameState" #slot, TRANSLATE_NOOP("Hotkeys", "Save States"),                                       \
+                TRANSLATE_NOOP("Hotkeys", "Load Game State " #slot), [](s32 pressed) {                                 \
+                  if (!pressed)                                                                                        \
+                    Host::RunOnCPUThread([]() { SaveStateSelectorUI::LoadSlot(slot); });                               \
+                })                                                                                                     \
+  DEFINE_HOTKEY("SaveGameState" #slot, TRANSLATE_NOOP("Hotkeys", "Save States"),                                       \
+                TRANSLATE_NOOP("Hotkeys", "Save Game State " #slot), [](s32 pressed) {                                 \
+                  if (!pressed)                                                                                        \
+                    Host::RunOnCPUThread([]() { SaveStateSelectorUI::SaveSlot(slot); });                               \
+                })
+MAKE_SLOT_HOTKEYS(1)
+MAKE_SLOT_HOTKEYS(2)
+MAKE_SLOT_HOTKEYS(3)
+MAKE_SLOT_HOTKEYS(4)
+MAKE_SLOT_HOTKEYS(5)
+MAKE_SLOT_HOTKEYS(6)
+MAKE_SLOT_HOTKEYS(7)
+MAKE_SLOT_HOTKEYS(8)
+MAKE_SLOT_HOTKEYS(9)
+MAKE_SLOT_HOTKEYS(10)
+#undef MAKE_SLOT_HOTKEYS
+
 DEFINE_HIDDEN_HOTKEY("UndoLoadState", TRANSLATE_NOOP("Hotkeys", "Save States"), TRANSLATE_NOOP("Hotkeys", "Undo Load State"),
               [](s32 pressed) {
                 if (!pressed)
