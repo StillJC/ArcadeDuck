@@ -34,7 +34,7 @@ enum class Control : u8
   MahjongA, MahjongB, MahjongC, MahjongD, MahjongE, MahjongF, MahjongG, MahjongH,
   MahjongI, MahjongJ, MahjongK, MahjongL, MahjongM, MahjongN, MahjongKan, MahjongPon,
   MahjongChi, MahjongReach, MahjongRon, Button7, Button8, TrackballLeft, TrackballRight, TrackballUp,
-  TrackballDown, Effect, Vefx, Count
+  TrackballDown, Effect, Vefx, GunLeft, GunRight, GunUp, GunDown, Count
 };
 
 enum class StickAxis : u8
@@ -95,6 +95,17 @@ struct SliderState
   u32 held_updates = 0;
 };
 
+struct SpeedLeverState
+{
+  bool enabled = false;
+  std::array<u32, 2> pressed_counts = {};
+  float step = 0.05f;
+  float hold_delay = 0.25f;
+  float travel_time = 2.0f;
+  float held_seconds = 0.0f;
+  bool invert = false;
+};
+
 struct PortState
 {
   Arcade::ArcadeControllerType type = Arcade::ArcadeControllerType::None;
@@ -113,6 +124,9 @@ struct PortState
   float lightgun_x = 0.5f;
   float lightgun_y = 0.5f;
   bool lightgun_offscreen = false;
+  bool lightgun_buttons_as_axis = false;
+  bool lightgun_joystick_aim = false;
+  std::array<TrackballButtonAxis, 2> lightgun_button_axes{};
   std::array<bool, 2> controller_bound_axes{};
   float axis_x = 0.0f;
   float axis_y = 0.0f;
@@ -121,6 +135,10 @@ struct PortState
   bool trackball_buttons_as_axis = false;
   std::array<TrackballButtonAxis, 2> trackball_button_axes{};
   std::array<float, static_cast<size_t>(StickAxis::Count)> stick_axes = {0.5f, 0.5f, 0.5f, 0.5f};
+  std::array<std::array<u32, 2>, static_cast<size_t>(StickAxis::Count)> stick_button_counts = {};
+  std::array<float, 2> stick_sensitivity = {1.0f, 1.0f};
+  std::array<bool, 2> stick_invert = {};
+  float stick_deadzone = 0.0f;
   u32 rotary_counter = 0;
   // An arcade port whose layout has a TrackballX axis: a relative dial that turns the rotary counter.
   bool has_dial = false;
@@ -128,8 +146,10 @@ struct PortState
   float steering = 0.5f;
   float steering_axis = 0.5f;
   std::array<u32, 2> steering_button_counts = {};
+  std::array<u32, 4> driving_axis_button_counts = {};
   float throttle_brake = 0.5f;
   float accelerator = 0.0f;
+  SpeedLeverState speed_lever;
   float brake = 0.0f;
   float clutch = 0.0f;
   float steering_deadzone = 0.0f;
@@ -167,7 +187,7 @@ float s_lightgun_viewport_border_y = 0.0f;
 
 std::optional<Control> GetControl(std::string_view key)
 {
-  static constexpr std::array<std::pair<std::string_view, Control>, 57> controls = {{
+  static constexpr std::array<std::pair<std::string_view, Control>, 61> controls = {{
     {"Left", Control::Left}, {"Right", Control::Right}, {"Up", Control::Up}, {"Down", Control::Down},
     {"Button1", Control::Button1}, {"Button2", Control::Button2}, {"Button3", Control::Button3},
     {"Button4", Control::Button4}, {"Button5", Control::Button5}, {"Button6", Control::Button6},
@@ -189,6 +209,8 @@ std::optional<Control> GetControl(std::string_view key)
       {"TrackballLeft", Control::TrackballLeft}, {"TrackballRight", Control::TrackballRight},
     {"TrackballUp", Control::TrackballUp}, {"TrackballDown", Control::TrackballDown},
     {"Effect", Control::Effect}, {"VEFX", Control::Vefx},
+    {"GunLeft", Control::GunLeft}, {"GunRight", Control::GunRight},
+    {"GunUp", Control::GunUp}, {"GunDown", Control::GunDown},
 }};
   for (const auto& [name, control] : controls)
   {
@@ -402,8 +424,8 @@ void OnOperatorDigital(OperatorControl control, s32 value)
   }
 }
 
-s32 GetTrackballButtonDelta(TrackballButtonAxis& axis, s32 direction, float sensitivity, bool invert,
-                            float frame_seconds, float min_speed = 2.0f, float max_speed = 127.0f)
+float GetButtonAxisSpeed(TrackballButtonAxis& axis, s32 direction, float frame_seconds, float min_speed,
+                         float max_speed)
 {
   if (direction != axis.direction)
   {
@@ -418,10 +440,31 @@ s32 GetTrackballButtonDelta(TrackballButtonAxis& axis, s32 direction, float sens
   // Reach full speed after holding a direction for 1 second.
   const float speed = min_speed + (max_speed - min_speed) * std::min(axis.held_seconds, 1.0f);
   axis.held_seconds = std::min(axis.held_seconds + frame_seconds, 1.0f);
-  axis.remainder += static_cast<float>(direction) * speed * sensitivity * (invert ? -1.0f : 1.0f);
+  return static_cast<float>(direction) * speed;
+}
+
+s32 GetTrackballButtonDelta(TrackballButtonAxis& axis, s32 direction, float sensitivity, bool invert,
+                            float frame_seconds, float min_speed = 2.0f, float max_speed = 127.0f)
+{
+  const float speed = GetButtonAxisSpeed(axis, direction, frame_seconds, min_speed, max_speed);
+  if (direction == 0)
+    return 0;
+  axis.remainder += speed * sensitivity * (invert ? -1.0f : 1.0f);
   const s32 delta = static_cast<s32>(axis.remainder);
   axis.remainder -= static_cast<float>(delta);
   return delta;
+}
+
+float GetLightgunButtonPosition(TrackballButtonAxis& axis, float position, s32 direction, float sensitivity,
+                                bool invert, float frame_seconds, bool joystick_aim)
+{
+  const float scale = std::clamp(sensitivity, 0.01f, 5.0f) * (invert ? -1.0f : 1.0f);
+  if (joystick_aim)
+    return std::clamp(0.5f + static_cast<float>(direction) * 0.5f * scale, 0.0f, 1.0f);
+
+  // Relative aim speed is in screen widths/heights per second.
+  const float speed = GetButtonAxisSpeed(axis, direction, frame_seconds, 0.12f, 1.2f);
+  return std::clamp(position + speed * frame_seconds * scale, 0.0f, 1.0f);
 }
 
 void OnAxis(u32 port_index, bool x_axis, float value, bool controller_axis)
@@ -762,10 +805,85 @@ void AddDrivingSteeringButtonBindings(SettingsInterface& si, const std::string& 
   }
 }
 
+void AddDrivingPedalButtonBindings(SettingsInterface& si, const std::string& section, u32 port,
+                                   const char* key, DrivingAxis axis)
+{
+  for (const std::string& binding : si.GetStringList(section.c_str(), key))
+  {
+    AddButtonBinding(binding, [port, axis](s32 value) {
+      std::lock_guard<std::mutex> lock(s_mutex);
+      u32& count = s_ports[port].driving_axis_button_counts[static_cast<size_t>(axis)];
+      if (value > 0)
+        count++;
+      else if (count > 0)
+        count--;
+    });
+  }
+}
+
+s32 GetSpeedLeverDirection(const SpeedLeverState& lever)
+{
+  const s32 direction = static_cast<s32>(lever.pressed_counts[1] != 0) -
+                        static_cast<s32>(lever.pressed_counts[0] != 0);
+  return lever.invert ? -direction : direction;
+}
+
+void OnSpeedLeverButton(u32 port_index, bool increase, s32 value)
+{
+  std::lock_guard<std::mutex> lock(s_mutex);
+  PortState& port = s_ports[port_index];
+  SpeedLeverState& lever = port.speed_lever;
+  const s32 old_direction = GetSpeedLeverDirection(lever);
+  u32& count = lever.pressed_counts[increase ? 1 : 0];
+  if (value > 0)
+    count++;
+  else if (count > 0)
+    count--;
+
+  const s32 direction = GetSpeedLeverDirection(lever);
+  if (direction == old_direction)
+    return;
+
+  lever.held_seconds = 0.0f;
+  if (value > 0 && direction != 0)
+    port.accelerator = std::clamp(port.accelerator + static_cast<float>(direction) * lever.step, 0.0f, 1.0f);
+}
+
+void AddSpeedLeverBindings(SettingsInterface& si, const std::string& section, u32 port)
+{
+  for (const bool increase : {false, true})
+  {
+    const char* key = increase ? "SpeedLeverIncrease" : "SpeedLeverDecrease";
+    for (const std::string& binding : si.GetStringList(section.c_str(), key))
+      AddButtonBinding(binding, [port, increase](s32 value) { OnSpeedLeverButton(port, increase, value); });
+  }
+}
+
+void UpdateSpeedLever(PortState& port, float frame_seconds)
+{
+  SpeedLeverState& lever = port.speed_lever;
+  const s32 direction = GetSpeedLeverDirection(lever);
+  if (direction == 0)
+    return;
+
+  const float delay_remaining = std::max(lever.hold_delay - lever.held_seconds, 0.0f);
+  lever.held_seconds = std::min(lever.held_seconds + frame_seconds, lever.hold_delay);
+  const float motion_seconds = std::max(frame_seconds - delay_remaining, 0.0f);
+  port.accelerator = std::clamp(port.accelerator + static_cast<float>(direction) * motion_seconds / lever.travel_time,
+                                0.0f, 1.0f);
+}
+
 void OnStickAxis(u32 port_index, StickAxis axis, float value)
 {
   std::lock_guard<std::mutex> lock(s_mutex);
-  s_ports[port_index].stick_axes[static_cast<size_t>(axis)] = std::clamp(value, 0.0f, 1.0f);
+  PortState& port = s_ports[port_index];
+  const size_t index = static_cast<size_t>(axis);
+  const size_t component = Arcade::ARCADE_STICK_AXES[index].x_axis ? 0 : 1;
+  const float adjusted = ApplyDrivingAxisAdjustment(value, true, port.stick_deadzone, 1.0f);
+  const float sensitivity = port.stick_sensitivity[component];
+  const float position = port.stick_invert[component] ? 1.0f - adjusted : adjusted;
+  port.stick_axes[index] = (sensitivity == 1.0f) ? position :
+    std::clamp(0.5f + (position - 0.5f) * sensitivity, 0.0f, 1.0f);
 }
 
 void AddStickAxisBindings(SettingsInterface& si, const std::string& section, u32 port, std::string_view key,
@@ -775,6 +893,34 @@ void AddStickAxisBindings(SettingsInterface& si, const std::string& section, u32
   {
     InputManager::AddBinding(NormalizeCenteredControllerAxisBinding(binding),
                              InputAxisEventHandler{[port, axis](float value) { OnStickAxis(port, axis, value); }});
+  }
+}
+
+void AddStickButtonBindings(SettingsInterface& si, const std::string& section, u32 port, StickAxis axis,
+                            const Arcade::ArcadeStickAxisInfo& info)
+{
+  for (const bool positive : {false, true})
+  {
+    for (const std::string& binding : si.GetStringList(section.c_str(), positive ? info.positive : info.negative))
+    {
+      AddButtonBinding(binding, [port, axis, positive](s32 value) {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        PortState& state = s_ports[port];
+        const size_t index = static_cast<size_t>(axis);
+        auto& counts = state.stick_button_counts[index];
+        u32& count = counts[positive ? 1 : 0];
+        if (value > 0)
+          count++;
+        else if (count > 0)
+          count--;
+
+        const s32 direction = static_cast<s32>(counts[1] != 0) - static_cast<s32>(counts[0] != 0);
+        const size_t component = Arcade::ARCADE_STICK_AXES[index].x_axis ? 0 : 1;
+        const float displacement = 0.5f * static_cast<float>(direction) * state.stick_sensitivity[component];
+        state.stick_axes[index] = std::clamp(0.5f + (state.stick_invert[component] ? -displacement : displacement),
+                                             0.0f, 1.0f);
+      });
+    }
   }
 }
 
@@ -812,29 +958,39 @@ void ResyncWindowedPointer(float x, float y)
 void CopyControllerConfiguration(
   SettingsInterface* dest_si, const SettingsInterface& src_si, const Arcade::ArcadeGameControlProfile* target_profile)
 {
-  static constexpr std::array<const char*, 63> binding_keys = {{
+  static constexpr std::array<const char*, 72> binding_keys = {{
     "Up", "Down", "Left", "Right", "Button1", "Button2", "Button3", "Button4", "Button5", "Button6",
     "Button7", "Button8", "Coin", "Start", "TrackballX", "TrackballY", "TrackballLeft", "TrackballRight",
-    "TrackballUp", "TrackballDown", "GunX", "GunY", "Trigger", "Reload", "GSRIncrease",
-    "GSRDecrease", "Steering", "SteeringLeft", "SteeringRight", "Accelerator", "Brake", "Clutch", "GearUp",
+    "TrackballUp", "TrackballDown", "GunX", "GunY", "GunLeft", "GunRight", "GunUp", "GunDown",
+    "Trigger", "Reload", "GSRIncrease",
+    "GSRDecrease", "Steering", "SteeringLeft", "SteeringRight", "Accelerator", "Brake", "Clutch",
+    "AcceleratorButton", "BrakeButton", "ClutchButton", "SpeedLeverDecrease", "SpeedLeverIncrease", "GearUp",
     "GearDown", "Handbrake",
     "View", "Horn", "MusicNext", "MusicPrevious", "Select", "SelectUp", "SelectDown", "SelectLeft",
     "SelectRight", "Enter", "Sensor", "Effect", "VEFX", "VolumeKnob1", "VolumeKnob2", "VolumeKnob3", "VolumeKnob4",
     "VolumeKnob5", "VolumeKnob1Decrease", "VolumeKnob1Increase", "VolumeKnob2Decrease", "VolumeKnob2Increase",
     "VolumeKnob3Decrease", "VolumeKnob3Increase", "VolumeKnob4Decrease", "VolumeKnob4Increase", "VolumeKnob5Decrease",
     "VolumeKnob5Increase"}};
-  static constexpr std::array<const char*, 26> value_keys = {{
+  static constexpr std::array<const char*, 37> value_keys = {{
     "Type", "Layout", "InputMode", "PhysicalDevice", "PhysicalDeviceName", "Screen", "XSensitivity",
     "YSensitivity", "InvertX", "InvertY", "OffscreenReload", "CrosshairEnabled", "CrosshairImagePath", "CrosshairSize",
-    "CrosshairScale", "SindenBorder", "SindenBorderWidth", "UseButtonsAsAxis", "SteeringDeadzone",
+    "CrosshairScale", "SindenBorder", "SindenBorderWidth", "UseButtonsAsAxis", "GunAimMode", "SteeringDeadzone",
     "SteeringSensitivity", "AcceleratorDeadzone", "AcceleratorSensitivity", "BrakeDeadzone", "BrakeSensitivity",
-    "ClutchDeadzone", "ClutchSensitivity"}};
+    "ClutchDeadzone", "ClutchSensitivity", "StickXSensitivity", "StickYSensitivity", "StickInvertX",
+    "StickInvertY", "StickDeadzone", "SpeedLeverStep", "SpeedLeverHoldDelay", "SpeedLeverTravelTime",
+    "SpeedLeverInvert", "DialButtonsAsAxis"}};
 
   for (u32 port = 0; port < Arcade::NUM_ARCADE_CONTROLLER_PORTS; port++)
   {
     const std::string section = std::string("ArcadeControllerPort") + std::to_string(port + 1);
     for (const char* key : binding_keys)
       dest_si->DeleteValue(section.c_str(), key);
+    for (const Arcade::ArcadeStickAxisInfo& axis : Arcade::ARCADE_STICK_AXES)
+    {
+      dest_si->DeleteValue(section.c_str(), axis.key);
+      dest_si->DeleteValue(section.c_str(), axis.negative);
+      dest_si->DeleteValue(section.c_str(), axis.positive);
+    }
     for (const char* key : value_keys)
       dest_si->DeleteValue(section.c_str(), key);
 
@@ -898,6 +1054,24 @@ void CopyControllerConfiguration(
         else if (!native_pointer_axis)
         {
           copy_binding(binding.binding_key.data());
+          if (binding.kind == Arcade::ArcadeControlBindingKind::Axis)
+          {
+            if (const Arcade::ArcadeStickAxisInfo* axis = Arcade::GetArcadeStickAxisInfo(binding.binding_key))
+            {
+              copy_binding(axis->negative);
+              copy_binding(axis->positive);
+            }
+            if (type == Arcade::ArcadeControllerType::Driving)
+            {
+              if (layout_info->layout_key == "aplarail" && binding.binding_key == "Accelerator")
+              {
+                copy_binding("SpeedLeverDecrease");
+                copy_binding("SpeedLeverIncrease");
+              }
+              else if (const char* key = Arcade::GetArcadePedalButtonKey(layout_info->layout_key, binding.binding_key))
+                copy_binding(key);
+            }
+          }
         }
       }
       return true;
@@ -915,7 +1089,9 @@ void CopyControllerConfiguration(
     {
       case Arcade::ArcadeControllerType::Arcade:
         copy_layout_bindings();
-        for (const char* key : {"InputMode", "PhysicalDevice", "PhysicalDeviceName", "XSensitivity", "InvertX"})
+        for (const char* key : {"InputMode", "PhysicalDevice", "PhysicalDeviceName", "XSensitivity", "InvertX",
+                                "UseButtonsAsAxis", "StickXSensitivity", "StickYSensitivity", "StickInvertX",
+                                "StickInvertY", "StickDeadzone", "DialButtonsAsAxis"})
           copy_value(key);
         break;
 
@@ -927,15 +1103,13 @@ void CopyControllerConfiguration(
         copy_layout_bindings();
         for (const char* key : {"UseButtonsAsAxis", "SteeringDeadzone", "SteeringSensitivity",
                                 "AcceleratorDeadzone", "AcceleratorSensitivity", "BrakeDeadzone",
-                                "BrakeSensitivity", "ClutchDeadzone", "ClutchSensitivity"})
+                                "BrakeSensitivity", "ClutchDeadzone", "ClutchSensitivity", "SpeedLeverStep",
+                                "SpeedLeverHoldDelay", "SpeedLeverTravelTime", "SpeedLeverInvert"})
         {
           copy_value(key);
         }
-        if (src_si.GetBoolValue(section.c_str(), "UseButtonsAsAxis", false))
-        {
-          copy_binding("SteeringLeft");
-          copy_binding("SteeringRight");
-        }
+        copy_binding("SteeringLeft");
+        copy_binding("SteeringRight");
         break;
 
       case Arcade::ArcadeControllerType::Trackball:
@@ -953,18 +1127,10 @@ void CopyControllerConfiguration(
         }
 
         copy_value("UseButtonsAsAxis");
-        if (src_si.GetStringValue(section.c_str(), "InputMode", "") != "NativeRawInputDevice")
+        for (const char* key : {"TrackballX", "TrackballY", "TrackballLeft", "TrackballRight", "TrackballUp",
+                                "TrackballDown"})
         {
-          if (src_si.GetBoolValue(section.c_str(), "UseButtonsAsAxis", false))
-          {
-            for (const char* key : {"TrackballLeft", "TrackballRight", "TrackballUp", "TrackballDown"})
-              copy_binding(key);
-          }
-          else
-          {
-            copy_binding("TrackballX");
-            copy_binding("TrackballY");
-          }
+          copy_binding(key);
         }
         break;
       }
@@ -976,12 +1142,9 @@ void CopyControllerConfiguration(
         {
           copy_value(key);
         }
-        if (src_si.GetStringValue(section.c_str(), "InputMode", "") != "NativeRawInputDevice" &&
-            src_si.GetBoolValue(section.c_str(), "UseButtonsAsAxis", false))
-        {
-          copy_binding("TrackballLeft");
-          copy_binding("TrackballRight");
-        }
+        copy_binding("TrackballX");
+        copy_binding("TrackballLeft");
+        copy_binding("TrackballRight");
         break;
 
       case Arcade::ArcadeControllerType::Lightgun:
@@ -994,16 +1157,13 @@ void CopyControllerConfiguration(
 
         for (const char* key : {"InputMode", "PhysicalDevice", "PhysicalDeviceName", "Screen", "XSensitivity",
                                 "YSensitivity", "InvertX", "InvertY", "OffscreenReload", "CrosshairEnabled",
-                                "CrosshairImagePath", "CrosshairScale"})
+                                "CrosshairImagePath", "CrosshairScale", "UseButtonsAsAxis", "GunAimMode"})
         {
           copy_value(key);
         }
 
-        if (src_si.GetStringValue(section.c_str(), "InputMode", "") != "NativeRawInputDevice")
-        {
-          copy_binding("GunX");
-          copy_binding("GunY");
-        }
+        for (const char* key : {"GunX", "GunY", "GunLeft", "GunRight", "GunUp", "GunDown"})
+          copy_binding(key);
 
         if (port == 0)
         {
@@ -1043,10 +1203,13 @@ void RegisterBindings(SettingsInterface& binding_si, SettingsInterface& operator
   const bool same_game = (game_id == s_bound_game_id);
   s_bound_game_id = game_id;
   std::array<u32, Arcade::NUM_ARCADE_CONTROLLER_PORTS> rotary_counters = {};
+  std::array<float, Arcade::NUM_ARCADE_CONTROLLER_PORTS> lever_positions = {};
   std::array<std::vector<SliderState>, Arcade::NUM_ARCADE_CONTROLLER_PORTS> sliders;
   for (u32 port = 0; same_game && port < rotary_counters.size(); port++)
   {
     rotary_counters[port] = s_ports[port].rotary_counter;
+    if (s_ports[port].speed_lever.enabled)
+      lever_positions[port] = s_ports[port].accelerator;
     sliders[port] = std::move(s_ports[port].sliders);
   }
   s_ports = {};
@@ -1123,6 +1286,7 @@ void RegisterBindings(SettingsInterface& binding_si, SettingsInterface& operator
     const Arcade::ArcadeControlLayoutInfo* layout = Arcade::GetArcadeControlLayoutInfo(state.layout);
     if (layout && layout->controller_type != state.type)
       layout = nullptr;
+    state.has_dial = Arcade::HasArcadeDial(layout);
     for (const std::string_view key : {"Up", "Down", "Left", "Right", "Button1", "Button2", "Button3", "Button4",
                             "Button5", "Button6", "Coin", "Start", "Trigger", "Reload", "GSRIncrease",
                             "GSRDecrease", "GearUp", "GearDown", "Handbrake", "View", "Horn", "MusicNext",
@@ -1133,8 +1297,9 @@ void RegisterBindings(SettingsInterface& binding_si, SettingsInterface& operator
                             "MahjongChi", "MahjongReach", "MahjongRon", "TrackballLeft", "TrackballRight",
                             "TrackballUp", "TrackballDown", "Effect", "VEFX"})
     {
-      // Trackball ports bind their direction buttons below, only when they drive the axes.
-      if (state.type == Arcade::ArcadeControllerType::Trackball && key.starts_with("Trackball"))
+      // Pointer and rotary directions are bound below in button mode.
+      if ((state.type == Arcade::ArcadeControllerType::Trackball ||
+           state.type == Arcade::ArcadeControllerType::Turntable || state.has_dial) && key.starts_with("Trackball"))
         continue;
       if (layout && key != "Coin" && key != "Start" &&
           std::none_of(layout->bindings.begin(), layout->bindings.end(),
@@ -1150,21 +1315,45 @@ void RegisterBindings(SettingsInterface& binding_si, SettingsInterface& operator
       AddSliderBindings(si, section, port, *layout, sliders[port]);
     if (state.type == Arcade::ArcadeControllerType::Arcade)
     {
-      AddStickAxisBindings(si, section, port, "LeftStickX", StickAxis::LeftX);
-      AddStickAxisBindings(si, section, port, "LeftStickY", StickAxis::LeftY);
-      AddStickAxisBindings(si, section, port, "RightStickX", StickAxis::RightX);
-      AddStickAxisBindings(si, section, port, "RightStickY", StickAxis::RightY);
-
-      if (layout)
+      if (Arcade::HasArcadeStickAxes(layout))
       {
-        state.has_dial = std::any_of(layout->bindings.begin(), layout->bindings.end(),
-                                     [](const Arcade::ArcadeControlLayoutBindingInfo& binding) {
-                                       return binding.kind == Arcade::ArcadeControlBindingKind::Axis &&
-                                              binding.binding_key == "TrackballX";
-                                     });
+        state.stick_sensitivity = {
+          std::clamp(si.GetIntValue(section.c_str(), "StickXSensitivity", 100) / 100.0f, 0.01f, 5.0f),
+          std::clamp(si.GetIntValue(section.c_str(), "StickYSensitivity", 100) / 100.0f, 0.01f, 5.0f)};
+        state.stick_invert = {si.GetBoolValue(section.c_str(), "StickInvertX", false),
+                              si.GetBoolValue(section.c_str(), "StickInvertY", false)};
+        state.stick_deadzone = std::clamp(si.GetIntValue(section.c_str(), "StickDeadzone", 0) / 100.0f, 0.0f, 0.5f);
+        const bool buttons = si.GetBoolValue(section.c_str(), "UseButtonsAsAxis", false);
+        for (const Arcade::ArcadeControlLayoutBindingInfo& binding : layout->bindings)
+        {
+          const Arcade::ArcadeStickAxisInfo* info = Arcade::GetArcadeStickAxisInfo(binding.binding_key);
+          if (binding.kind != Arcade::ArcadeControlBindingKind::Axis || !info)
+            continue;
+
+          const StickAxis axis = static_cast<StickAxis>(info - Arcade::ARCADE_STICK_AXES.data());
+          if (buttons)
+            AddStickButtonBindings(si, section, port, axis, *info);
+          else
+            AddStickAxisBindings(si, section, port, info->key, axis);
+        }
       }
+
       if (state.has_dial && state.input_mode != "NativeRawInputDevice")
-        AddAxisBindings(si, section, port, "TrackballX", true);
+      {
+        const bool legacy_buttons = si.GetStringValue(section.c_str(), "TrackballX", "").empty() &&
+          (!si.GetStringValue(section.c_str(), "TrackballLeft", "").empty() ||
+           !si.GetStringValue(section.c_str(), "TrackballRight", "").empty());
+        state.trackball_buttons_as_axis = si.GetBoolValue(section.c_str(), "DialButtonsAsAxis", legacy_buttons);
+        if (state.trackball_buttons_as_axis)
+        {
+          AddDigitalBindings(si, section, port, "TrackballLeft");
+          AddDigitalBindings(si, section, port, "TrackballRight");
+        }
+        else
+        {
+          AddAxisBindings(si, section, port, "TrackballX", true);
+        }
+      }
     }
     if (state.type == Arcade::ArcadeControllerType::Trackball)
     {
@@ -1185,25 +1374,85 @@ void RegisterBindings(SettingsInterface& binding_si, SettingsInterface& operator
     {
       state.trackball_buttons_as_axis = state.input_mode != "NativeRawInputDevice" &&
                                         si.GetBoolValue(section.c_str(), "UseButtonsAsAxis", false);
-      if (state.input_mode != "NativeRawInputDevice" && !state.trackball_buttons_as_axis)
+      if (state.trackball_buttons_as_axis)
+      {
+        AddDigitalBindings(si, section, port, "TrackballLeft");
+        AddDigitalBindings(si, section, port, "TrackballRight");
+      }
+      else if (state.input_mode != "NativeRawInputDevice")
+      {
         AddAxisBindings(si, section, port, "TrackballX", true);
+      }
     }
     else if (state.type == Arcade::ArcadeControllerType::Lightgun)
     {
-      AddAxisBindings(si, section, port, "GunX", true);
-      AddAxisBindings(si, section, port, "GunY", false);
+      state.lightgun_buttons_as_axis = state.input_mode == "BoundAxis" &&
+                                      si.GetBoolValue(section.c_str(), "UseButtonsAsAxis", false);
+      if (state.lightgun_buttons_as_axis)
+      {
+        state.lightgun_joystick_aim = si.GetStringValue(section.c_str(), "GunAimMode", "Relative") == "Joystick";
+        for (const std::string_view key : {"GunLeft", "GunRight", "GunUp", "GunDown"})
+          AddDigitalBindings(si, section, port, key);
+      }
+      else
+      {
+        AddAxisBindings(si, section, port, "GunX", true);
+        AddAxisBindings(si, section, port, "GunY", false);
+      }
     }
     else if (state.type == Arcade::ArcadeControllerType::Driving)
     {
-      AddDrivingAxisBindings(si, section, port, "Steering", DrivingAxis::Steering);
-      if (si.GetBoolValue(section.c_str(), "UseButtonsAsAxis", false))
+      const bool use_buttons_as_axis = si.GetBoolValue(section.c_str(), "UseButtonsAsAxis", false);
+      if (layout && layout->layout_key == "aplarail")
+      {
+        if (use_buttons_as_axis)
+        {
+          state.speed_lever.enabled = true;
+          state.speed_lever.step = std::clamp(si.GetIntValue(section.c_str(), "SpeedLeverStep", 5), 1, 25) / 100.0f;
+          state.speed_lever.hold_delay =
+            std::clamp(si.GetIntValue(section.c_str(), "SpeedLeverHoldDelay", 250), 0, 1000) / 1000.0f;
+          state.speed_lever.travel_time =
+            std::clamp(si.GetIntValue(section.c_str(), "SpeedLeverTravelTime", 2000), 250, 5000) / 1000.0f;
+          state.speed_lever.invert = si.GetBoolValue(section.c_str(), "SpeedLeverInvert", false);
+          state.accelerator = lever_positions[port];
+          AddSpeedLeverBindings(si, section, port);
+        }
+        else
+        {
+          AddDrivingAxisBindings(si, section, port, "Accelerator", DrivingAxis::Accelerator);
+        }
+        continue;
+      }
+      if (use_buttons_as_axis)
       {
         AddDrivingSteeringButtonBindings(si, section, port, "SteeringLeft", false);
         AddDrivingSteeringButtonBindings(si, section, port, "SteeringRight", true);
       }
-      AddDrivingAxisBindings(si, section, port, "Accelerator", DrivingAxis::Accelerator);
-      AddDrivingAxisBindings(si, section, port, "Brake", DrivingAxis::Brake);
-      AddDrivingAxisBindings(si, section, port, "Clutch", DrivingAxis::Clutch);
+      else
+      {
+        AddDrivingAxisBindings(si, section, port, "Steering", DrivingAxis::Steering);
+      }
+
+      const auto add_pedal_bindings = [&](const char* key, DrivingAxis axis) {
+        if (layout && std::none_of(layout->bindings.begin(), layout->bindings.end(),
+                                  [key](const Arcade::ArcadeControlLayoutBindingInfo& binding) {
+                                    return binding.kind == Arcade::ArcadeControlBindingKind::Axis &&
+                                           binding.binding_key == key;
+                                  }))
+        {
+          return;
+        }
+
+        const char* button_key = use_buttons_as_axis && layout ?
+          Arcade::GetArcadePedalButtonKey(layout->layout_key, key) : nullptr;
+        if (button_key)
+          AddDrivingPedalButtonBindings(si, section, port, button_key, axis);
+        else
+          AddDrivingAxisBindings(si, section, port, key, axis);
+      };
+      add_pedal_bindings("Accelerator", DrivingAxis::Accelerator);
+      add_pedal_bindings("Brake", DrivingAxis::Brake);
+      add_pedal_bindings("Clutch", DrivingAxis::Clutch);
     }
     if (state.input_mode == "NativeRawInputDevice" &&
         (state.type == Arcade::ArcadeControllerType::Trackball ||
@@ -1283,11 +1532,11 @@ float GetAnalogValue(u32 port, std::string_view key)
   if (key == "Steering")
     return state.steering;
   if (key == "Accelerator")
-    return state.accelerator;
+    return state.driving_axis_button_counts[static_cast<size_t>(DrivingAxis::Accelerator)] ? 1.0f : state.accelerator;
   if (key == "Brake")
-    return state.brake;
+    return state.driving_axis_button_counts[static_cast<size_t>(DrivingAxis::Brake)] ? 1.0f : state.brake;
   if (key == "Clutch")
-    return state.clutch;
+    return state.driving_axis_button_counts[static_cast<size_t>(DrivingAxis::Clutch)] ? 1.0f : state.clutch;
 
   return 0.0f;
 }
@@ -1355,7 +1604,28 @@ void Update()
   {
     PortState& state = s_ports[port];
     UpdateSliders(state);
-    if (state.type == Arcade::ArcadeControllerType::Turntable && state.input_mode != "NativeRawInputDevice")
+    if (state.speed_lever.enabled)
+      UpdateSpeedLever(state, frame_seconds);
+    if (state.lightgun_buttons_as_axis && port < (Konami::IsGQActive() ? 3U : 2U))
+    {
+      const s32 x = static_cast<s32>(IsPressed(state, Control::GunRight)) -
+                    static_cast<s32>(IsPressed(state, Control::GunLeft));
+      const s32 y = static_cast<s32>(IsPressed(state, Control::GunDown)) -
+                    static_cast<s32>(IsPressed(state, Control::GunUp));
+      state.lightgun_x = GetLightgunButtonPosition(state.lightgun_button_axes[0], state.lightgun_x, x,
+                                                   state.x_sensitivity, state.invert_x, frame_seconds,
+                                                   state.lightgun_joystick_aim);
+      state.lightgun_y = GetLightgunButtonPosition(state.lightgun_button_axes[1], state.lightgun_y, y,
+                                                   state.y_sensitivity, state.invert_y, frame_seconds,
+                                                   state.lightgun_joystick_aim);
+      state.lightgun_offscreen = false;
+      if (Konami::IsGQActive())
+        Konami::SetGQLightgunPosition(port, state.lightgun_x, state.lightgun_y);
+      else
+        Konami::SetGVLightgunPosition(port, state.lightgun_x, state.lightgun_y);
+    }
+    if ((state.type == Arcade::ArcadeControllerType::Turntable || state.has_dial) &&
+        state.input_mode != "NativeRawInputDevice")
     {
       s32 delta;
       if (state.trackball_buttons_as_axis)
@@ -1371,21 +1641,6 @@ void Update()
                                  (state.invert_x ? -ROTARY_AXIS_SCALE : ROTARY_AXIS_SCALE));
       }
       state.rotary_counter += static_cast<u32>(delta);
-    }
-
-    if (state.has_dial)
-    {
-      // Arcade dials turn with the bound axis or a raw device, and with the TrackballLeft/Right buttons.
-      const s32 direction = static_cast<s32>(IsPressed(state, Control::TrackballRight)) -
-                            static_cast<s32>(IsPressed(state, Control::TrackballLeft));
-      const s32 button_delta =
-        GetTrackballButtonDelta(state.trackball_button_axes[0], direction, state.x_sensitivity, state.invert_x,
-                                frame_seconds, ROTARY_BUTTON_MIN_SPEED, ROTARY_AXIS_SCALE);
-      const s32 axis_delta = (state.input_mode == "NativeRawInputDevice") ?
-                               0 :
-                               static_cast<s32>(state.axis_x * state.x_sensitivity *
-                                                (state.invert_x ? -ROTARY_AXIS_SCALE : ROTARY_AXIS_SCALE));
-      state.rotary_counter += static_cast<u32>(button_delta + axis_delta);
     }
 
     if (state.type == Arcade::ArcadeControllerType::Trackball && state.input_mode != "NativeRawInputDevice")

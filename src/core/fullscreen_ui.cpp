@@ -3272,13 +3272,15 @@ void FullscreenUI::DrawEmulationSettingsPage()
 
 void FullscreenUI::CopyArcadeInputConfiguration(SettingsInterface* dest_si, const SettingsInterface& src_si)
 {
-  static constexpr std::array<const char*, 61> binding_keys = {{
+  static constexpr std::array<const char*, 72> binding_keys = {{
     "Up",          "Down",          "Left",         "Right",       "Button1",       "Button2",
     "Button3",     "Button4",       "Button5",      "Button6",     "Button7",       "Button8",
     "Coin",        "Start",
     "TrackballX",  "TrackballY",    "TrackballLeft", "TrackballRight", "TrackballUp", "TrackballDown",
-    "GunX",        "GunY",          "Trigger",      "Reload",
+    "GunX",        "GunY",          "GunLeft",      "GunRight",    "GunUp", "GunDown", "Trigger", "Reload",
     "GSRIncrease", "GSRDecrease",   "Steering",     "Accelerator", "Brake",         "Clutch",
+    "SteeringLeft", "SteeringRight", "AcceleratorButton", "BrakeButton", "ClutchButton",
+    "SpeedLeverDecrease", "SpeedLeverIncrease",
     "GearUp",      "GearDown",      "Handbrake",    "View",        "Horn",          "MusicNext",
     "MusicPrevious", "Select",      "SelectUp",     "SelectDown",  "SelectLeft",    "SelectRight",
     "Enter",       "Sensor",        "Effect",       "VEFX",        "VolumeKnob1",   "VolumeKnob2",
@@ -3287,10 +3289,14 @@ void FullscreenUI::CopyArcadeInputConfiguration(SettingsInterface* dest_si, cons
     "VolumeKnob3Decrease", "VolumeKnob3Increase", "VolumeKnob4Decrease", "VolumeKnob4Increase",
     "VolumeKnob5Decrease", "VolumeKnob5Increase",
   }};
-  static constexpr std::array<const char*, 17> value_keys = {{
+  static constexpr std::array<const char*, 36> value_keys = {{
     "Type", "Layout", "InputMode", "PhysicalDevice", "PhysicalDeviceName", "Screen", "XSensitivity", "YSensitivity",
     "InvertX", "InvertY", "OffscreenReload", "CrosshairEnabled", "CrosshairImagePath", "CrosshairScale",
-    "SindenBorder", "SindenBorderWidth", "UseButtonsAsAxis",
+    "SindenBorder", "SindenBorderWidth", "UseButtonsAsAxis", "GunAimMode",
+    "StickXSensitivity", "StickYSensitivity", "StickInvertX", "StickInvertY", "StickDeadzone",
+    "SteeringDeadzone", "SteeringSensitivity", "AcceleratorDeadzone", "AcceleratorSensitivity",
+    "BrakeDeadzone", "BrakeSensitivity", "ClutchDeadzone", "ClutchSensitivity",
+    "SpeedLeverStep", "SpeedLeverHoldDelay", "SpeedLeverTravelTime", "SpeedLeverInvert", "DialButtonsAsAxis",
   }};
 
   for (u32 port = 0; port < Arcade::NUM_ARCADE_CONTROLLER_PORTS; port++)
@@ -3299,6 +3305,12 @@ void FullscreenUI::CopyArcadeInputConfiguration(SettingsInterface* dest_si, cons
     dest_si->RemoveSection(section);
     for (const char* key : binding_keys)
       dest_si->CopyStringListValue(src_si, section, key);
+    for (const Arcade::ArcadeStickAxisInfo& axis : Arcade::ARCADE_STICK_AXES)
+    {
+      dest_si->CopyStringListValue(src_si, section, axis.key);
+      dest_si->CopyStringListValue(src_si, section, axis.negative);
+      dest_si->CopyStringListValue(src_si, section, axis.positive);
+    }
     for (const char* key : value_keys)
       dest_si->CopyStringValue(src_si, section, key);
   }
@@ -3444,13 +3456,40 @@ static const Arcade::ArcadeControlLayoutInfo* GetConfiguredArcadeLayout(Settings
   return Arcade::GetArcadeControlLayoutInfo(layout);
 }
 
+static bool GetDefaultDialButtonsAsAxis(SettingsInterface* bsi, const char* section)
+{
+  return bsi->GetTinyStringValue(section, "TrackballX", "").empty() &&
+         (!bsi->GetTinyStringValue(section, "TrackballLeft", "").empty() ||
+          !bsi->GetTinyStringValue(section, "TrackballRight", "").empty());
+}
+
 static void DrawArcadePortBindings(SettingsInterface* bsi, u32 port, Arcade::ArcadeControllerType type,
                                    const Arcade::ArcadeControlLayoutInfo* layout)
 {
   const TinyString section = TinyString::from_format("ArcadeControllerPort{}", port + 1);
+  const bool native_input =
+    bsi->GetTinyStringValue(section, "InputMode", "BoundAxis") == "NativeRawInputDevice";
   const bool use_buttons_as_axis =
-    type == Arcade::ArcadeControllerType::Driving &&
-    FullscreenUI::GetEffectiveBoolSetting(bsi, section, "UseButtonsAsAxis", false);
+    bsi->GetBoolValue(section, "UseButtonsAsAxis", false);
+  const bool has_dial = type == Arcade::ArcadeControllerType::Arcade && Arcade::HasArcadeDial(layout);
+  const bool dial_buttons = has_dial && bsi->GetBoolValue(
+    section, "DialButtonsAsAxis", GetDefaultDialButtonsAsAxis(bsi, section));
+  const auto draw_pointer_axis = [&](const char* key, std::string_view name, bool x_axis) {
+    if (native_input)
+      return;
+    if (!use_buttons_as_axis)
+    {
+      FullscreenUI::DrawInputBindingButton(bsi, InputBindingInfo::Type::Axis, section, key, name.data(), nullptr, true);
+      return;
+    }
+    const bool gun = type == Arcade::ArcadeControllerType::Lightgun;
+    const char* negative = gun ? (x_axis ? "GunLeft" : "GunUp") : (x_axis ? "TrackballLeft" : "TrackballUp");
+    const char* positive = gun ? (x_axis ? "GunRight" : "GunDown") : (x_axis ? "TrackballRight" : "TrackballDown");
+    FullscreenUI::DrawInputBindingButton(bsi, InputBindingInfo::Type::Button, section, negative,
+                                         SmallString::from_format("{} {}", name, x_axis ? "Left" : "Up").c_str(), nullptr);
+    FullscreenUI::DrawInputBindingButton(bsi, InputBindingInfo::Type::Button, section, positive,
+                                         SmallString::from_format("{} {}", name, x_axis ? "Right" : "Down").c_str(), nullptr);
+  };
   bool has_coin = false;
   bool has_start = false;
   const char* driving_coin_label = nullptr;
@@ -3473,6 +3512,12 @@ static void DrawArcadePortBindings(SettingsInterface* bsi, u32 port, Arcade::Arc
         continue;
       }
 
+      if (has_dial && (binding.binding_key == "TrackballX" || binding.binding_key == "TrackballLeft" ||
+                       binding.binding_key == "TrackballRight"))
+      {
+        if (native_input || ((binding.binding_key == "TrackballX") == dial_buttons))
+          continue;
+      }
       const InputBindingInfo::Type binding_type =
         binding.kind == Arcade::ArcadeControlBindingKind::Axis ? InputBindingInfo::Type::Axis :
                                                                  InputBindingInfo::Type::Button;
@@ -3484,12 +3529,20 @@ static void DrawArcadePortBindings(SettingsInterface* bsi, u32 port, Arcade::Arc
         FullscreenUI::DrawInputBindingButton(bsi, InputBindingInfo::Type::Button, section, (key + "Increase").c_str(),
                                              SmallString::from_format("{} +", binding.display_name).c_str(), nullptr);
       }
+      else if ((type == Arcade::ArcadeControllerType::Trackball &&
+                (binding.binding_key == "TrackballX" || binding.binding_key == "TrackballY")) ||
+               (type == Arcade::ArcadeControllerType::Lightgun &&
+                (binding.binding_key == "GunX" || binding.binding_key == "GunY")))
+      {
+        draw_pointer_axis(binding.binding_key.data(), binding.display_name,
+                          binding.binding_key == "TrackballX" || binding.binding_key == "GunX");
+      }
       else if (type == Arcade::ArcadeControllerType::Turntable && binding.binding_key == "TrackballX")
       {
-        if (FullscreenUI::GetEffectiveTinyStringSetting(bsi, section, "InputMode", "BoundAxis") == "NativeRawInputDevice")
+        if (bsi->GetTinyStringValue(section, "InputMode", "BoundAxis") == "NativeRawInputDevice")
           continue;
 
-        if (FullscreenUI::GetEffectiveBoolSetting(bsi, section, "UseButtonsAsAxis", false))
+        if (bsi->GetBoolValue(section, "UseButtonsAsAxis", false))
         {
           FullscreenUI::DrawInputBindingButton(bsi, InputBindingInfo::Type::Button, section, "TrackballLeft",
                                                "Counterclockwise", nullptr);
@@ -3502,16 +3555,42 @@ static void DrawArcadePortBindings(SettingsInterface* bsi, u32 port, Arcade::Arc
                                                binding.display_name.data(), nullptr, true);
         }
       }
-      else if (type == Arcade::ArcadeControllerType::Driving && binding.binding_key == "Steering")
+      else if (type == Arcade::ArcadeControllerType::Arcade && use_buttons_as_axis &&
+               binding.kind == Arcade::ArcadeControlBindingKind::Axis &&
+               Arcade::GetArcadeStickAxisInfo(binding.binding_key))
       {
-        FullscreenUI::DrawInputBindingButton(bsi, binding_type, section, binding.binding_key.data(),
-                                             binding.display_name.data(), nullptr, true);
-        if (use_buttons_as_axis)
+        const Arcade::ArcadeStickAxisInfo& axis = *Arcade::GetArcadeStickAxisInfo(binding.binding_key);
+        FullscreenUI::DrawInputBindingButton(bsi, InputBindingInfo::Type::Button, section, axis.negative,
+          SmallString::from_format("{} {}", binding.display_name, axis.x_axis ? "Left" : "Up").c_str(), nullptr);
+        FullscreenUI::DrawInputBindingButton(bsi, InputBindingInfo::Type::Button, section, axis.positive,
+          SmallString::from_format("{} {}", binding.display_name, axis.x_axis ? "Right" : "Down").c_str(), nullptr);
+      }
+      else if (type == Arcade::ArcadeControllerType::Driving && use_buttons_as_axis &&
+               binding.kind == Arcade::ArcadeControlBindingKind::Axis)
+      {
+        if (binding.binding_key == "Steering")
         {
           FullscreenUI::DrawInputBindingButton(bsi, InputBindingInfo::Type::Button, section, "SteeringLeft",
                                                "Steering Left", nullptr);
           FullscreenUI::DrawInputBindingButton(bsi, InputBindingInfo::Type::Button, section, "SteeringRight",
                                                "Steering Right", nullptr);
+        }
+        else if (layout->layout_key == "aplarail" && binding.binding_key == "Accelerator")
+        {
+          FullscreenUI::DrawInputBindingButton(bsi, InputBindingInfo::Type::Button, section, "SpeedLeverIncrease",
+                                               FSUI_CSTR("Speed Lever Increase"), nullptr);
+          FullscreenUI::DrawInputBindingButton(bsi, InputBindingInfo::Type::Button, section, "SpeedLeverDecrease",
+                                               FSUI_CSTR("Speed Lever Decrease"), nullptr);
+        }
+        else if (const char* key = Arcade::GetArcadePedalButtonKey(layout->layout_key, binding.binding_key))
+        {
+          FullscreenUI::DrawInputBindingButton(bsi, InputBindingInfo::Type::Button, section, key,
+                                               binding.display_name.data(), nullptr);
+        }
+        else
+        {
+          FullscreenUI::DrawInputBindingButton(bsi, binding_type, section, binding.binding_key.data(),
+                                               binding.display_name.data(), nullptr, true);
         }
       }
       else
@@ -3523,10 +3602,8 @@ static void DrawArcadePortBindings(SettingsInterface* bsi, u32 port, Arcade::Arc
   }
   else if (type == Arcade::ArcadeControllerType::Trackball)
   {
-    FullscreenUI::DrawInputBindingButton(bsi, InputBindingInfo::Type::Axis, section, "TrackballX", "Trackball X",
-                                         nullptr, true);
-    FullscreenUI::DrawInputBindingButton(bsi, InputBindingInfo::Type::Axis, section, "TrackballY", "Trackball Y",
-                                         nullptr, true);
+    draw_pointer_axis("TrackballX", "Trackball X", true);
+    draw_pointer_axis("TrackballY", "Trackball Y", false);
     FullscreenUI::DrawInputBindingButton(bsi, InputBindingInfo::Type::Button, section, "Button1",
                                          "Left Action / Select", nullptr);
     FullscreenUI::DrawInputBindingButton(bsi, InputBindingInfo::Type::Button, section, "Button2",
@@ -3534,10 +3611,8 @@ static void DrawArcadePortBindings(SettingsInterface* bsi, u32 port, Arcade::Arc
   }
   else if (type == Arcade::ArcadeControllerType::Lightgun)
   {
-    FullscreenUI::DrawInputBindingButton(bsi, InputBindingInfo::Type::Axis, section, "GunX", "Gun X", nullptr,
-                                         true);
-    FullscreenUI::DrawInputBindingButton(bsi, InputBindingInfo::Type::Axis, section, "GunY", "Gun Y", nullptr,
-                                         true);
+    draw_pointer_axis("GunX", "Gun X", true);
+    draw_pointer_axis("GunY", "Gun Y", false);
     FullscreenUI::DrawInputBindingButton(bsi, InputBindingInfo::Type::Button, section, "Trigger", "Trigger", nullptr);
     FullscreenUI::DrawInputBindingButton(bsi, InputBindingInfo::Type::Button, section, "Reload", "Reload", nullptr);
   }
@@ -3735,28 +3810,83 @@ void FullscreenUI::DrawControlsSettingsPage()
                        });
     }
 
-    if (type == Arcade::ArcadeControllerType::Driving && layout)
+    if (type == Arcade::ArcadeControllerType::Arcade && Arcade::HasArcadeStickAxes(layout))
     {
-      const bool has_steering = std::any_of(
-        layout->bindings.begin(), layout->bindings.end(), [](const Arcade::ArcadeControlLayoutBindingInfo& binding) {
-          return binding.kind == Arcade::ArcadeControlBindingKind::Axis && binding.binding_key == "Steering";
-        });
-      if (has_steering)
+      DrawToggleSetting(bsi, FSUI_ICONSTR(ICON_FA_KEYBOARD, "Use Buttons as Axis"),
+                        FSUI_CSTR("Uses directional buttons for analog sticks. Release to return to center."),
+                        section, "UseButtonsAsAxis", false, true, false);
+      DrawIntRangeSetting(bsi, FSUI_ICONSTR(ICON_FA_ARROWS_ALT_H, "Stick X Sensitivity"), nullptr, section,
+                          "StickXSensitivity", 100, 1, 500, "%d%%");
+      DrawIntRangeSetting(bsi, FSUI_ICONSTR(ICON_FA_ARROWS_ALT_V, "Stick Y Sensitivity"), nullptr, section,
+                          "StickYSensitivity", 100, 1, 500, "%d%%");
+      DrawToggleSetting(bsi, FSUI_ICONSTR(ICON_FA_EXCHANGE_ALT, "Invert Stick X"), nullptr, section,
+                        "StickInvertX", false, true, false);
+      DrawToggleSetting(bsi, FSUI_ICONSTR(ICON_FA_EXCHANGE_ALT, "Invert Stick Y"), nullptr, section,
+                        "StickInvertY", false, true, false);
+      if (!bsi->GetBoolValue(section, "UseButtonsAsAxis", false))
       {
-        DrawToggleSetting(bsi, FSUI_ICONSTR(ICON_FA_KEYBOARD, "Use Buttons as Axis"),
-                          FSUI_CSTR("Adds Steering Left and Steering Right bindings for keyboard or digital controller input."),
-                          section, "UseButtonsAsAxis", false, true, false);
+        DrawIntRangeSetting(bsi, FSUI_ICONSTR(ICON_FA_GAMEPAD, "Stick Deadzone"), nullptr, section,
+                            "StickDeadzone", 0, 0, 50, "%d%%");
       }
     }
 
+    if (type == Arcade::ArcadeControllerType::Driving && layout)
+    {
+      const auto has_axis = [layout](std::string_view key) {
+        return std::any_of(layout->bindings.begin(), layout->bindings.end(),
+                           [key](const Arcade::ArcadeControlLayoutBindingInfo& binding) {
+                             return binding.kind == Arcade::ArcadeControlBindingKind::Axis && binding.binding_key == key;
+                           });
+      };
+      const bool speed_lever = layout->layout_key == "aplarail";
+      const bool digital_lever = speed_lever && bsi->GetBoolValue(section, "UseButtonsAsAxis", false);
+      if (has_axis("Steering") || has_axis("Accelerator") || has_axis("Brake") || has_axis("Clutch"))
+      {
+        DrawToggleSetting(bsi, FSUI_ICONSTR(ICON_FA_KEYBOARD, "Use Buttons as Axis"),
+                          speed_lever ? FSUI_CSTR("Tap to adjust the lever; hold to move continuously. Release to retain the position.") :
+                                        FSUI_CSTR("Uses digital steering and pedal bindings instead of mapped analog axes."),
+                          section, "UseButtonsAsAxis", false, true, false);
+      }
+      const auto draw_adjustments = [&](const char* deadzone_title, const char* deadzone_key,
+                                        const char* sensitivity_title, const char* sensitivity_key) {
+        DrawIntRangeSetting(bsi, deadzone_title, nullptr, section, deadzone_key, 0, 0, 50, "%d%%");
+        DrawIntRangeSetting(bsi, sensitivity_title, nullptr, section, sensitivity_key, 100, 1, 500, "%d%%");
+      };
+      if (has_axis("Steering"))
+        draw_adjustments(FSUI_CSTR("Steering Deadzone"), "SteeringDeadzone",
+                         FSUI_CSTR("Steering Sensitivity"), "SteeringSensitivity");
+      if (has_axis("Accelerator") && !digital_lever)
+        draw_adjustments(speed_lever ? FSUI_CSTR("Speed Lever Deadzone") : FSUI_CSTR("Accelerator Deadzone"),
+                         "AcceleratorDeadzone",
+                         speed_lever ? FSUI_CSTR("Speed Lever Sensitivity") : FSUI_CSTR("Accelerator Sensitivity"),
+                         "AcceleratorSensitivity");
+      if (digital_lever)
+      {
+        DrawIntRangeSetting(bsi, FSUI_CSTR("Lever Step Size"), nullptr, section, "SpeedLeverStep", 5, 1, 25, "%d%%");
+        DrawIntRangeSetting(bsi, FSUI_CSTR("Lever Hold Delay"), nullptr, section, "SpeedLeverHoldDelay", 250, 0, 1000,
+                            "%d ms");
+        DrawIntRangeSetting(bsi, FSUI_CSTR("Lever Travel Time"), nullptr, section, "SpeedLeverTravelTime", 2000, 250,
+                            5000, "%d ms");
+        DrawToggleSetting(bsi, FSUI_CSTR("Invert Lever Directions"), nullptr, section, "SpeedLeverInvert", false, true,
+                          false);
+      }
+      if (has_axis("Brake"))
+        draw_adjustments(FSUI_CSTR("Brake Deadzone"), "BrakeDeadzone",
+                         FSUI_CSTR("Brake Sensitivity"), "BrakeSensitivity");
+      if (has_axis("Clutch"))
+        draw_adjustments(FSUI_CSTR("Clutch Deadzone"), "ClutchDeadzone",
+                         FSUI_CSTR("Clutch Sensitivity"), "ClutchSensitivity");
+    }
+
+    const bool has_dial = type == Arcade::ArcadeControllerType::Arcade && Arcade::HasArcadeDial(layout);
     if (type == Arcade::ArcadeControllerType::Trackball || type == Arcade::ArcadeControllerType::Lightgun ||
-        type == Arcade::ArcadeControllerType::Turntable)
+        type == Arcade::ArcadeControllerType::Turntable || has_dial)
     {
       static constexpr std::array<std::pair<const char*, const char*>, 2> input_modes = {{
         {"NativeRawInputDevice", "Native Raw Input Device"},
         {"BoundAxis", "Mapped Axis"},
       }};
-      const TinyString input_mode = GetEffectiveTinyStringSetting(bsi, section, "InputMode", "BoundAxis");
+      const TinyString input_mode = bsi->GetTinyStringValue(section, "InputMode", "BoundAxis");
       const bool native_input = input_mode == "NativeRawInputDevice";
       const char* mode_name = native_input ? FSUI_CSTR("Native Raw Input Device") : FSUI_CSTR("Mapped Axis");
       if (MenuButtonWithValue(FSUI_ICONSTR(ICON_FA_MOUSE, "Pointer Input Mode"),
@@ -3781,10 +3911,10 @@ void FullscreenUI::DrawControlsSettingsPage()
 
       if (native_input)
       {
-        const TinyString current_device = GetEffectiveTinyStringSetting(bsi, section, "PhysicalDevice", "");
-        const TinyString current_name = GetEffectiveTinyStringSetting(bsi, section, "PhysicalDeviceName", "");
+        const TinyString current_device = bsi->GetTinyStringValue(section, "PhysicalDevice", "");
+        const TinyString current_name = bsi->GetTinyStringValue(section, "PhysicalDeviceName", "");
         if (MenuButtonWithValue(FSUI_ICONSTR(ICON_FA_MOUSE_POINTER, "Physical Device"),
-                                FSUI_CSTR("Selects a raw trackball or lightgun device."),
+                                FSUI_CSTR("Selects a raw pointer device."),
                                 current_name.empty() ? FSUI_CSTR("No Device") : current_name.c_str()))
         {
           const std::vector<PointerDeviceInfo> devices = InputManager::EnumeratePointerDevices();
@@ -3818,21 +3948,30 @@ void FullscreenUI::DrawControlsSettingsPage()
         }
       }
 
-      if (type == Arcade::ArcadeControllerType::Turntable)
+      if (type == Arcade::ArcadeControllerType::Turntable || has_dial)
       {
         if (!native_input)
         {
-          DrawToggleSetting(bsi, FSUI_ICONSTR(ICON_FA_KEYBOARD, "Use Buttons as Axis"),
-                            FSUI_CSTR("Turns the turntable with Counterclockwise and Clockwise buttons."), section,
-                            "UseButtonsAsAxis", false, true, false);
+          DrawToggleSetting(bsi, has_dial ? FSUI_ICONSTR(ICON_FA_KEYBOARD, "Dial: Use Buttons as Axis") :
+                                            FSUI_ICONSTR(ICON_FA_KEYBOARD, "Use Buttons as Axis"),
+                            FSUI_CSTR("Hold a direction to accelerate rotation. Release to stop."), section,
+                            has_dial ? "DialButtonsAsAxis" : "UseButtonsAsAxis",
+                            has_dial && GetDefaultDialButtonsAsAxis(bsi, section), true, false);
         }
-        DrawIntRangeSetting(bsi, FSUI_ICONSTR(ICON_FA_ARROWS_ALT_H, "Turntable Sensitivity"), nullptr, section,
+        DrawIntRangeSetting(bsi, has_dial ? FSUI_ICONSTR(ICON_FA_ARROWS_ALT_H, "Dial Sensitivity") :
+                                          FSUI_ICONSTR(ICON_FA_ARROWS_ALT_H, "Turntable Sensitivity"), nullptr, section,
                             "XSensitivity", 100, 1, 500, "%d%%");
         DrawToggleSetting(bsi, FSUI_ICONSTR(ICON_FA_EXCHANGE_ALT, "Reverse Direction"), nullptr, section, "InvertX",
                           false, true, false);
       }
       else
       {
+        if (!native_input)
+        {
+          DrawToggleSetting(bsi, FSUI_ICONSTR(ICON_FA_KEYBOARD, "Use Buttons as Axis"),
+                            FSUI_CSTR("Moves the pointer using directional buttons."), section,
+                            "UseButtonsAsAxis", false, true, false);
+        }
         DrawIntRangeSetting(bsi, FSUI_ICONSTR(ICON_FA_ARROWS_ALT_H, "X Sensitivity"), nullptr, section,
                             "XSensitivity", 100, 1, 500, "%d%%");
         DrawIntRangeSetting(bsi, FSUI_ICONSTR(ICON_FA_ARROWS_ALT_V, "Y Sensitivity"), nullptr, section,
@@ -3847,6 +3986,30 @@ void FullscreenUI::DrawControlsSettingsPage()
 
       if (type == Arcade::ArcadeControllerType::Lightgun)
       {
+        if (!native_input && bsi->GetBoolValue(section, "UseButtonsAsAxis", false))
+        {
+          const bool joystick_aim = bsi->GetTinyStringValue(section, "GunAimMode", "Relative") == "Joystick";
+          if (MenuButtonWithValue(FSUI_ICONSTR(ICON_FA_CROSSHAIRS, "Directional Aiming Mode"),
+                                  FSUI_CSTR("Selects whether directional aiming retains its position or returns to center."),
+                                  joystick_aim ? FSUI_CSTR("Joystick - Return to Center") :
+                                                 FSUI_CSTR("Relative - Retain Position")))
+          {
+            ImGuiFullscreen::ChoiceDialogOptions options;
+            options.emplace_back(FSUI_STR("Relative - Retain Position"), !joystick_aim);
+            options.emplace_back(FSUI_STR("Joystick - Return to Center"), joystick_aim);
+            OpenChoiceDialog(FSUI_CSTR("Directional Aiming Mode"), false, std::move(options),
+                             [game_settings, port](s32 index, const std::string&, bool) {
+                               if (index < 0)
+                                 return;
+                               auto lock = Host::GetSettingsLock();
+                               SettingsInterface* bsi = GetEditingSettingsInterface(game_settings);
+                               const TinyString section = TinyString::from_format("ArcadeControllerPort{}", port + 1);
+                               bsi->SetStringValue(section, "GunAimMode", index == 1 ? "Joystick" : "Relative");
+                               SetSettingsChanged(bsi);
+                               CloseChoiceDialog();
+                             });
+          }
+        }
         DrawToggleSetting(bsi, FSUI_ICONSTR(ICON_FA_CROSSHAIRS, "Off-Screen Reload"), nullptr, section,
                           "OffscreenReload", true, true, false);
         DrawToggleSetting(bsi, FSUI_ICONSTR(ICON_FA_CROSSHAIRS, "Show Crosshair"), nullptr, section,

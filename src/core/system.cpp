@@ -2685,7 +2685,7 @@ void System::RunFrameHostWork()
 // stepped right after the frame's input poll, so the frame about to run sees input that arrived before it.
 void System::StepArcadeInputFrame()
 {
-  if (NamcoSystem10::IsActive() || SonyZN::IsMawasundaActive() || NamcoSystem11::IsFamilyBowlActive() ||
+  if (NamcoSystem10::IsActive() || NamcoSystem11::IsActive() || NamcoSystem12::IsActive() || SonyZN::IsActive() ||
       KonamiSystem573::IsActive() || KonamiTwinkle::IsActive() || Konami::IsGVActive() || Konami::IsGQActive())
   {
     ArcadeInput::Update();

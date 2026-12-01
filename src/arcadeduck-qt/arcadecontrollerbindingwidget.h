@@ -50,6 +50,7 @@ private:
   const Arcade::ArcadeControlLayoutInfo* getLayoutInfo() const;
   const Arcade::ArcadeControlLayoutInfo* getMartialBeatRightLayout() const;
   bool hasDial() const;
+  bool dialButtonsAsAxis() const;
   bool hasAdditionalSettings() const;
   bool hasPunchManiaOverlay() const;
   bool usesNativeDevice() const;
