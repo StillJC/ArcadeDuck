@@ -28,7 +28,7 @@ namespace {
 
 std::string GetContextPersistenceDirectory(const BootContext& context)
 {
-  return GetPersistentStorageDirectory(context.data_root, context.canonical_game_id);
+  return GetPersistentStorageDirectory(context.nvram_root, context.canonical_game_id);
 }
 
 class KonamiGVHandler final : public MachineHandler
@@ -1439,7 +1439,7 @@ private:
 } // namespace
 
 BootContext BuildBootContext(std::string_view archive_path, const Database::GameDefinition& game,
-                             const Database::SystemDefinition& system, std::string_view data_root)
+                             const Database::SystemDefinition& system, std::string_view nvram_root)
 {
   BootContext context;
   context.canonical_game_id = game.id;
@@ -1452,14 +1452,14 @@ BootContext BuildBootContext(std::string_view archive_path, const Database::Game
   context.firmware_definition = Database::ResolveFirmwareProfile(system);
   context.region = game.region;
   context.display = &game.display;
-  context.data_root.assign(data_root);
+  context.nvram_root.assign(nvram_root);
 
   return context;
 }
 
-std::string GetPersistentStorageDirectory(std::string_view data_root, std::string_view canonical_game_id)
+std::string GetPersistentStorageDirectory(std::string_view nvram_root, std::string_view canonical_game_id)
 {
-  return Path::Combine(Path::Combine(data_root, "nvram"), canonical_game_id);
+  return Path::Combine(nvram_root, canonical_game_id);
 }
 
 std::unique_ptr<MachineHandler> CreateMachineHandler(std::string_view id)

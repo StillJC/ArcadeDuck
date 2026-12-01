@@ -1234,6 +1234,13 @@ std::unique_ptr<GPUDevice> GPUDevice::CreateDeviceForAPI(RenderAPI api)
   }
 }
 
+// Stock shaderc lacks shaderc_compilation_status_to_string() and the non-semantic debug info argument.
+#ifdef SHADERC_STOCK_API
+#define SHADERC_EXTENDED_FUNCTIONS(X)
+#else
+#define SHADERC_EXTENDED_FUNCTIONS(X) X(shaderc_compilation_status_to_string)
+#endif
+
 #define SHADERC_FUNCTIONS(X)                                                                                           \
   X(shaderc_compiler_initialize)                                                                                       \
   X(shaderc_compiler_release)                                                                                          \
@@ -1243,7 +1250,7 @@ std::unique_ptr<GPUDevice> GPUDevice::CreateDeviceForAPI(RenderAPI api)
   X(shaderc_compile_options_set_generate_debug_info)                                                                   \
   X(shaderc_compile_options_set_optimization_level)                                                                    \
   X(shaderc_compile_options_set_target_env)                                                                            \
-  X(shaderc_compilation_status_to_string)                                                                              \
+  SHADERC_EXTENDED_FUNCTIONS(X)                                                                                        \
   X(shaderc_compile_into_spv)                                                                                          \
   X(shaderc_result_release)                                                                                            \
   X(shaderc_result_get_length)                                                                                         \
@@ -1446,8 +1453,13 @@ bool GPUDevice::CompileGLSLShaderToVulkanSpv(GPUShaderStage stage, GPUShaderLang
 
   dyn_libs::shaderc_compile_options_set_source_language(options, shaderc_source_language_glsl);
   dyn_libs::shaderc_compile_options_set_target_env(options, shaderc_target_env_vulkan, 0);
+#ifdef SHADERC_STOCK_API
+  if (m_debug_device)
+    dyn_libs::shaderc_compile_options_set_generate_debug_info(options);
+#else
   dyn_libs::shaderc_compile_options_set_generate_debug_info(options, m_debug_device,
                                                             m_debug_device && nonsemantic_debug_info);
+#endif
   dyn_libs::shaderc_compile_options_set_optimization_level(
     options, optimization ? shaderc_optimization_level_performance : shaderc_optimization_level_zero);
 
@@ -1459,10 +1471,13 @@ bool GPUDevice::CompileGLSLShaderToVulkanSpv(GPUShaderStage stage, GPUShaderLang
   if (status != shaderc_compilation_status_success)
   {
     const std::string_view errors(result ? dyn_libs::shaderc_result_get_error_message(result) : "null result object");
-    Error::SetStringFmt(error, "Failed to compile shader to SPIR-V: {}\n{}",
-                        dyn_libs::shaderc_compilation_status_to_string(status), errors);
-    ERROR_LOG("Failed to compile shader to SPIR-V: {}\n{}", dyn_libs::shaderc_compilation_status_to_string(status),
-              errors);
+#ifdef SHADERC_STOCK_API
+    const int status_desc = static_cast<int>(status);
+#else
+    const char* status_desc = dyn_libs::shaderc_compilation_status_to_string(status);
+#endif
+    Error::SetStringFmt(error, "Failed to compile shader to SPIR-V: {}\n{}", status_desc, errors);
+    ERROR_LOG("Failed to compile shader to SPIR-V: {}\n{}", status_desc, errors);
     DumpBadShader(source, errors);
   }
   else

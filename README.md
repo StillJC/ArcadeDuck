@@ -161,6 +161,27 @@ scripts\deps\build-dependencies-windows-x64.bat
 
 That script defines the dependency versions, source locations, and hashes used by the project. Rebuilding the complete dependency set requires additional developer tools beyond a normal ArcadeDuck build.
 
+### Building on Linux (CMake)
+
+Linux builds use the CMake path inherited from DuckStation. They are not yet a validated release target. Dependencies come either from `scripts/deps/build-dependencies-linux.sh` or from your distribution. Build with Clang:
+
+```sh
+cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
+cmake --build build
+```
+
+These options let you build against distribution packages instead of the forks used by the dependency script:
+
+| Option | Default | Effect |
+| --- | --- | --- |
+| `ENABLE_DISCORD_PRESENCE` | `OFF` | Build Discord Rich Presence (needs the discord-rpc headers) |
+| `USE_SYSTEM_LIBS` | `OFF` | Use the system fmt, xxhash and minizip instead of the copies in `dep/` |
+| `USE_PLUTOSVG` | `OFF` | Render SVG font glyphs with plutosvg (built with FreeType support) instead of lunasvg |
+
+A stock shaderc install also works: CMake detects that it lacks the fork's extended API and builds without it.
+
+Lightguns and mice are read per device through evdev, the Linux counterpart of Windows Raw Input. The user needs read access to `/dev/input/event*`.
+
 ### Porting ArcadeDuck to other platforms
 
 Windows x64 is the only currently supported and validated ArcadeDuck build target, but contributions for additional platforms and frontends are welcome.

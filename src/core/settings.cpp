@@ -1794,6 +1794,8 @@ std::string EmuFolders::Shaders;
 std::string EmuFolders::Textures;
 std::string EmuFolders::UserResources;
 std::string EmuFolders::Videos;
+std::string EmuFolders::NVRAM;
+std::string EmuFolders::Prints;
 
 void EmuFolders::SetDefaults()
 {
@@ -1813,6 +1815,8 @@ void EmuFolders::SetDefaults()
   Textures = Path::Combine(DataRoot, "textures");
   UserResources = Path::Combine(DataRoot, "resources");
   Videos = Path::Combine(DataRoot, "videos");
+  NVRAM = Path::Combine(DataRoot, "nvram");
+  Prints = Path::Combine(DataRoot, "prints");
 }
 
 static std::string LoadPathFromSettings(SettingsInterface& si, const std::string& root, const char* section,
@@ -1845,6 +1849,8 @@ void EmuFolders::LoadConfig(SettingsInterface& si)
   Textures = LoadPathFromSettings(si, DataRoot, "Folders", "Textures", "textures");
   UserResources = LoadPathFromSettings(si, DataRoot, "Folders", "UserResources", "resources");
   Videos = LoadPathFromSettings(si, DataRoot, "Folders", "Videos", "videos");
+  NVRAM = LoadPathFromSettings(si, DataRoot, "Folders", "NVRAM", "nvram");
+  Prints = LoadPathFromSettings(si, DataRoot, "Folders", "Prints", "prints");
 
   DEV_LOG("BIOS Directory: {}", Bios);
   DEV_LOG("Cache Directory: {}", Cache);
@@ -1863,6 +1869,8 @@ void EmuFolders::LoadConfig(SettingsInterface& si)
   DEV_LOG("Textures Directory: {}", Textures);
   DEV_LOG("User Resources Directory: {}", UserResources);
   DEV_LOG("Videos Directory: {}", Videos);
+  DEV_LOG("NVRAM Directory: {}", NVRAM);
+  DEV_LOG("Prints Directory: {}", Prints);
 }
 
 void EmuFolders::Save(SettingsInterface& si)
@@ -1884,6 +1892,8 @@ void EmuFolders::Save(SettingsInterface& si)
   si.SetStringValue("Folders", "Textures", Path::MakeRelative(Textures, DataRoot).c_str());
   si.SetStringValue("Folders", "UserResources", Path::MakeRelative(UserResources, DataRoot).c_str());
   si.SetStringValue("Folders", "Videos", Path::MakeRelative(Videos, DataRoot).c_str());
+  si.SetStringValue("Folders", "NVRAM", Path::MakeRelative(NVRAM, DataRoot).c_str());
+  si.SetStringValue("Folders", "Prints", Path::MakeRelative(Prints, DataRoot).c_str());
 }
 
 void EmuFolders::Update()
