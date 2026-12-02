@@ -370,6 +370,7 @@ void GPU::Reset(bool clear_vram)
   m_crtc_state.in_vblank = false;
   m_crtc_state.interlaced_field = 0;
   m_crtc_state.interlaced_display_field = 0;
+  m_display_start_written = false;
 
   if (clear_vram)
   {
@@ -1353,6 +1354,13 @@ void GPU::CRTCTickEvent(TickCount ticks)
         UpdateDisplay();
         frame_done = true;
 
+        // One scan-out shows at most one new frame, however often the game set the display start before it.
+        if (m_display_start_written)
+        {
+          m_display_start_written = false;
+          System::IncrementGuestFrameNumber();
+        }
+
         // switch fields early. this is needed so we draw to the correct one.
         if (m_GPUSTAT.InInterleaved480iMode())
           m_crtc_state.interlaced_display_field = m_crtc_state.interlaced_field ^ 1u;
@@ -1648,6 +1656,7 @@ void GPU::WriteGP1(u32 value)
       DEBUG_LOG("Display address start <- raw=0x{:08X} decoded=0x{:08X}", param, new_value);
 
       System::IncrementInternalFrameNumber();
+      m_display_start_written = true;
       if (m_crtc_state.regs.display_address_start != new_value)
       {
         SynchronizeCRTC();

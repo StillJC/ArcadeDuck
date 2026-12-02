@@ -536,6 +536,7 @@ protected:
   bool m_base_timing_is_pal = false;
   bool m_set_texture_disable_mask = false;
   bool m_drawing_area_changed = false;
+  bool m_display_start_written = false; // GP1(05h) since the last scan-out, for the FPS statistic
   bool m_force_progressive_scan = false;
   bool m_force_ntsc_timings = false;
 

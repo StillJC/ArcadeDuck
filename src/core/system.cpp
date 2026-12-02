@@ -286,6 +286,7 @@ TickCount System::g_ticks_per_second = System::MASTER_CLOCK;
 static TickCount s_max_slice_ticks = System::MASTER_CLOCK / 10;
 static u32 s_frame_number = 1;
 static u32 s_internal_frame_number = 1;
+static u32 s_guest_frame_number = 0; // refreshes that showed a frame the game presented, for the FPS statistic
 static const BIOS::ImageInfo* s_bios_image_info = nullptr;
 static BIOS::ImageInfo::Hash s_bios_hash = {};
 
@@ -374,6 +375,7 @@ static System::FrameTimeHistory s_frame_time_history;
 static u32 s_frame_time_history_pos = 0;
 static u32 s_last_frame_number = 0;
 static u32 s_last_internal_frame_number = 0;
+static u32 s_last_guest_frame_number = 0;
 static GlobalTicks s_last_global_tick_counter = 0;
 static u64 s_last_cpu_time = 0;
 static u64 s_last_sw_time = 0;
@@ -2199,6 +2201,7 @@ bool System::Initialize(bool force_software_renderer, u32 ram_size, Error* error
   s_gpu_usage = 0.0f;
   s_last_frame_number = 0;
   s_last_internal_frame_number = 0;
+  s_last_guest_frame_number = s_guest_frame_number;
   s_last_global_tick_counter = 0;
   s_presents_since_last_update = 0;
   s_last_cpu_time = 0;
@@ -2783,6 +2786,11 @@ void System::SingleStepCPU()
 void System::IncrementInternalFrameNumber()
 {
   s_internal_frame_number++;
+}
+
+void System::IncrementGuestFrameNumber()
+{
+  s_guest_frame_number++;
 }
 
 bool System::CreateGPU(GPURenderer renderer, bool is_switching, Error* error)
@@ -3768,8 +3776,9 @@ void System::UpdatePerformanceCounters()
 
   s_vps = static_cast<float>(frames_runf / time);
   s_last_frame_number = s_frame_number;
-  s_fps = static_cast<float>(s_internal_frame_number - s_last_internal_frame_number) / time;
+  s_fps = static_cast<float>(s_guest_frame_number - s_last_guest_frame_number) / time;
   s_last_internal_frame_number = s_internal_frame_number;
+  s_last_guest_frame_number = s_guest_frame_number;
   s_speed = static_cast<float>(static_cast<double>(global_tick_counter - s_last_global_tick_counter) /
                                (static_cast<double>(g_ticks_per_second) * time)) *
             100.0f;
@@ -3817,6 +3826,7 @@ void System::ResetPerformanceCounters()
 {
   s_last_frame_number = s_frame_number;
   s_last_internal_frame_number = s_internal_frame_number;
+  s_last_guest_frame_number = s_guest_frame_number;
   s_last_global_tick_counter = GetGlobalTickCounter();
   s_last_cpu_time = s_cpu_thread_handle ? s_cpu_thread_handle.GetCPUTime() : 0;
   if (const Threading::Thread* sw_thread = g_gpu->GetSWThread(); sw_thread)
