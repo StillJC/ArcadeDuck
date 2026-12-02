@@ -3968,6 +3968,17 @@ std::optional<SetPeripherals> LoadPeripherals(std::string_view archive_path, std
     peripherals.link_session = "gfdm-" + *session;
   }
 
+  // Cabinets of one game linked by a cable on the main board's SIO1 (Hyper Bishi Bashi Champ's network ID 1 and 2).
+  if (const std::string* link = FindGameProperty(game, "cabinetLink"))
+  {
+    if (link->empty() || !peripherals.link_session.empty())
+    {
+      Error::SetStringFmt(error, "Konami System 573 set '{}' has an unusable cabinetLink '{}'.", game.id, *link);
+      return std::nullopt;
+    }
+    peripherals.link_session = *link;
+  }
+
   if (game.id == "pnchmn2")
     peripherals.link_session = "punchmania2";
 

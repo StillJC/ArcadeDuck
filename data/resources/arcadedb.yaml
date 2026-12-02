@@ -8725,6 +8725,7 @@ games:
     status: "working"
     minPlayers: 1
     maxPlayers: 3
+    supportsSystemLink: true
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
     controls:
       ports:
@@ -8767,6 +8768,7 @@ games:
       machineConfig: "hyperbbc"
       gameCassette: "x76f100"
       inputProfile: "hyperbbc"
+      cabinetLink: "hyperbbc"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
       mameDescription: "Hyper Bishi Bashi Champ (GQ876 VER. EAA)"
@@ -8786,6 +8788,7 @@ games:
     status: "working"
     minPlayers: 1
     maxPlayers: 3
+    supportsSystemLink: true
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
     controls:
       ports:
@@ -8828,6 +8831,7 @@ games:
       machineConfig: "hyperbbc"
       gameCassette: "x76f100"
       inputProfile: "hyperbbc"
+      cabinetLink: "hyperbbc"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
       mameDescription: "Hyper Bishi Bashi Champ (GQ876 VER. AAA)"
@@ -8847,6 +8851,7 @@ games:
     status: "working"
     minPlayers: 1
     maxPlayers: 3
+    supportsSystemLink: true
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
     controls:
       ports:
@@ -8889,6 +8894,7 @@ games:
       machineConfig: "hyperbbc"
       gameCassette: "x76f100"
       inputProfile: "hyperbbc"
+      cabinetLink: "hyperbbc"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
       mameDescription: "Hyper Bishi Bashi Champ (GE876 VER. KAA)"
