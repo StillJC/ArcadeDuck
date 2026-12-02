@@ -175,6 +175,8 @@ struct CabinetInputs
   std::span<const AnalogInput> analog = {};
   std::span<const OutputLine> outputs = {};
   std::span<const DialInput> dials = {};
+  // Lines that read high while pressed, per register from IN1 (0x06); every other input is active low.
+  std::array<u16, 5> active_high = {};
 };
 
 constexpr std::array<InputBit, 24> DEFAULT_INPUTS = {{
@@ -198,6 +200,9 @@ constexpr std::array<InputBit, 14> HYPERBBC_INPUTS = {{
   {BASE_IO_JAMMA, 4, 1, "Button1"},  {BASE_IO_JAMMA, 5, 1, "Button2"},  {BASE_IO_JAMMA, 6, 1, "Button3"},
   {BASE_IO_JAMMA, 7, 1, "Start"},
 }};
+
+// Step Champ uses the same lines, but its nine step panels read high while stepped on; the starts stay active low.
+constexpr std::array<u16, 5> STEPCHMP_ACTIVE_HIGH = {0, 0x7b70, 0, 0, 0};
 
 // Two players with two eight-way sticks each (MAME gchgchmp). The first player's sticks use both players' stick
 // lines; the second player's use the button lines, with Down on button 5.
@@ -398,7 +403,7 @@ constexpr std::array<OutputLine, 8> PNCHMN_OUTPUTS = {{
 
 constexpr u32 MAX_CABINET_OUTPUTS = 32;
 
-constexpr std::array<CabinetInputs, 16> CABINET_INPUTS = {{
+constexpr std::array<CabinetInputs, 17> CABINET_INPUTS = {{
   {"konami573", DEFAULT_INPUTS},
   {"dmx", DMX_INPUTS},
   {"fbaitbc", DEFAULT_INPUTS},
@@ -415,6 +420,7 @@ constexpr std::array<CabinetInputs, 16> CABINET_INPUTS = {{
   {"hypbbc2p", HYPBBC2P_INPUTS},
   {"mrtlbeat", MRTLBEAT_INPUTS},
   {"pnchmn", PNCHMN_INPUTS, {}, PNCHMN_OUTPUTS},
+  {"stepchmp", HYPERBBC_INPUTS, {}, {}, {}, STEPCHMP_ACTIVE_HIGH},
 }};
 
 [[nodiscard]] const CabinetInputs* FindCabinetInputs(std::string_view input_profile)
@@ -3493,7 +3499,12 @@ static void DriveMainADC(RuntimeState& runtime)
     }
 
     if (register_offset >= BASE_IO_MISC && register_offset <= BASE_IO_EXTRA_P2)
-      value = static_cast<u16>(value & ~s_runtime->player_pressed[(register_offset - BASE_IO_MISC) / 2]);
+    {
+      const u32 index = (register_offset - BASE_IO_MISC) / 2;
+      value = static_cast<u16>(value & ~s_runtime->player_pressed[index]);
+      if (s_runtime->cabinet_inputs)
+        value = static_cast<u16>(value ^ s_runtime->cabinet_inputs->active_high[index]);
+    }
     if (register_offset == BASE_IO_JAMMA && s_runtime->stage.has_value())
       value = s_runtime->stage->ReadPanels(value);
     return value;
