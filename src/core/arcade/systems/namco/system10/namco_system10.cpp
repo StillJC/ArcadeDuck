@@ -1032,7 +1032,7 @@ void TrackballControllerReceive(RuntimeState& runtime, u8 value)
     reply[1 + player * 2] = static_cast<u8>(x);
     // Host pointer motion is positive downwards; the controller counts a forward roll upwards
     // (TRACKBALL TEST moves each marker away from its player's edge of the screen).
-    reply[2 + player * 2] = static_cast<u8>(-y);
+    reply[2 + player * 2] = static_cast<u8>(0u - static_cast<u32>(y));
   }
   for (u32 i = 0; i < 9; i++)
     reply[9] = static_cast<u8>(reply[9] + reply[i]);
@@ -1198,10 +1198,12 @@ void SaveMGEXIOBackup(RuntimeState& runtime)
 
   const std::span<u8> backup = runtime.mgexio->GetBackupRAM();
   const std::string directory(Path::GetDirectory(runtime.mgexio_backup_path));
-  if (!FileSystem::EnsureDirectoryExists(directory.c_str(), true) ||
-      !FileSystem::WriteBinaryFile(runtime.mgexio_backup_path.c_str(), backup.data(), backup.size()))
+  Error error;
+  if (!FileSystem::EnsureDirectoryExists(directory.c_str(), true, &error) ||
+      !FileSystem::WriteAtomicRenamedFile(runtime.mgexio_backup_path, backup.data(), backup.size(), &error))
   {
-    ERROR_LOG("System 10 MGEXIO backup RAM save failed path='{}'.", runtime.mgexio_backup_path);
+    ERROR_LOG("System 10 MGEXIO backup RAM save failed path='{}': {}", runtime.mgexio_backup_path,
+              error.GetDescription());
     return;
   }
   runtime.mgexio_backup_file.RecordDiskContents(backup);
@@ -1479,13 +1481,14 @@ void SaveMemMProgramFlashPersistence(RuntimeState& runtime)
     return;
 
   const std::string nvram_root(Path::Combine(EmuFolders::DataRoot, "nvram"));
-  if (!FileSystem::CreateDirectory(nvram_root.c_str(), false) ||
-      !FileSystem::CreateDirectory(runtime.memm_persistence_directory.c_str(), false) ||
-      !FileSystem::WriteBinaryFile(runtime.memm_flash_path.c_str(), runtime.memm_program_flash.data(),
-                                   runtime.memm_program_flash.size()))
+  Error error;
+  if (!FileSystem::CreateDirectory(nvram_root.c_str(), false, &error) ||
+      !FileSystem::CreateDirectory(runtime.memm_persistence_directory.c_str(), false, &error) ||
+      !FileSystem::WriteAtomicRenamedFile(runtime.memm_flash_path, runtime.memm_program_flash.data(),
+                                          runtime.memm_program_flash.size(), &error))
   {
-    ERROR_LOG("System 10 MEM(M) flash save failed canonical_set='{}' path='{}'.",
-              runtime.set_name, runtime.memm_flash_path);
+    ERROR_LOG("System 10 MEM(M) flash save failed canonical_set='{}' path='{}': {}",
+              runtime.set_name, runtime.memm_flash_path, error.GetDescription());
     return;
   }
 
@@ -1564,10 +1567,11 @@ void SaveMemNPersistence(RuntimeState& runtime)
 
     const std::string path = Path::Combine(persistence_directory, std::string("nand") + std::to_string(index));
     const std::span<const u8> raw_image = nand.GetRawImage();
-    if (!FileSystem::WriteBinaryFile(path.c_str(), raw_image.data(), raw_image.size()))
+    Error error;
+    if (!FileSystem::WriteAtomicRenamedFile(path, raw_image.data(), raw_image.size(), &error))
     {
-      ERROR_LOG("System 10 MEM(N) NAND save failed canonical_set='{}' nand={} path='{}'.",
-                runtime.set_name, index, path);
+      ERROR_LOG("System 10 MEM(N) NAND save failed canonical_set='{}' nand={} path='{}': {}",
+                runtime.set_name, index, path, error.GetDescription());
       continue;
     }
 
@@ -3537,6 +3541,7 @@ bool DoState(StateWrapper& sw)
 
   sw.Do(&r.control_latch);
   sw.Do(&r.nand_device);
+  sw.Do(&r.data_xor);
   sw.DoBytes(r.lookup_ram.data(), r.lookup_ram.size());
   for (MemNRawNAND& nand : r.nands)
   {
@@ -3600,10 +3605,14 @@ bool DoState(StateWrapper& sw)
       (sw.HasError() || f.mode > Intel28F640J5Mode::WriteBufferConfirm ||
        f.write_buffer_count > f.write_buffer.size() || f.write_buffer_received > f.write_buffer.size() ||
        i2c.phase > I2CPhase::AckFall || !IsI2CBitValid(i2c) || r.exio_ident_bit < 0 || r.exio_ident_bit > 7 ||
-       r.trackball_command_length > r.trackball_command.size()))
+       r.trackball_command_length >= r.trackball_command.size() ||
+       (!r.type2_nonlinear_table.empty() && r.type2_state.nonlinear_count / 8 >= r.type2_nonlinear_table.size())))
   {
     return false;
   }
+
+  if (sw.IsReading())
+    r.type2_transform_supported = r.type2_enabled && r.memn_profile && r.memn_profile->type2;
 
   if (!r.punch_pad.DoState(sw) || !r.punch_button.DoState(sw) || !r.kd_carriage.DoState(sw) ||
       !r.medal_cabinet.DoState(sw) || !r.jvs_bus.DoState(sw) ||
@@ -3636,6 +3645,8 @@ bool DoState(StateWrapper& sw)
     return board_failed("P-DRIVE");
   if (r.cyberlead_cabinet && !r.cyberlead.DoState(sw))
     return board_failed("Cyber Lead");
+  if (r.cabinet_inputs->serial0 == CabinetSerial::Trackballs && !ArcadeInput::DoTrackballState(sw))
+    return board_failed("trackball controller");
 
   return !sw.HasError();
 }

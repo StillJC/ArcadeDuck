@@ -79,6 +79,8 @@ struct ROMDefinition
   bool bad_dump = false;
   bool word_swap = false;
   std::vector<ROMSegmentDefinition> segments;
+  std::optional<u32> alternate_crc32;
+  std::string alternate_sha1;
 };
 
 struct ROMRegionDefinition

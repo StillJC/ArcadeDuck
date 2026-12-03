@@ -92,6 +92,35 @@ bool INISettingsInterface::Load(Error* error /* = nullptr */)
       Error::SetStringFmt(error, "INI LoadFile() failed: {}", static_cast<int>(err));
   }
 
+  if (err == SI_OK && m_ini.GetSection("Hotkeys"))
+  {
+    // Legacy game/global slot keys were reversed. Migrate in memory without dirtying a read-only settings instance.
+    static constexpr std::pair<const char*, const char*> slot_keys[] = {
+      {"LoadGlobalState", "LoadGameStateSlot"},
+      {"SaveGlobalState", "SaveGameStateSlot"},
+      {"LoadGameState", "LoadGlobalStateSlot"},
+      {"SaveGameState", "SaveGlobalStateSlot"},
+    };
+    for (const auto& [old_prefix, new_prefix] : slot_keys)
+    {
+      for (u32 slot = 1; slot <= 10; slot++)
+      {
+        const std::string suffix = std::to_string(slot);
+        const std::string old_key = old_prefix + suffix;
+        if (!ContainsValue("Hotkeys", old_key.c_str()))
+          continue;
+
+        const std::string new_key = new_prefix + suffix;
+        if (!ContainsValue("Hotkeys", new_key.c_str()))
+        {
+          for (const std::string& binding : GetStringList("Hotkeys", old_key.c_str()))
+            m_ini.SetValue("Hotkeys", new_key.c_str(), binding.c_str(), nullptr, false);
+        }
+        m_ini.Delete("Hotkeys", old_key.c_str());
+      }
+    }
+  }
+
   return (err == SI_OK);
 }
 

@@ -13,6 +13,7 @@
 #include "timer.h"
 
 #include <algorithm>
+#include <cerrno>
 #include <cstdlib>
 #include <cstring>
 #include <limits>
@@ -1215,31 +1216,41 @@ void FileSystem::AtomicRenamedFileDeleter::discard()
 FileSystem::AtomicRenamedFile FileSystem::CreateAtomicRenamedFile(std::string filename, const char* mode,
                                                                   Error* error /*= nullptr*/)
 {
-  std::string temp_filename;
-  std::FILE* fp = nullptr;
-  if (!filename.empty())
+  if (filename.empty())
   {
-    // this is disgusting, but we need null termination, and std::string::data() does not guarantee it.
-    const size_t filename_length = filename.length();
-    const size_t name_buf_size = filename_length + 8;
-    std::unique_ptr<char[]> name_buf = std::make_unique<char[]>(name_buf_size);
-    std::memcpy(name_buf.get(), filename.c_str(), filename_length);
-    StringUtil::Strlcpy(name_buf.get() + filename_length, ".XXXXXX", name_buf_size);
+    Error::SetStringView(error, "Missing destination filename.");
+    return AtomicRenamedFile(nullptr, AtomicRenamedFileDeleter({}, {}));
+  }
 
+  std::string temp_filename = filename + ".XXXXXX";
+  std::FILE* fp = nullptr;
 #ifdef _WIN32
-    _mktemp_s(name_buf.get(), name_buf_size);
-#elif defined(__linux__) || defined(__APPLE__)
-    mkstemp(name_buf.get());
+  const errno_t err = _mktemp_s(temp_filename.data(), temp_filename.size() + 1);
+  if (err != 0)
+  {
+    Error::SetErrno(error, "_mktemp_s() failed: ", err);
+  }
+  else
+  {
+    const std::string exclusive_mode = std::string(mode) + "x";
+    fp = OpenCFile(temp_filename.c_str(), exclusive_mode.c_str(), error);
+  }
 #else
-    mktemp(name_buf.get());
+  const int fd = mkstemp(temp_filename.data());
+  if (fd < 0)
+  {
+    Error::SetErrno(error, "mkstemp() failed: ", errno);
+  }
+  else if (!(fp = fdopen(fd, mode)))
+  {
+    Error::SetErrno(error, "fdopen() failed: ", errno);
+    close(fd);
+    DeleteFile(temp_filename.c_str());
+  }
 #endif
 
-    fp = OpenCFile(name_buf.get(), mode, error);
-    if (fp)
-      temp_filename.assign(name_buf.get(), name_buf_size - 1);
-    else
-      filename.clear();
-  }
+  if (!fp)
+    return AtomicRenamedFile(nullptr, AtomicRenamedFileDeleter({}, {}));
 
   return AtomicRenamedFile(fp, AtomicRenamedFileDeleter(std::move(temp_filename), std::move(filename)));
 }

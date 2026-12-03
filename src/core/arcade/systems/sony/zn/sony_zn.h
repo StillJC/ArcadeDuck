@@ -150,6 +150,7 @@ struct TaitoFX1BContent
 struct TecmoTPSContent
 {
   std::string set_name;
+  std::string rom_identity;
   bool cbaj_sound_enabled = false;
   bool gr2_link_enabled = false;
   std::vector<u8> banked_rom;

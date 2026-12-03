@@ -849,6 +849,23 @@ bool ParseROMs(const ryml::ConstNodeRef& game_node, GameDefinition* game)
       rom.has_crc32 = true;
     }
 
+    const auto alternate_crc = rom_node.find_child("alternateCrc32");
+    const auto alternate_sha = rom_node.find_child("alternateSha1");
+    if (alternate_crc.valid() || alternate_sha.valid())
+    {
+      std::string alternate_crc32;
+      u32 parsed_crc32;
+      if (!rom.has_crc32 || !GetString(rom_node, "alternateCrc32", &alternate_crc32, true) ||
+          !GetString(rom_node, "alternateSha1", &rom.alternate_sha1, true) ||
+          !IsValidCRC32(alternate_crc32) || !ParseUnsigned(alternate_crc32, &parsed_crc32) ||
+          !IsValidSHA1(rom.alternate_sha1))
+      {
+        ERROR_LOG("Invalid alternate checksum pair for ROM '{}' in arcade game '{}'.", rom.name, game->id);
+        return false;
+      }
+      rom.alternate_crc32 = parsed_crc32;
+    }
+
     game->roms.push_back(std::move(rom));
   }
   return true;
