@@ -408,7 +408,8 @@ public:
     KonamiSystem573::LogSetContent(*m_storage, *m_peripherals);
 
     // Installation uses either the runtime CD or a separate install disc, with the install cassette where present.
-    // Upgrade kits use the game cassette after the base software has been installed from the runtime CD.
+    // Upgrade kits use the game cassette after the base software has been installed from the runtime CD. Conversion
+    // kits install with the game cassette, then check the converted game's (install) cassette from the flash.
     // Disc = auto selects the cassette and startup device from the installed revision; runtime/install use the settings.
     std::string_view disc_role = "runtime";
     bool automatic = false;
@@ -428,7 +429,15 @@ public:
           return false;
 
         pending = *install;
-        if (pending != KonamiSystem573::PendingInstall::None)
+        if (pending == KonamiSystem573::PendingInstall::ConversionCheck)
+        {
+          INFO_LOG("System 573 set '{}' has an unverified conversion; starting it with the converted game's cassette.",
+                   context.canonical_game_id);
+          Host::AddOSDMessage("The conversion is installed but not verified yet: starting it with the cassette of the "
+                              "game it converts. Start the game again once it asks for its own cassette.",
+                              Host::OSD_INFO_DURATION);
+        }
+        else if (pending != KonamiSystem573::PendingInstall::None)
         {
           if (has_install_disc && pending != KonamiSystem573::PendingInstall::BaseSoftware)
             disc_role = "install";
@@ -461,11 +470,19 @@ public:
     m_startup_device = KonamiSystem573::StartupDevice::Flash;
     if (automatic)
     {
-      if (pending != KonamiSystem573::PendingInstall::None)
+      if (pending == KonamiSystem573::PendingInstall::ConversionCheck)
+      {
+        if (has_install_cassette)
+          m_inserted_cassette = KonamiSystem573::InsertedCassette::Install;
+      }
+      else if (pending != KonamiSystem573::PendingInstall::None)
       {
         m_startup_device = KonamiSystem573::StartupDevice::CDROM;
-        if (has_install_cassette && pending != KonamiSystem573::PendingInstall::Kit)
+        if (has_install_cassette && pending != KonamiSystem573::PendingInstall::Kit &&
+            pending != KonamiSystem573::PendingInstall::Conversion)
+        {
           m_inserted_cassette = KonamiSystem573::InsertedCassette::Install;
+        }
       }
     }
     else

@@ -288,9 +288,11 @@ std::optional<SetPeripherals> LoadPeripherals(std::string_view archive_path, std
 enum class PendingInstall : u8
 {
   None,
-  Software,     // the runtime or install disc installs the software of the set's revision
-  BaseSoftware, // the runtime disc installs the base software the install disc's upgrade kit goes on
-  Kit,          // the install disc's upgrade kit goes on the installed base software
+  Software,        // the runtime or install disc installs the software of the set's revision
+  BaseSoftware,    // the runtime disc installs the base software the install disc's upgrade kit goes on
+  Kit,             // the install disc's upgrade kit goes on the installed base software
+  Conversion,      // the runtime disc installs a conversion kit, which checks its own cassette
+  ConversionCheck, // the installed conversion kit, started from the flash, checks the converted game's cassette
 };
 
 // What the persistent storage in persistence_directory still needs installed before the set's revision can be

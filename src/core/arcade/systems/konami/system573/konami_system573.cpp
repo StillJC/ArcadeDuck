@@ -4080,6 +4080,24 @@ constexpr u32 INSTALL_HEADER_PRODUCT_SIZE = 8;
 constexpr u32 INSTALL_HEADER_VERSION_OFFSET = 10;
 constexpr u32 INSTALL_HEADER_VERSION_SIZE = 4;
 
+// Database "installKit" and "installConversion" name onboard flash bytes as a hexadecimal offset and byte string
+// ("fe6000:0000ff00"). Whether the flash holds them; empty, with the error set, if the value is unusable.
+static std::optional<bool> FlashHoldsBytes(const Arcade::Database::GameDefinition& game, std::string_view property,
+                                           std::string_view value, std::span<const u8> image, Error* error)
+{
+  const std::vector<std::string_view> fields = StringUtil::SplitString(value, ':', false);
+  const std::optional<u32> offset = (fields.size() == 2) ? StringUtil::FromChars<u32>(fields[0], 16) : std::nullopt;
+  const std::optional<std::vector<u8>> bytes = (fields.size() == 2) ? StringUtil::DecodeHex(fields[1]) : std::nullopt;
+  if (!offset.has_value() || !bytes.has_value() || bytes->empty() || *offset > image.size() ||
+      bytes->size() > (image.size() - *offset))
+  {
+    Error::SetStringFmt(error, "Konami System 573 set '{}' has an unusable {} '{}'.", game.id, property, value);
+    return std::nullopt;
+  }
+
+  return std::equal(bytes->begin(), bytes->end(), image.begin() + *offset);
+}
+
 std::optional<PendingInstall> GetPendingInstall(const Arcade::Database::GameDefinition& game,
                                                 const LoadedStorage& storage, std::string_view persistence_directory,
                                                 Error* error)
@@ -4136,6 +4154,23 @@ std::optional<PendingInstall> GetPendingInstall(const Arcade::Database::GameDefi
   INFO_LOG("System 573 set '{}' expects {} {}; the flash holds '{}' version '{}'.", game.id, product, version,
            printable(std::span<const u8>(image.data(), INSTALL_HEADER_PRODUCT_SIZE)),
            printable(std::span<const u8>(image.data() + INSTALL_HEADER_VERSION_OFFSET, INSTALL_HEADER_VERSION_SIZE)));
+
+  // A conversion kit installs with its own cassette, then asks to be started from the flash with the cassette of the
+  // game it converts (the install cassette), and records that check in the flash. Database "installConversion" holds
+  // the flash bytes the installer leaves until the check has passed.
+  const std::string* conversion = FindGameProperty(game, "installConversion");
+  if (conversion)
+  {
+    const std::optional<bool> unchecked = FlashHoldsBytes(game, "installConversion", *conversion, image, error);
+    if (!unchecked.has_value())
+      return std::nullopt;
+    if (!installed)
+      return PendingInstall::Conversion;
+
+    INFO_LOG("System 573 set '{}': the conversion is {}.", game.id, *unchecked ? "not verified yet" : "verified");
+    return *unchecked ? PendingInstall::ConversionCheck : PendingInstall::None;
+  }
+
   // An install disc that is an upgrade kit goes on the base software, installed from the runtime disc. Database
   // "installKit" holds the onboard flash offset and the bytes the runtime checks for the kit ("fe6000:0000ff00").
   const std::string* kit = FindGameProperty(game, "installKit");
@@ -4145,18 +4180,11 @@ std::optional<PendingInstall> GetPendingInstall(const Arcade::Database::GameDefi
   bool kit_installed = true;
   if (kit)
   {
-    const std::vector<std::string_view> fields = StringUtil::SplitString(*kit, ':', false);
-    const std::optional<u32> offset = (fields.size() == 2) ? StringUtil::FromChars<u32>(fields[0], 16) : std::nullopt;
-    const std::optional<std::vector<u8>> bytes =
-      (fields.size() == 2) ? StringUtil::DecodeHex(fields[1]) : std::nullopt;
-    if (!offset.has_value() || !bytes.has_value() || bytes->empty() || *offset > image.size() ||
-        bytes->size() > (image.size() - *offset))
-    {
-      Error::SetStringFmt(error, "Konami System 573 set '{}' has an unusable install kit '{}'.", game.id, *kit);
+    const std::optional<bool> holds_kit = FlashHoldsBytes(game, "installKit", *kit, image, error);
+    if (!holds_kit.has_value())
       return std::nullopt;
-    }
 
-    kit_installed = std::equal(bytes->begin(), bytes->end(), image.begin() + *offset);
+    kit_installed = *holds_kit;
     INFO_LOG("System 573 set '{}': the install kit is {}.", game.id, kit_installed ? "installed" : "not installed");
   }
 
