@@ -252,7 +252,7 @@ public:
     return NamcoSystem10::SupportsSaveStates(game);
   }
 
-  u32 GetStateVersion() const override { return 1; }
+  u32 GetStateVersion() const override { return 2; }
 
   void GetNVRAMComponents(std::vector<SaveState::NVRAMComponent>* components) const override
   {
@@ -1162,6 +1162,7 @@ public:
     // Eighting/Raizing PS9805 game/sound board and Raizing bank select.
     m_use_eighting_hybrid = false;
     m_content.reset();
+    m_rom_identity.clear();
     m_eighting_content.reset();
 
     const bool ordinary_supported =
@@ -1211,7 +1212,11 @@ public:
 
     m_content = SonyZN::LoadTecmoTPSContent(context.archive_path.c_str(), *context.game_definition,
                                             firmware_archive_path.c_str(), *context.firmware_definition, error);
-    return m_content.has_value();
+    if (!m_content.has_value())
+      return false;
+
+    m_rom_identity = std::move(m_content->rom_identity);
+    return true;
   }
 
   std::optional<u32> GetRAMSizeOverride() const override { return Bus::RAM_4MB_SIZE; }
@@ -1263,6 +1268,8 @@ public:
 
   u32 GetStateVersion() const override { return 1; }
 
+  void AppendStateIdentity(std::string* record) const override { record->append(m_rom_identity); }
+
   void GetNVRAMComponents(std::vector<SaveState::NVRAMComponent>* components) const override
   {
     SonyZN::GetNVRAMComponents(components);
@@ -1273,6 +1280,7 @@ public:
 private:
   std::optional<BIOS::Image> m_bios;
   std::optional<SonyZN::TecmoTPSContent> m_content;
+  std::string m_rom_identity;
   std::optional<SonyZN::EightingRaizingZN1Content> m_eighting_content;
   bool m_use_eighting_hybrid = false;
 };

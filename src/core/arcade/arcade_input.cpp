@@ -13,6 +13,7 @@
 #include "common/path.h"
 #include "common/settings_interface.h"
 #include "util/input_manager.h"
+#include "util/state_wrapper.h"
 
 #include <algorithm>
 #include <array>
@@ -34,7 +35,7 @@ enum class Control : u8
   MahjongA, MahjongB, MahjongC, MahjongD, MahjongE, MahjongF, MahjongG, MahjongH,
   MahjongI, MahjongJ, MahjongK, MahjongL, MahjongM, MahjongN, MahjongKan, MahjongPon,
   MahjongChi, MahjongReach, MahjongRon, Button7, Button8, TrackballLeft, TrackballRight, TrackballUp,
-  TrackballDown, Count
+  TrackballDown, Punch, Count
 };
 
 enum class StickAxis : u8
@@ -95,8 +96,8 @@ struct PortState
   std::array<bool, 2> controller_bound_axes{};
   float axis_x = 0.0f;
   float axis_y = 0.0f;
-  s32 trackball_x = 0;
-  s32 trackball_y = 0;
+  u32 trackball_x = 0;
+  u32 trackball_y = 0;
   bool trackball_buttons_as_axis = false;
   std::array<TrackballButtonAxis, 2> trackball_button_axes{};
   std::array<float, static_cast<size_t>(StickAxis::Count)> stick_axes = {0.5f, 0.5f, 0.5f, 0.5f};
@@ -141,7 +142,7 @@ float s_lightgun_viewport_border_y = 0.0f;
 
 std::optional<Control> GetControl(std::string_view key)
 {
-  static constexpr std::array<std::pair<std::string_view, Control>, 55> controls = {{
+  static constexpr std::array<std::pair<std::string_view, Control>, 56> controls = {{
     {"Left", Control::Left}, {"Right", Control::Right}, {"Up", Control::Up}, {"Down", Control::Down},
     {"Button1", Control::Button1}, {"Button2", Control::Button2}, {"Button3", Control::Button3},
     {"Button4", Control::Button4}, {"Button5", Control::Button5}, {"Button6", Control::Button6},
@@ -161,7 +162,7 @@ std::optional<Control> GetControl(std::string_view key)
     {"MahjongReach", Control::MahjongReach}, {"MahjongRon", Control::MahjongRon},
     {"Button7", Control::Button7}, {"Button8", Control::Button8},
       {"TrackballLeft", Control::TrackballLeft}, {"TrackballRight", Control::TrackballRight},
-    {"TrackballUp", Control::TrackballUp}, {"TrackballDown", Control::TrackballDown},
+    {"TrackballUp", Control::TrackballUp}, {"TrackballDown", Control::TrackballDown}, {"Punch", Control::Punch},
 }};
   for (const auto& [name, control] : controls)
   {
@@ -520,8 +521,8 @@ void OnPointerMove(u32 port_index, InputBindingKey key, float delta)
   {
     const s32 delta_x = x_axis ? static_cast<s32>(delta * scale) : 0;
     const s32 delta_y = x_axis ? 0 : static_cast<s32>(delta * scale);
-    port.trackball_x += delta_x;
-    port.trackball_y += delta_y;
+    port.trackball_x += static_cast<u32>(delta_x);
+    port.trackball_y += static_cast<u32>(delta_y);
     if (port_index < 2)
     {
       if (SonyZN::IsMawasundaActive())
@@ -720,14 +721,14 @@ void ResyncWindowedPointer(float x, float y)
 void CopyControllerConfiguration(
   SettingsInterface* dest_si, const SettingsInterface& src_si, const Arcade::ArcadeGameControlProfile* target_profile)
 {
-  static constexpr std::array<const char*, 44> binding_keys = {{
+  static constexpr std::array<const char*, 45> binding_keys = {{
     "Up", "Down", "Left", "Right", "Button1", "Button2", "Button3", "Button4", "Button5", "Button6",
     "Coin", "Start", "TrackballX", "TrackballY", "TrackballLeft", "TrackballRight",
     "TrackballUp", "TrackballDown", "GunX", "GunY", "Trigger", "Reload", "GSRIncrease",
     "GSRDecrease", "Steering", "SteeringLeft", "SteeringRight", "Accelerator", "Brake", "Clutch", "GearUp",
     "GearDown", "Handbrake",
     "View", "Horn", "MusicNext", "MusicPrevious", "Select", "SelectUp", "SelectDown", "SelectLeft",
-    "SelectRight", "Enter", "Sensor"}};
+    "SelectRight", "Enter", "Sensor", "Punch"}};
   static constexpr std::array<const char*, 26> value_keys = {{
     "Type", "Layout", "InputMode", "PhysicalDevice", "PhysicalDeviceName", "Screen", "XSensitivity",
     "YSensitivity", "InvertX", "InvertY", "OffscreenReload", "CrosshairEnabled", "CrosshairImagePath", "CrosshairSize",
@@ -990,7 +991,7 @@ void RegisterBindings(SettingsInterface& binding_si, SettingsInterface& operator
                             "Button5", "Button6", "Coin", "Start", "Trigger", "Reload", "GSRIncrease",
                             "GSRDecrease", "GearUp", "GearDown", "Handbrake", "View", "Horn", "MusicNext",
                             "MusicPrevious", "Select", "SelectUp", "SelectDown", "SelectLeft", "SelectRight",
-                            "Enter", "Sensor", "MahjongA", "MahjongB", "MahjongC", "MahjongD",
+                            "Enter", "Sensor", "Punch", "MahjongA", "MahjongB", "MahjongC", "MahjongD",
                             "Button7", "Button8", "MahjongE", "MahjongF", "MahjongG", "MahjongH", "MahjongI", "MahjongJ",
                             "MahjongK", "MahjongL", "MahjongM", "MahjongN", "MahjongKan", "MahjongPon",
                             "MahjongChi", "MahjongReach", "MahjongRon"})
@@ -1194,8 +1195,8 @@ void Update()
         GetTrackballButtonDelta(state.trackball_button_axes[1], digital_y, state.y_sensitivity, state.invert_y,
                                 frame_seconds) :
         static_cast<s32>(state.axis_y * state.y_sensitivity * (state.invert_y ? -127.0f : 127.0f));
-      state.trackball_x += delta_x;
-      state.trackball_y += delta_y;
+      state.trackball_x += static_cast<u32>(delta_x);
+      state.trackball_y += static_cast<u32>(delta_y);
       if (port < 2)
       {
         if (SonyZN::IsMawasundaActive())
@@ -1212,8 +1213,19 @@ void Update()
 void GetTrackballPosition(u32 port, s32* x, s32* y)
 {
   std::lock_guard<std::mutex> lock(s_mutex);
-  *x = (port < s_ports.size()) ? s_ports[port].trackball_x : 0;
-  *y = (port < s_ports.size()) ? s_ports[port].trackball_y : 0;
+  *x = (port < s_ports.size()) ? static_cast<s32>(s_ports[port].trackball_x) : 0;
+  *y = (port < s_ports.size()) ? static_cast<s32>(s_ports[port].trackball_y) : 0;
+}
+
+bool DoTrackballState(StateWrapper& sw)
+{
+  std::lock_guard<std::mutex> lock(s_mutex);
+  for (PortState& port : s_ports)
+  {
+    sw.Do(&port.trackball_x);
+    sw.Do(&port.trackball_y);
+  }
+  return !sw.HasError();
 }
 
 LightgunPresentationState GetLightgunPresentationState()

@@ -13,6 +13,7 @@
 #include "timer.h"
 
 #include <algorithm>
+#include <cerrno>
 #include <cstdlib>
 #include <cstring>
 #include <limits>
@@ -1236,18 +1237,57 @@ FileSystem::AtomicRenamedFile FileSystem::CreateAtomicRenamedFile(std::string fi
 bool FileSystem::WriteAtomicRenamedFile(std::string filename, const void* data, size_t data_length,
                                         Error* error /*= nullptr*/)
 {
-  AtomicRenamedFile fp = CreateAtomicRenamedFile(std::move(filename), "wb", error);
-  if (!fp)
-    return false;
-
-  if (data_length > 0 && std::fwrite(data, 1u, data_length, fp.get()) != data_length) [[unlikely]]
+  if (filename.empty())
   {
-    Error::SetErrno(error, "fwrite() failed: ", errno);
-    DiscardAtomicRenamedFile(fp);
+    Error::SetStringView(error, "Missing destination filename.");
     return false;
   }
 
-  return true;
+  // Reserve a temporary file in the destination directory without replacing another writer's file.
+  std::string temp_filename;
+  std::FILE* fp = nullptr;
+  for (u32 attempt = 0; attempt < 1024; attempt++)
+  {
+    temp_filename = filename + ".tmp." + std::to_string(attempt);
+    errno = 0;
+    fp = OpenCFile(temp_filename.c_str(), "wbx");
+    if (fp)
+      break;
+    if (errno != EEXIST)
+    {
+      Error::SetErrno(error, "Failed to create temporary file: ", errno);
+      return false;
+    }
+  }
+  if (!fp)
+  {
+    Error::SetStringView(error, "Could not reserve a temporary file.");
+    return false;
+  }
+
+  bool ok = true;
+  if (data_length > 0 && std::fwrite(data, 1u, data_length, fp) != data_length)
+  {
+    Error::SetErrno(error, "fwrite() failed: ", errno);
+    ok = false;
+  }
+  if (ok && std::fflush(fp) != 0)
+  {
+    Error::SetErrno(error, "fflush() failed: ", errno);
+    ok = false;
+  }
+  if (std::fclose(fp) != 0)
+  {
+    if (ok)
+      Error::SetErrno(error, "fclose() failed: ", errno);
+    ok = false;
+  }
+
+  if (ok && RenamePath(temp_filename.c_str(), filename.c_str(), error))
+    return true;
+
+  DeleteFile(temp_filename.c_str());
+  return false;
 }
 
 void FileSystem::DiscardAtomicRenamedFile(AtomicRenamedFile& file)

@@ -36,6 +36,7 @@
 #include "common/path.h"
 #include "common/string_util.h"
 #include "common/md5_digest.h"
+#include "common/sha1_digest.h"
 
 #include "util/state_wrapper.h"
 
@@ -4443,6 +4444,11 @@ std::optional<TecmoTPSContent> LoadTecmoTPSContent(const char* archive_path,
       std::vector<u8> member_data;
       if (!Arcade::LoadGameROM(archive_path, game, rom, &member_data, error))
         return std::nullopt;
+      if (rom.alternate_crc32)
+      {
+        auto digest = SHA1Digest::GetDigest(std::span<const u8>(member_data));
+        content.rom_identity += fmt::format("loaded_rom={}:{}\n", rom.role, SHA1Digest::DigestToString(digest));
+      }
       if (!PlaceTaitoBankedROM(rom, member_data, std::span<u8>(content.banked_rom), error))
         return std::nullopt;
       banked_count++;

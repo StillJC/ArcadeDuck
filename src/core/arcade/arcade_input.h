@@ -10,6 +10,7 @@
 #include <string_view>
 
 class SettingsInterface;
+class StateWrapper;
 
 namespace Arcade {
 struct ArcadeGameControlProfile;
@@ -51,6 +52,7 @@ bool IsOperatorPressed(std::string_view key);
 // Accumulated relative trackball motion for a port, from raw pointers, analog axes or the
 // TrackballLeft/Right/Up/Down controls. Counters wrap with the s32 range.
 void GetTrackballPosition(u32 port, s32* x, s32* y);
+bool DoTrackballState(StateWrapper& sw);
 
 // Keeps Service asserted for at least this long in emulated time after a press (0 disables).
 void SetOperatorServiceMinimumHold(u32 milliseconds);

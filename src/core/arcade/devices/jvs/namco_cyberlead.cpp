@@ -189,10 +189,11 @@ void NamcoCyberLead::SaveLEDFlash()
     return;
 
   const std::span<const u8> flash = m_led_device.GetFlash();
-  if (!FileSystem::CreateDirectory(std::string(Path::GetDirectory(m_led_flash_path)).c_str(), false) ||
-      !FileSystem::WriteBinaryFile(m_led_flash_path.c_str(), flash.data(), flash.size()))
+  Error error;
+  if (!FileSystem::CreateDirectory(std::string(Path::GetDirectory(m_led_flash_path)).c_str(), false, &error) ||
+      !FileSystem::WriteAtomicRenamedFile(m_led_flash_path, flash.data(), flash.size(), &error))
   {
-    ERROR_LOG("CyberLead LED flash save failed path='{}'", m_led_flash_path);
+    ERROR_LOG("CyberLead LED flash save failed path='{}': {}", m_led_flash_path, error.GetDescription());
     return;
   }
 
