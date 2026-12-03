@@ -632,20 +632,18 @@ DEFINE_HIDDEN_HOTKEY("UndoLoadState", TRANSLATE_NOOP("Hotkeys", "Save States"), 
                   Host::RunOnCPUThread(System::UndoLoadState);
               })
 
-#define MAKE_LOAD_STATE_HOTKEY(global, slot, name)                                                                     \
-  DEFINE_HIDDEN_HOTKEY(global ? "LoadGameState" #slot : "LoadGlobalState" #slot,                                      \
-                       TRANSLATE_NOOP("Hotkeys", "Save States"),                                                       \
-                name, [](s32 pressed) {                                                                                \
-                  if (!pressed)                                                                                        \
-                    Host::RunOnCPUThread([]() { HotkeyLoadStateSlot(global, slot); });                                 \
-                })
-#define MAKE_SAVE_STATE_HOTKEY(global, slot, name)                                                                     \
-  DEFINE_HIDDEN_HOTKEY(global ? "SaveGameState" #slot : "SaveGlobalState" #slot,                                      \
-                       TRANSLATE_NOOP("Hotkeys", "Save States"),                                                       \
-                name, [](s32 pressed) {                                                                                \
-                  if (!pressed)                                                                                        \
-                    Host::RunOnCPUThread([]() { HotkeySaveStateSlot(global, slot); });                                 \
-                })
+#define MAKE_LOAD_STATE_HOTKEY(global, slot, name)                                                                   \
+  {global ? "LoadGlobalStateSlot" #slot : "LoadGameStateSlot" #slot, TRANSLATE_NOOP("Hotkeys", "Save States"), name, \
+   !global, [](s32 pressed) {                                                                                        \
+     if (!pressed)                                                                                                   \
+       Host::RunOnCPUThread([]() { HotkeyLoadStateSlot(global, slot); });                                            \
+   }},
+#define MAKE_SAVE_STATE_HOTKEY(global, slot, name)                                                                   \
+  {global ? "SaveGlobalStateSlot" #slot : "SaveGameStateSlot" #slot, TRANSLATE_NOOP("Hotkeys", "Save States"), name, \
+   !global, [](s32 pressed) {                                                                                        \
+     if (!pressed)                                                                                                   \
+       Host::RunOnCPUThread([]() { HotkeySaveStateSlot(global, slot); });                                            \
+   }},
 
 // clang-format off
 MAKE_LOAD_STATE_HOTKEY(false, 1, TRANSLATE_NOOP("Hotkeys", "Load Game State 1"))
