@@ -1481,21 +1481,28 @@ struct ATAPIState
           }
 
           case 0x45: // PLAY AUDIO(10)
+          case 0xa5: // PLAY AUDIO(12)
           {
+            // Both take a 32-bit starting LBA; the transfer length is 16 bits in the 10-byte form and 32 in the 12-byte.
+            const bool play12 = (packet[0] == 0xa5);
+            const char* name = play12 ? "PLAY AUDIO(12)" : "PLAY AUDIO(10)";
             const u32 lba = (static_cast<u32>(packet[2]) << 24) | (static_cast<u32>(packet[3]) << 16) |
                             (static_cast<u32>(packet[4]) << 8) | static_cast<u32>(packet[5]);
-            const u32 sector_count_to_play = (static_cast<u32>(packet[7]) << 8) | static_cast<u32>(packet[8]);
-            if (packet[1] != 0 || packet[6] != 0 || packet[9] != 0 || packet[10] != 0 || packet[11] != 0)
+            const u32 sector_count_to_play =
+              play12 ? ((static_cast<u32>(packet[6]) << 24) | (static_cast<u32>(packet[7]) << 16) |
+                        (static_cast<u32>(packet[8]) << 8) | static_cast<u32>(packet[9])) :
+                       ((static_cast<u32>(packet[7]) << 8) | static_cast<u32>(packet[8]));
+            if (packet[1] != 0 || packet[10] != 0 || packet[11] != 0 || (!play12 && (packet[6] != 0 || packet[9] != 0)))
             {
               CheckCondition(SENSE_INVALID_FIELD);
-              WARNING_LOG("[S573ATAPI] PLAY AUDIO(10) unsupported reserved fields -> CHECK CONDITION");
+              WARNING_LOG("[S573ATAPI] {} unsupported reserved fields -> CHECK CONDITION", name);
               break;
             }
 
             if (!media)
             {
               CheckCondition(SENSE_MEDIUM_NOT_PRESENT);
-              WARNING_LOG("[S573ATAPI] PLAY AUDIO(10) without media -> CHECK CONDITION");
+              WARNING_LOG("[S573ATAPI] {} without media -> CHECK CONDITION", name);
               break;
             }
 
@@ -1510,23 +1517,23 @@ struct ATAPIState
             {
               case CDAudio::PlayResult::Started:
                 CompleteGood();
-                DEBUG_LOG("[S573ATAPI] PLAY AUDIO(10) lba={} count={} -> GOOD", lba, sector_count_to_play);
+                DEBUG_LOG("[S573ATAPI] {} lba={} count={} -> GOOD", name, lba, sector_count_to_play);
                 break;
 
               case CDAudio::PlayResult::OutOfRange:
                 CheckCondition(SENSE_LBA_OUT_OF_RANGE);
-                WARNING_LOG("[S573ATAPI] PLAY AUDIO(10) lba={} count={} out of range -> CHECK CONDITION", lba,
+                WARNING_LOG("[S573ATAPI] {} lba={} count={} out of range -> CHECK CONDITION", name, lba,
                             sector_count_to_play);
                 break;
 
               case CDAudio::PlayResult::NotAudio:
                 CheckCondition(SENSE_ILLEGAL_MODE_FOR_TRACK);
-                WARNING_LOG("[S573ATAPI] PLAY AUDIO(10) lba={} is not an audio track -> CHECK CONDITION", lba);
+                WARNING_LOG("[S573ATAPI] {} lba={} is not an audio track -> CHECK CONDITION", name, lba);
                 break;
 
               case CDAudio::PlayResult::ReadError:
                 CheckCondition(SENSE_UNRECOVERED_READ_ERROR);
-                WARNING_LOG("[S573ATAPI] PLAY AUDIO(10) lba={} read error -> CHECK CONDITION", lba);
+                WARNING_LOG("[S573ATAPI] {} lba={} read error -> CHECK CONDITION", name, lba);
                 break;
             }
             break;
