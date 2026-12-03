@@ -3456,13 +3456,6 @@ static const Arcade::ArcadeControlLayoutInfo* GetConfiguredArcadeLayout(Settings
   return Arcade::GetArcadeControlLayoutInfo(layout);
 }
 
-static bool GetDefaultDialButtonsAsAxis(SettingsInterface* bsi, const char* section)
-{
-  return bsi->GetTinyStringValue(section, "TrackballX", "").empty() &&
-         (!bsi->GetTinyStringValue(section, "TrackballLeft", "").empty() ||
-          !bsi->GetTinyStringValue(section, "TrackballRight", "").empty());
-}
-
 static void DrawArcadePortBindings(SettingsInterface* bsi, u32 port, Arcade::ArcadeControllerType type,
                                    const Arcade::ArcadeControlLayoutInfo* layout)
 {
@@ -3472,8 +3465,7 @@ static void DrawArcadePortBindings(SettingsInterface* bsi, u32 port, Arcade::Arc
   const bool use_buttons_as_axis =
     bsi->GetBoolValue(section, "UseButtonsAsAxis", false);
   const bool has_dial = type == Arcade::ArcadeControllerType::Arcade && Arcade::HasArcadeDial(layout);
-  const bool dial_buttons = has_dial && bsi->GetBoolValue(
-    section, "DialButtonsAsAxis", GetDefaultDialButtonsAsAxis(bsi, section));
+  const bool dial_buttons = has_dial && bsi->GetBoolValue(section, "DialButtonsAsAxis", true);
   const auto draw_pointer_axis = [&](const char* key, std::string_view name, bool x_axis) {
     if (native_input)
       return;
@@ -3515,7 +3507,7 @@ static void DrawArcadePortBindings(SettingsInterface* bsi, u32 port, Arcade::Arc
       if (has_dial && (binding.binding_key == "TrackballX" || binding.binding_key == "TrackballLeft" ||
                        binding.binding_key == "TrackballRight"))
       {
-        if (native_input || ((binding.binding_key == "TrackballX") == dial_buttons))
+        if (binding.binding_key == "TrackballX" ? native_input : !dial_buttons)
           continue;
       }
       const InputBindingInfo::Type binding_type =
@@ -3570,6 +3562,8 @@ static void DrawArcadePortBindings(SettingsInterface* bsi, u32 port, Arcade::Arc
       {
         if (binding.binding_key == "Steering")
         {
+          FullscreenUI::DrawInputBindingButton(bsi, binding_type, section, binding.binding_key.data(),
+                                               binding.display_name.data(), nullptr, true);
           FullscreenUI::DrawInputBindingButton(bsi, InputBindingInfo::Type::Button, section, "SteeringLeft",
                                                "Steering Left", nullptr);
           FullscreenUI::DrawInputBindingButton(bsi, InputBindingInfo::Type::Button, section, "SteeringRight",
@@ -3584,8 +3578,10 @@ static void DrawArcadePortBindings(SettingsInterface* bsi, u32 port, Arcade::Arc
         }
         else if (const char* key = Arcade::GetArcadePedalButtonKey(layout->layout_key, binding.binding_key))
         {
+          FullscreenUI::DrawInputBindingButton(bsi, binding_type, section, binding.binding_key.data(),
+                                               binding.display_name.data(), nullptr, true);
           FullscreenUI::DrawInputBindingButton(bsi, InputBindingInfo::Type::Button, section, key,
-                                               binding.display_name.data(), nullptr);
+            SmallString::from_format("{} {}", binding.display_name, FSUI_CSTR("Button")).c_str(), nullptr);
         }
         else
         {
@@ -3844,7 +3840,7 @@ void FullscreenUI::DrawControlsSettingsPage()
       {
         DrawToggleSetting(bsi, FSUI_ICONSTR(ICON_FA_KEYBOARD, "Use Buttons as Axis"),
                           speed_lever ? FSUI_CSTR("Tap to adjust the lever; hold to move continuously. Release to retain the position.") :
-                                        FSUI_CSTR("Uses digital steering and pedal bindings instead of mapped analog axes."),
+                                        FSUI_CSTR("Adds digital steering and pedal bindings alongside mapped analog axes."),
                           section, "UseButtonsAsAxis", false, true, false);
       }
       const auto draw_adjustments = [&](const char* deadzone_title, const char* deadzone_key,
@@ -3950,13 +3946,13 @@ void FullscreenUI::DrawControlsSettingsPage()
 
       if (type == Arcade::ArcadeControllerType::Turntable || has_dial)
       {
-        if (!native_input)
+        if (!native_input || has_dial)
         {
-          DrawToggleSetting(bsi, has_dial ? FSUI_ICONSTR(ICON_FA_KEYBOARD, "Dial: Use Buttons as Axis") :
+          DrawToggleSetting(bsi, has_dial ? FSUI_ICONSTR(ICON_FA_KEYBOARD, "Enable Dial Buttons") :
                                             FSUI_ICONSTR(ICON_FA_KEYBOARD, "Use Buttons as Axis"),
                             FSUI_CSTR("Hold a direction to accelerate rotation. Release to stop."), section,
                             has_dial ? "DialButtonsAsAxis" : "UseButtonsAsAxis",
-                            has_dial && GetDefaultDialButtonsAsAxis(bsi, section), true, false);
+                            has_dial, true, false);
         }
         DrawIntRangeSetting(bsi, has_dial ? FSUI_ICONSTR(ICON_FA_ARROWS_ALT_H, "Dial Sensitivity") :
                                           FSUI_ICONSTR(ICON_FA_ARROWS_ALT_H, "Turntable Sensitivity"), nullptr, section,

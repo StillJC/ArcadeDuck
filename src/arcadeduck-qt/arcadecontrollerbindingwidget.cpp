@@ -222,10 +222,7 @@ bool ArcadeControllerBindingWidget::hasDial() const
 bool ArcadeControllerBindingWidget::dialButtonsAsAxis() const
 {
   const std::string section = getConfigSection();
-  const bool legacy_buttons = m_dialog->getStringValue(section.c_str(), "TrackballX", "").empty() &&
-    (!m_dialog->getStringValue(section.c_str(), "TrackballLeft", "").empty() ||
-     !m_dialog->getStringValue(section.c_str(), "TrackballRight", "").empty());
-  return m_dialog->getBoolValue(section.c_str(), "DialButtonsAsAxis", legacy_buttons);
+  return m_dialog->getBoolValue(section.c_str(), "DialButtonsAsAxis", true);
 }
 
 bool ArcadeControllerBindingWidget::hasPunchManiaOverlay() const
@@ -621,7 +618,7 @@ void ArcadeControllerBindingWidget::addBindingsPage(QVBoxLayout* layout)
       if (has_dial && (binding.binding_key == "TrackballX" || binding.binding_key == "TrackballLeft" ||
                         binding.binding_key == "TrackballRight"))
       {
-        if (usesNativeDevice() || ((binding.binding_key == "TrackballX") == dial_buttons))
+        if (binding.binding_key == "TrackballX" ? usesNativeDevice() : !dial_buttons)
           continue;
       }
       const bool native_pointer_axis =
@@ -653,6 +650,7 @@ void ArcadeControllerBindingWidget::addBindingsPage(QVBoxLayout* layout)
       {
         if (binding.binding_key == "Steering")
         {
+          addBinding(form, binding.binding_key.data(), binding_name, binding_type);
           addBinding(form, "SteeringLeft", tr("Steering Left"), InputBindingInfo::Type::Button);
           addBinding(form, "SteeringRight", tr("Steering Right"), InputBindingInfo::Type::Button);
         }
@@ -663,7 +661,8 @@ void ArcadeControllerBindingWidget::addBindingsPage(QVBoxLayout* layout)
         }
         else if (const char* key = Arcade::GetArcadePedalButtonKey(layout_info->layout_key, binding.binding_key))
         {
-          addBinding(form, key, binding_name, InputBindingInfo::Type::Button);
+          addBinding(form, binding.binding_key.data(), binding_name, binding_type);
+          addBinding(form, key, tr("%1 Button").arg(binding_name), InputBindingInfo::Type::Button);
         }
         else
         {
@@ -874,10 +873,8 @@ void ArcadeControllerBindingWidget::addSettingsPage(QVBoxLayout* layout)
     });
     form->addRow(tr("Input Mode"), mode);
     if (native_input)
-    {
       addPhysicalDeviceRow(form, group);
-    }
-    else
+    if (!native_input || !turntable)
     {
       const char* key = turntable ? "UseButtonsAsAxis" : "DialButtonsAsAxis";
       QCheckBox* buttons = new QCheckBox(group);
@@ -887,7 +884,7 @@ void ArcadeControllerBindingWidget::addSettingsPage(QVBoxLayout* layout)
         setBoolValue(key, enabled);
         queueRebuild();
       });
-      form->addRow(tr("Use Buttons as Axis"), buttons);
+      form->addRow(turntable ? tr("Use Buttons as Axis") : tr("Enable Dial Buttons"), buttons);
     }
 
     QSpinBox* sensitivity = new QSpinBox(group);
@@ -963,7 +960,7 @@ void ArcadeControllerBindingWidget::addSettingsPage(QVBoxLayout* layout)
       use_buttons_as_axis->setChecked(m_dialog->getBoolValue(section.c_str(), "UseButtonsAsAxis", false));
       use_buttons_as_axis->setToolTip(
         speed_lever ? tr("Tap to adjust the lever; hold to move continuously. Release to retain the position.") :
-                      tr("Uses digital steering and pedal bindings instead of mapped analog axes."));
+                      tr("Adds digital steering and pedal bindings alongside mapped analog axes."));
       connect(use_buttons_as_axis, &QCheckBox::toggled, this, [this](bool enabled) {
         setBoolValue("UseButtonsAsAxis", enabled);
         queueRebuild();

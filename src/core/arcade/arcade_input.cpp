@@ -1338,21 +1338,16 @@ void RegisterBindings(SettingsInterface& binding_si, SettingsInterface& operator
         }
       }
 
-      if (state.has_dial && state.input_mode != "NativeRawInputDevice")
+      if (state.has_dial)
       {
-        const bool legacy_buttons = si.GetStringValue(section.c_str(), "TrackballX", "").empty() &&
-          (!si.GetStringValue(section.c_str(), "TrackballLeft", "").empty() ||
-           !si.GetStringValue(section.c_str(), "TrackballRight", "").empty());
-        state.trackball_buttons_as_axis = si.GetBoolValue(section.c_str(), "DialButtonsAsAxis", legacy_buttons);
+        state.trackball_buttons_as_axis = si.GetBoolValue(section.c_str(), "DialButtonsAsAxis", true);
         if (state.trackball_buttons_as_axis)
         {
           AddDigitalBindings(si, section, port, "TrackballLeft");
           AddDigitalBindings(si, section, port, "TrackballRight");
         }
-        else
-        {
+        if (state.input_mode != "NativeRawInputDevice")
           AddAxisBindings(si, section, port, "TrackballX", true);
-        }
       }
     }
     if (state.type == Arcade::ArcadeControllerType::Trackball)
@@ -1423,14 +1418,11 @@ void RegisterBindings(SettingsInterface& binding_si, SettingsInterface& operator
         }
         continue;
       }
+      AddDrivingAxisBindings(si, section, port, "Steering", DrivingAxis::Steering);
       if (use_buttons_as_axis)
       {
         AddDrivingSteeringButtonBindings(si, section, port, "SteeringLeft", false);
         AddDrivingSteeringButtonBindings(si, section, port, "SteeringRight", true);
-      }
-      else
-      {
-        AddDrivingAxisBindings(si, section, port, "Steering", DrivingAxis::Steering);
       }
 
       const auto add_pedal_bindings = [&](const char* key, DrivingAxis axis) {
@@ -1445,10 +1437,9 @@ void RegisterBindings(SettingsInterface& binding_si, SettingsInterface& operator
 
         const char* button_key = use_buttons_as_axis && layout ?
           Arcade::GetArcadePedalButtonKey(layout->layout_key, key) : nullptr;
+        AddDrivingAxisBindings(si, section, port, key, axis);
         if (button_key)
           AddDrivingPedalButtonBindings(si, section, port, button_key, axis);
-        else
-          AddDrivingAxisBindings(si, section, port, key, axis);
       };
       add_pedal_bindings("Accelerator", DrivingAxis::Accelerator);
       add_pedal_bindings("Brake", DrivingAxis::Brake);
@@ -1624,10 +1615,9 @@ void Update()
       else
         Konami::SetGVLightgunPosition(port, state.lightgun_x, state.lightgun_y);
     }
-    if ((state.type == Arcade::ArcadeControllerType::Turntable || state.has_dial) &&
-        state.input_mode != "NativeRawInputDevice")
+    if (state.type == Arcade::ArcadeControllerType::Turntable || state.has_dial)
     {
-      s32 delta;
+      s32 delta = 0;
       if (state.trackball_buttons_as_axis)
       {
         const s32 direction = static_cast<s32>(IsPressed(state, Control::TrackballRight)) -
@@ -1635,10 +1625,10 @@ void Update()
         delta = GetTrackballButtonDelta(state.trackball_button_axes[0], direction, state.x_sensitivity,
                                         state.invert_x, frame_seconds, ROTARY_BUTTON_MIN_SPEED, ROTARY_AXIS_SCALE);
       }
-      else
+      if (state.input_mode != "NativeRawInputDevice" && (state.has_dial || !state.trackball_buttons_as_axis))
       {
-        delta = static_cast<s32>(state.axis_x * state.x_sensitivity *
-                                 (state.invert_x ? -ROTARY_AXIS_SCALE : ROTARY_AXIS_SCALE));
+        delta += static_cast<s32>(state.axis_x * state.x_sensitivity *
+                                  (state.invert_x ? -ROTARY_AXIS_SCALE : ROTARY_AXIS_SCALE));
       }
       state.rotary_counter += static_cast<u32>(delta);
     }
