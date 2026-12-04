@@ -141,6 +141,8 @@ struct PortState
   std::array<bool, 2> stick_invert = {};
   float stick_deadzone = 0.0f;
   u32 rotary_counter = 0;
+  u32 rotary_pending_delta = 0;
+  bool circular_axis = false;
   // An arcade port whose layout has a TrackballX axis: a relative dial that turns the rotary counter.
   bool has_dial = false;
   std::vector<SliderState> sliders;
@@ -771,6 +773,44 @@ std::string NormalizeCenteredControllerAxisBinding(std::string_view binding)
   return InputManager::ConvertInputBindingKeyToString(InputBindingInfo::Type::Axis, parsed.value());
 }
 
+void AddCircularAxisBindings(SettingsInterface& si, const std::string& section, u32 port)
+{
+  const s32 sensitivity = std::clamp(si.GetIntValue(section.c_str(), "XSensitivity", 100), 1, 500);
+  for (const std::string& binding : si.GetStringList(section.c_str(), "TrackballX"))
+  {
+    if (!IsSingleControllerAxisBinding(binding))
+      continue;
+
+    InputManager::AddBinding(NormalizeCenteredControllerAxisBinding(binding),
+      InputAxisEventHandler{[port, sensitivity, previous = s32(-1), remainder = s32(0)](float value) mutable {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        PortState& state = s_ports[port];
+        if (value < 0.0f)
+        {
+          previous = -1;
+          remainder = 0;
+          state.rotary_pending_delta = 0;
+          return;
+        }
+
+        const s32 position = static_cast<s32>(std::lround(std::clamp(value, 0.0f, 1.0f) * 255.0f));
+        if (previous >= 0)
+        {
+          // The encoder wraps at 256 counts; take the signed difference across the boundary.
+          s32 delta = position - previous;
+          if (delta > 127)
+            delta -= 256;
+          else if (delta < -128)
+            delta += 256;
+          remainder += delta * sensitivity * (state.invert_x ? -1 : 1);
+          state.rotary_pending_delta += static_cast<u32>(remainder / 100);
+          remainder %= 100;
+        }
+        previous = position;
+      }}, -1.0f);
+  }
+}
+
 void AddAxisBindings(SettingsInterface& si, const std::string& section, u32 port, std::string_view key, bool x_axis)
 {
   for (const std::string& binding : si.GetStringList(section.c_str(), key.data()))
@@ -972,14 +1012,14 @@ void CopyControllerConfiguration(
     "VolumeKnob5", "VolumeKnob1Decrease", "VolumeKnob1Increase", "VolumeKnob2Decrease", "VolumeKnob2Increase",
     "VolumeKnob3Decrease", "VolumeKnob3Increase", "VolumeKnob4Decrease", "VolumeKnob4Increase", "VolumeKnob5Decrease",
     "VolumeKnob5Increase"}};
-  static constexpr std::array<const char*, 37> value_keys = {{
+  static constexpr std::array<const char*, 38> value_keys = {{
     "Type", "Layout", "InputMode", "PhysicalDevice", "PhysicalDeviceName", "Screen", "XSensitivity",
     "YSensitivity", "InvertX", "InvertY", "OffscreenReload", "CrosshairEnabled", "CrosshairImagePath", "CrosshairSize",
     "CrosshairScale", "SindenBorder", "SindenBorderWidth", "UseButtonsAsAxis", "GunAimMode", "SteeringDeadzone",
     "SteeringSensitivity", "AcceleratorDeadzone", "AcceleratorSensitivity", "BrakeDeadzone", "BrakeSensitivity",
     "ClutchDeadzone", "ClutchSensitivity", "StickXSensitivity", "StickYSensitivity", "StickInvertX",
     "StickInvertY", "StickDeadzone", "SpeedLeverStep", "SpeedLeverHoldDelay", "SpeedLeverTravelTime",
-    "SpeedLeverInvert", "DialButtonsAsAxis"}};
+    "SpeedLeverInvert", "DialButtonsAsAxis", "CircularAxis"}};
 
   for (u32 port = 0; port < Arcade::NUM_ARCADE_CONTROLLER_PORTS; port++)
   {
@@ -1139,7 +1179,7 @@ void CopyControllerConfiguration(
       case Arcade::ArcadeControllerType::Turntable:
         copy_layout_bindings();
         for (const char* key : {"InputMode", "PhysicalDevice", "PhysicalDeviceName", "XSensitivity", "InvertX",
-                                "UseButtonsAsAxis"})
+                                "UseButtonsAsAxis", "CircularAxis"})
         {
           copy_value(key);
         }
@@ -1377,7 +1417,11 @@ void RegisterBindings(SettingsInterface& binding_si, SettingsInterface& operator
       }
       else if (state.input_mode != "NativeRawInputDevice")
       {
-        AddAxisBindings(si, section, port, "TrackballX", true);
+        state.circular_axis = si.GetBoolValue(section.c_str(), "CircularAxis", false);
+        if (state.circular_axis)
+          AddCircularAxisBindings(si, section, port);
+        else
+          AddAxisBindings(si, section, port, "TrackballX", true);
       }
     }
     else if (state.type == Arcade::ArcadeControllerType::Lightgun)
@@ -1626,7 +1670,12 @@ void Update()
         delta = GetTrackballButtonDelta(state.trackball_button_axes[0], direction, state.x_sensitivity,
                                         state.invert_x, frame_seconds, ROTARY_BUTTON_MIN_SPEED, ROTARY_AXIS_SCALE);
       }
-      if (state.input_mode != "NativeRawInputDevice" && (state.has_dial || !state.trackball_buttons_as_axis))
+      if (state.circular_axis)
+      {
+        state.rotary_counter += state.rotary_pending_delta;
+        state.rotary_pending_delta = 0;
+      }
+      else if (state.input_mode != "NativeRawInputDevice" && (state.has_dial || !state.trackball_buttons_as_axis))
       {
         delta += static_cast<s32>(state.axis_x * state.x_sensitivity *
                                   (state.invert_x ? -ROTARY_AXIS_SCALE : ROTARY_AXIS_SCALE));

@@ -3289,14 +3289,14 @@ void FullscreenUI::CopyArcadeInputConfiguration(SettingsInterface* dest_si, cons
     "VolumeKnob3Decrease", "VolumeKnob3Increase", "VolumeKnob4Decrease", "VolumeKnob4Increase",
     "VolumeKnob5Decrease", "VolumeKnob5Increase",
   }};
-  static constexpr std::array<const char*, 36> value_keys = {{
+  static constexpr std::array<const char*, 37> value_keys = {{
     "Type", "Layout", "InputMode", "PhysicalDevice", "PhysicalDeviceName", "Screen", "XSensitivity", "YSensitivity",
     "InvertX", "InvertY", "OffscreenReload", "CrosshairEnabled", "CrosshairImagePath", "CrosshairScale",
     "SindenBorder", "SindenBorderWidth", "UseButtonsAsAxis", "GunAimMode",
     "StickXSensitivity", "StickYSensitivity", "StickInvertX", "StickInvertY", "StickDeadzone",
     "SteeringDeadzone", "SteeringSensitivity", "AcceleratorDeadzone", "AcceleratorSensitivity",
     "BrakeDeadzone", "BrakeSensitivity", "ClutchDeadzone", "ClutchSensitivity",
-    "SpeedLeverStep", "SpeedLeverHoldDelay", "SpeedLeverTravelTime", "SpeedLeverInvert", "DialButtonsAsAxis",
+    "SpeedLeverStep", "SpeedLeverHoldDelay", "SpeedLeverTravelTime", "SpeedLeverInvert", "DialButtonsAsAxis", "CircularAxis",
   }};
 
   for (u32 port = 0; port < Arcade::NUM_ARCADE_CONTROLLER_PORTS; port++)
@@ -3953,6 +3953,13 @@ void FullscreenUI::DrawControlsSettingsPage()
                             FSUI_CSTR("Hold a direction to accelerate rotation. Release to stop."), section,
                             has_dial ? "DialButtonsAsAxis" : "UseButtonsAsAxis",
                             has_dial, true, false);
+        }
+        if (type == Arcade::ArcadeControllerType::Turntable && !native_input &&
+            !bsi->GetBoolValue(section, "UseButtonsAsAxis", false))
+        {
+          DrawToggleSetting(bsi, FSUI_ICONSTR(ICON_FA_ARROWS_ALT_H, "Encoder Mode"),
+                            FSUI_CSTR("Enable for controllers that report continuous rotational position rather than joystick deflection. Supports optical, magnetic, and other rotary encoder-based controllers."),
+                            section, "CircularAxis", false, true, false);
         }
         DrawIntRangeSetting(bsi, has_dial ? FSUI_ICONSTR(ICON_FA_ARROWS_ALT_H, "Dial Sensitivity") :
                                           FSUI_ICONSTR(ICON_FA_ARROWS_ALT_H, "Turntable Sensitivity"), nullptr, section,

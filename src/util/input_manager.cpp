@@ -57,6 +57,7 @@ struct InputBinding
 {
   InputBindingKey keys[MAX_KEYS_PER_BINDING] = {};
   InputEventHandler handler;
+  float axis_clear_value = 0.0f;
   u8 num_keys = 0;
   u8 full_mask = 0;
   u8 current_mask = 0;
@@ -431,7 +432,7 @@ void InputManager::AddBindings(const std::vector<std::string>& bindings, const I
     AddBinding(binding, handler);
 }
 
-void InputManager::AddBinding(std::string_view binding, const InputEventHandler& handler)
+void InputManager::AddBinding(std::string_view binding, const InputEventHandler& handler, float axis_clear_value)
 {
   std::shared_ptr<InputBinding> ibinding;
   const std::vector<std::string_view> chord_bindings(SplitChord(binding));
@@ -450,6 +451,7 @@ void InputManager::AddBinding(std::string_view binding, const InputEventHandler&
     {
       ibinding = std::make_shared<InputBinding>();
       ibinding->handler = handler;
+      ibinding->axis_clear_value = axis_clear_value;
     }
 
     if (ibinding->num_keys == MAX_KEYS_PER_BINDING)
@@ -1019,7 +1021,7 @@ void InputManager::ClearBindStateFromSource(InputBindingKey key)
       if (binding->keys[i].MaskDirection() != match_key)
         continue;
 
-      std::get<InputAxisEventHandler>(binding->handler)(0.0f);
+      std::get<InputAxisEventHandler>(binding->handler)(binding->axis_clear_value);
       break;
     }
   }
@@ -1320,6 +1322,14 @@ void InputManager::OnInputDeviceConnected(std::string_view identifier, std::stri
 void InputManager::OnInputDeviceDisconnected(InputBindingKey key, std::string_view identifier)
 {
   INFO_LOG("Device '{}' disconnected", identifier);
+  for (const auto& [match_key, binding] : s_binding_map)
+  {
+    if (match_key.source_type == key.source_type && match_key.source_index == key.source_index &&
+        binding->axis_clear_value < 0.0f && IsAxisHandler(binding->handler))
+    {
+      std::get<InputAxisEventHandler>(binding->handler)(binding->axis_clear_value);
+    }
+  }
   Host::OnInputDeviceDisconnected(key, identifier);
 }
 

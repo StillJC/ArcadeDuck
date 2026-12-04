@@ -289,7 +289,8 @@ bool HasAnyBindingsForKey(InputBindingKey key);
 bool HasAnyBindingsForSource(InputBindingKey key);
 
 /// Externally adds a fixed binding. Be sure to call *after* ReloadBindings() otherwise it will be lost.
-void AddBinding(std::string_view binding, const InputEventHandler& handler);
+/// A negative axis_clear_value lets an absolute axis handler distinguish a reset from a real sample.
+void AddBinding(std::string_view binding, const InputEventHandler& handler, float axis_clear_value = 0.0f);
 
 /// Registers a relative pointer-movement callback for a pointer device identity while bindings are being rebuilt.
 void AddPointerMoveCallback(std::string_view device, std::function<void(InputBindingKey key, float value)> callback);

@@ -169,7 +169,7 @@ constexpr const char* ARCADE_CONTROLLER_VALUE_KEYS[] = {
   "SindenBorder", "SindenBorderWidth", "UseButtonsAsAxis", "GunAimMode", "SteeringDeadzone", "SteeringSensitivity",
   "AcceleratorDeadzone", "AcceleratorSensitivity", "BrakeDeadzone", "BrakeSensitivity", "ClutchDeadzone",
   "ClutchSensitivity", "StickXSensitivity", "StickYSensitivity", "StickInvertX", "StickInvertY", "StickDeadzone",
-  "SpeedLeverStep", "SpeedLeverHoldDelay", "SpeedLeverTravelTime", "SpeedLeverInvert", "DialButtonsAsAxis"};
+  "SpeedLeverStep", "SpeedLeverHoldDelay", "SpeedLeverTravelTime", "SpeedLeverInvert", "DialButtonsAsAxis", "CircularAxis"};
 
 } // namespace
 
@@ -885,6 +885,15 @@ void ArcadeControllerBindingWidget::addSettingsPage(QVBoxLayout* layout)
         queueRebuild();
       });
       form->addRow(turntable ? tr("Use Buttons as Axis") : tr("Enable Dial Buttons"), buttons);
+    }
+
+    if (turntable && !native_input && !m_dialog->getBoolValue(section.c_str(), "UseButtonsAsAxis", false))
+    {
+      QCheckBox* circular = new QCheckBox(group);
+      circular->setChecked(m_dialog->getBoolValue(section.c_str(), "CircularAxis", false));
+      circular->setToolTip(tr("Enable for controllers that report continuous rotational position rather than joystick deflection. Supports optical, magnetic, and other rotary encoder-based controllers."));
+      connect(circular, &QCheckBox::toggled, this, [this](bool enabled) { setBoolValue("CircularAxis", enabled); });
+      form->addRow(tr("Encoder Mode"), circular);
     }
 
     QSpinBox* sensitivity = new QSpinBox(group);
