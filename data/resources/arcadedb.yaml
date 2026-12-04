@@ -3465,7 +3465,7 @@ games:
     boardCode: "GN887"
     hardwareProfile: "ddr3m"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -3520,7 +3520,7 @@ games:
     boardCode: "GN887"
     hardwareProfile: "ddr3m"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -3575,7 +3575,7 @@ games:
     boardCode: "GN887"
     hardwareProfile: "ddr3m"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -3630,7 +3630,7 @@ games:
     boardCode: "GN887"
     hardwareProfile: "ddr3m"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -3684,7 +3684,7 @@ games:
     boardCode: "G*A22"
     hardwareProfile: "ddr3mp"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -3738,7 +3738,7 @@ games:
     boardCode: "G*A33"
     hardwareProfile: "ddr3mp"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -3793,7 +3793,7 @@ games:
     boardCode: "G*A33"
     hardwareProfile: "ddr3mp"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -3847,7 +3847,7 @@ games:
     boardCode: "G*A34"
     hardwareProfile: "ddr3mp"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -3903,7 +3903,7 @@ games:
     boardCode: "G*A34"
     hardwareProfile: "ddr4ms"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -3958,7 +3958,7 @@ games:
     boardCode: "G*A33"
     hardwareProfile: "ddr4ms"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -4012,7 +4012,7 @@ games:
     boardCode: "G*A33"
     hardwareProfile: "ddr4ms"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -4065,7 +4065,7 @@ games:
     boardCode: "G*A27"
     hardwareProfile: "ddr5m"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -4114,7 +4114,7 @@ games:
     boardCode: "G*C36"
     hardwareProfile: "ddr5m"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -4251,7 +4251,7 @@ games:
     boardCode: "G*B19"
     hardwareProfile: "ddr5m"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -4300,7 +4300,7 @@ games:
     boardCode: "G*B20"
     hardwareProfile: "ddr5m"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -4349,7 +4349,7 @@ games:
     boardCode: "GC905"
     hardwareProfile: "ddrs2k"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -4402,7 +4402,7 @@ games:
     boardCode: "GC905"
     hardwareProfile: "ddrs2k"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -4454,7 +4454,7 @@ games:
     boardCode: "GQ894"
     hardwareProfile: "ddrsbm"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -4501,7 +4501,7 @@ games:
     boardCode: "G*A44"
     hardwareProfile: "ddrusa"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -4549,7 +4549,7 @@ games:
     boardCode: "G*A39"
     hardwareProfile: "dmx"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -4597,7 +4597,7 @@ games:
     boardCode: "G*A38"
     hardwareProfile: "dmx"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -4649,7 +4649,7 @@ games:
     boardCode: "G*874"
     hardwareProfile: "dmx"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -4698,7 +4698,7 @@ games:
     boardCode: "G*874"
     hardwareProfile: "dmx"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -4747,7 +4747,7 @@ games:
     boardCode: "G*874"
     hardwareProfile: "dmx"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -4795,7 +4795,7 @@ games:
     boardCode: "G*936"
     hardwareProfile: "dsem"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -4843,7 +4843,7 @@ games:
     boardCode: "G*C23"
     hardwareProfile: "dsem2"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -5004,7 +5004,7 @@ games:
     boardCode: "GCA37JAA"
     hardwareProfile: "dsfdr"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -5838,7 +5838,7 @@ games:
     boardCode: "QG918"
     hardwareProfile: "pnchmn"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -5891,7 +5891,7 @@ games:
     boardCode: "QG918"
     hardwareProfile: "pnchmn"
     setFormat: "non_merged"
-    status: "not_working"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -5944,7 +5944,7 @@ games:
     boardCode: "GQ918"
     hardwareProfile: "pnchmn"
     setFormat: "non_merged"
-    status: "not_working"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -5997,7 +5997,7 @@ games:
     boardCode: "GQ918"
     hardwareProfile: "pnchmn"
     setFormat: "non_merged"
-    status: "not_working"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -6050,7 +6050,7 @@ games:
     boardCode: "QG918"
     hardwareProfile: "pnchmn"
     setFormat: "non_merged"
-    status: "not_working"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -6103,7 +6103,7 @@ games:
     boardCode: "QG918"
     hardwareProfile: "pnchmn"
     setFormat: "non_merged"
-    status: "not_working"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -6614,7 +6614,7 @@ games:
     boardCode: "G*D10"
     hardwareProfile: "gtfrk10m"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -6667,7 +6667,7 @@ games:
     boardCode: "G*D10"
     hardwareProfile: "gtfrk10m"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -6718,7 +6718,7 @@ games:
     boardCode: "G*D39"
     hardwareProfile: "gtfrk11m"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -7405,7 +7405,7 @@ games:
     boardCode: "G*A26"
     hardwareProfile: "gtrfrk5m"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -7459,7 +7459,7 @@ games:
     boardCode: "G*A26"
     hardwareProfile: "gtrfrk5m"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -7512,7 +7512,7 @@ games:
     boardCode: "G*B06"
     hardwareProfile: "gtrfrk5m"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -7561,7 +7561,7 @@ games:
     boardCode: "G*B17"
     hardwareProfile: "gtrfrk7m"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -7614,7 +7614,7 @@ games:
     boardCode: "G*C08"
     hardwareProfile: "gtrfrk7m"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -7668,7 +7668,7 @@ games:
     boardCode: "G*C08"
     hardwareProfile: "gtrfrk7m"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -7721,7 +7721,7 @@ games:
     boardCode: "G*C39"
     hardwareProfile: "gtrfrk7m"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -9242,7 +9242,7 @@ games:
     boardCode: "GQA40"
     hardwareProfile: "mamboagg"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -9438,7 +9438,7 @@ games:
     boardCode: "GQ881"
     hardwareProfile: "drmn"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     supportsSystemLink: true
@@ -9492,7 +9492,7 @@ games:
     boardCode: "GQ881"
     hardwareProfile: "drmn"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     supportsSystemLink: true
@@ -9546,7 +9546,7 @@ games:
     boardCode: "GQ881"
     hardwareProfile: "drmn"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     supportsSystemLink: true
@@ -9600,7 +9600,7 @@ games:
     boardCode: "GQ881"
     hardwareProfile: "drmn"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     supportsSystemLink: true
@@ -9813,7 +9813,7 @@ games:
     boardCode: "G*D40"
     hardwareProfile: "drmn10m"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -9862,7 +9862,7 @@ games:
     boardCode: "GE912"
     hardwareProfile: "drmn2m"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     supportsSystemLink: true
@@ -9917,7 +9917,7 @@ games:
     boardCode: "GE912"
     hardwareProfile: "drmn2m"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     supportsSystemLink: true
@@ -9972,7 +9972,7 @@ games:
     boardCode: "GE912"
     hardwareProfile: "drmn2m"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     supportsSystemLink: true
@@ -10027,7 +10027,7 @@ games:
     boardCode: "GE912"
     hardwareProfile: "drmn2m"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     supportsSystemLink: true
@@ -10083,7 +10083,7 @@ games:
     boardCode: "G*A23"
     hardwareProfile: "drmn2m"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     supportsSystemLink: true
@@ -10138,7 +10138,7 @@ games:
     boardCode: "G*A23"
     hardwareProfile: "drmn2m"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     supportsSystemLink: true
@@ -10247,7 +10247,7 @@ games:
     boardCode: "G*A25"
     hardwareProfile: "drmn4m"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -10348,7 +10348,7 @@ games:
     boardCode: "G*A25"
     hardwareProfile: "drmn4m"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -10400,7 +10400,7 @@ games:
     boardCode: "G*B05"
     hardwareProfile: "drmn4m"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -10448,7 +10448,7 @@ games:
     boardCode: "G*B05"
     hardwareProfile: "drmn4m"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -10496,7 +10496,7 @@ games:
     boardCode: "G*B05"
     hardwareProfile: "drmn4m"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -10596,7 +10596,7 @@ games:
     boardCode: "G*B16"
     hardwareProfile: "drmn4m"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -10700,7 +10700,7 @@ games:
     boardCode: "G*C07"
     hardwareProfile: "drmn4m"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -10753,7 +10753,7 @@ games:
     boardCode: "G*C07"
     hardwareProfile: "drmn4m"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -10853,7 +10853,7 @@ games:
     boardCode: "G*C38"
     hardwareProfile: "drmn4m"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -10901,7 +10901,7 @@ games:
     boardCode: "G*D09"
     hardwareProfile: "drmn9m"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -10950,7 +10950,7 @@ games:
     boardCode: "G*D09"
     hardwareProfile: "drmn9m"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -11001,7 +11001,7 @@ games:
     boardCode: "G*D09"
     hardwareProfile: "drmn9m"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -12226,7 +12226,7 @@ games:
     boardCode: "GLT1"
     hardwareProfile: "ns10_g13jnr"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 1
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -12496,7 +12496,7 @@ games:
     boardCode: "VER.2.02J"
     hardwareProfile: "ns10_ippo"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -12542,7 +12542,7 @@ games:
     boardCode: "VER.2.00J"
     hardwareProfile: "ns10_ippo2"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -12588,7 +12588,7 @@ games:
     boardCode: "KD11"
     hardwareProfile: "ns10_kd2001"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -13004,7 +13004,7 @@ games:
     boardCode: "NCF3"
     hardwareProfile: "ns10_nflclsfb"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 4
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -13046,7 +13046,7 @@ games:
     boardCode: "NTK1"
     hardwareProfile: "ns10_nicetsuk"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -13470,7 +13470,7 @@ games:
     boardCode: "CHS1"
     hardwareProfile: "ns10_squizchs"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -13679,7 +13679,7 @@ games:
     boardCode: "TK21"
     hardwareProfile: "ns10_taiko2"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -13720,7 +13720,7 @@ games:
     boardCode: "TK31"
     hardwareProfile: "ns10_taiko3"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -13761,7 +13761,7 @@ games:
     boardCode: "TK41"
     hardwareProfile: "ns10_taiko4"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -13802,7 +13802,7 @@ games:
     boardCode: "TK51"
     hardwareProfile: "ns10_taiko5"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -13843,7 +13843,7 @@ games:
     boardCode: "TK61"
     hardwareProfile: "ns10_taiko6"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -13884,7 +13884,7 @@ games:
     boardCode: "TKN1"
     hardwareProfile: "ns10_taikort"
     setFormat: "non_merged"
-    status: "preliminary"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -14311,7 +14311,7 @@ games:
     boardCode: "FB1"
     hardwareProfile: "fambowl"
     setFormat: "non_merged"
-    status: "not_working"
+    status: "working"
     minPlayers: 1
     maxPlayers: 4
     display: { orientation: "vertical", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
