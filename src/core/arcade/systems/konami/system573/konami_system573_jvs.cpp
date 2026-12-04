@@ -191,7 +191,7 @@ void JVSBus::SetMemoryCard(u32 slot, std::vector<u8> data)
     return;
   }
 
-  m_cards[slot].emplace().data = std::move(data);
+  m_cards[slot].emplace(MemoryCard{std::move(data)});
 }
 
 void JVSBus::AddDevice(JVSDeviceType type, bool security_plate)
@@ -207,7 +207,7 @@ void JVSBus::AddDevice(JVSDeviceType type, bool security_plate)
       // The genuine security plate contents are undumped. These bytes are a synthetic stand-in that follows current
       // MAME behaviour and must not be taken for plate data: "JB", two zero bytes and the complement of the sum of
       // the first two, which is the checksum the games verify, and MAME's configuration register value.
-      SecurityPlate& plate = node.plate.emplace();
+      SecurityPlate& plate = node.plate.emplace(SecurityPlate{});
       plate.data[0] = 'J';
       plate.data[1] = 'B';
       plate.data[4] = static_cast<u8>(~(plate.data[0] + plate.data[1]));
