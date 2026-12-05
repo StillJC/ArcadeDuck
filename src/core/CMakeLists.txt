@@ -102,7 +102,9 @@ add_library(core
   interrupt_controller.cpp
   interrupt_controller.h
   arcade/devices/audio/k054539.cpp
+  arcade/devices/audio/lc82310.cpp
   arcade/devices/audio/k054539.h
+  arcade/devices/audio/lc82310.h
   arcade/devices/audio/ymf271.cpp
   arcade/devices/audio/ymf271.h
   arcade/devices/jvs/jvs_bus.cpp
@@ -121,13 +123,17 @@ add_library(core
   arcade/devices/jvs/namco_empri101.h
   arcade/devices/cpu/sh7014.cpp
   arcade/devices/cpu/sh7014.h
+  arcade/devices/cpu/tmp95c061.cpp
+  arcade/devices/cpu/tmp95c061.h
   arcade/devices/namco/namco_system12_cdxa.cpp
   arcade/devices/namco/namco_system12_cdxa.h
   arcade/devices/namco/namco_system12_hsc.cpp
   arcade/devices/namco/namco_system12_hsc.h
   arcade/devices/security/cat702.cpp
   arcade/devices/storage/chd_hard_disk.cpp
+  arcade/devices/storage/atapi_cdrom.cpp
   arcade/devices/storage/chd_hard_disk.h
+  arcade/devices/storage/atapi_cdrom.h
   arcade/devices/storage/ncr53cf96.cpp
   arcade/devices/security/cat702.h
   arcade/third_party/qsound_hle/qsound.cpp
@@ -224,6 +230,26 @@ add_library(core
   arcade/systems/konami/gv/konami_gv_cdrom.h
   arcade/systems/konami/gv/konami_gv_scsi.cpp
   arcade/systems/konami/gv/konami_gv_scsi.h
+  arcade/systems/namco/system10/namco_system10.cpp
+  arcade/systems/namco/system10/namco_system10.h
+  arcade/systems/namco/system10/namco_system10_exio.cpp
+  arcade/systems/namco/system10/namco_system10_exio.h
+  arcade/systems/namco/system10/namco_system10_medal.cpp
+  arcade/systems/namco/system10/namco_system10_medal.h
+  arcade/systems/namco/system10/namco_system10_mgexio.cpp
+  arcade/systems/namco/system10/namco_system10_mgexio.h
+  arcade/systems/namco/system10/namco_system10_memn.cpp
+  arcade/systems/namco/system10/namco_system10_memp3.cpp
+  arcade/systems/namco/system10/namco_system10_pdrive.cpp
+  arcade/systems/namco/system10/namco_system10_kd2001.cpp
+  arcade/systems/namco/system10/namco_system10_memn.h
+  arcade/systems/namco/system10/namco_system10_memp3.h
+  arcade/systems/namco/system10/namco_system10_pdrive.h
+  arcade/systems/namco/system10/namco_system10_kd2001.h
+  arcade/systems/namco/system10/namco_system10_protection.cpp
+  arcade/systems/namco/system10/namco_system10_punchpad.cpp
+  arcade/systems/namco/system10/namco_system10_protection.h
+  arcade/systems/namco/system10/namco_system10_punchpad.h
   arcade/systems/namco/system11/namco_system11.cpp
   arcade/systems/namco/system11/namco_system11.h
   arcade/third_party/h8_300h/emu.c
@@ -236,6 +262,20 @@ add_library(core
   arcade/third_party/h8_300h/rtc.h
   arcade/third_party/h8_300h/system.h
   arcade/third_party/h8_300h/types.h
+  arcade/third_party/tlcs900h/tlcs900h_arcadeduck.c
+  arcade/third_party/tlcs900h/tlcs900h_arcadeduck.h
+  arcade/third_party/tlcs900h/TLCS900h_interpret.c
+  arcade/third_party/tlcs900h/TLCS900h_interpret.h
+  arcade/third_party/tlcs900h/TLCS900h_interpret_dst.c
+  arcade/third_party/tlcs900h/TLCS900h_interpret_dst.h
+  arcade/third_party/tlcs900h/TLCS900h_interpret_reg.c
+  arcade/third_party/tlcs900h/TLCS900h_interpret_reg.h
+  arcade/third_party/tlcs900h/TLCS900h_interpret_single.c
+  arcade/third_party/tlcs900h/TLCS900h_interpret_single.h
+  arcade/third_party/tlcs900h/TLCS900h_interpret_src.c
+  arcade/third_party/tlcs900h/TLCS900h_interpret_src.h
+  arcade/third_party/tlcs900h/TLCS900h_registers.c
+  arcade/third_party/tlcs900h/TLCS900h_registers.h
   arcade/systems/namco/system12/namco_system12.cpp
   arcade/systems/namco/system12/namco_system12.h
   legacy_pad_state.cpp
@@ -288,6 +328,13 @@ set_source_files_properties(
   arcade/third_party/m37710/m37710o3.cpp
   arcade/third_party/adsp2181/adsp2181_core.c
   arcade/third_party/h8_300h/emu.c
+  arcade/third_party/tlcs900h/TLCS900h_interpret.c
+  arcade/third_party/tlcs900h/TLCS900h_interpret_dst.c
+  arcade/third_party/tlcs900h/TLCS900h_interpret_reg.c
+  arcade/third_party/tlcs900h/TLCS900h_interpret_single.c
+  arcade/third_party/tlcs900h/TLCS900h_interpret_src.c
+  arcade/third_party/tlcs900h/TLCS900h_registers.c
+  arcade/third_party/tlcs900h/tlcs900h_arcadeduck.c
   arcade/third_party/h8_300h/h8_arcadeduck_stubs.c
   arcade/third_party/musashi/m68kcpu.c
   arcade/third_party/musashi/m68kops.c
@@ -335,6 +382,13 @@ if(MSVC AND CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
 
   set_source_files_properties(
     arcade/third_party/h8_300h/emu.c
+    arcade/third_party/tlcs900h/TLCS900h_interpret.c
+    arcade/third_party/tlcs900h/TLCS900h_interpret_dst.c
+    arcade/third_party/tlcs900h/TLCS900h_interpret_reg.c
+    arcade/third_party/tlcs900h/TLCS900h_interpret_single.c
+    arcade/third_party/tlcs900h/TLCS900h_interpret_src.c
+    arcade/third_party/tlcs900h/TLCS900h_registers.c
+    arcade/third_party/tlcs900h/tlcs900h_arcadeduck.c
     arcade/third_party/h8_300h/h8_arcadeduck_stubs.c
     PROPERTIES COMPILE_OPTIONS "/wd4018;/wd4100;/wd4244;/wd4245;/wd4702"
   )
@@ -348,6 +402,13 @@ endif()
 if(CMAKE_C_COMPILER_ID MATCHES "Clang")
   set_source_files_properties(
     arcade/third_party/h8_300h/emu.c
+    arcade/third_party/tlcs900h/TLCS900h_interpret.c
+    arcade/third_party/tlcs900h/TLCS900h_interpret_dst.c
+    arcade/third_party/tlcs900h/TLCS900h_interpret_reg.c
+    arcade/third_party/tlcs900h/TLCS900h_interpret_single.c
+    arcade/third_party/tlcs900h/TLCS900h_interpret_src.c
+    arcade/third_party/tlcs900h/TLCS900h_registers.c
+    arcade/third_party/tlcs900h/tlcs900h_arcadeduck.c
     arcade/third_party/h8_300h/h8_arcadeduck_stubs.c
     PROPERTIES COMPILE_OPTIONS "-Wno-unused-parameter;-Wno-unused-function;-Wno-sign-compare"
   )

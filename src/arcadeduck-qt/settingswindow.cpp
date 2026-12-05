@@ -27,6 +27,7 @@
 #include "core/arcade/arcade_control_registry.h"
 #include "core/arcade/arcade_input.h"
 #include "core/arcade/arcade_database.h"
+#include "core/arcade/devices/jvs/namco_cyberlead.h"
 #include "core/game_database.h"
 #include "core/host.h"
 #include "core/system.h"
@@ -274,12 +275,7 @@ QWidget* SettingsWindow::createArcadeOperatorPage()
 
   const Arcade::Database::GameDefinition* arcade_game = Arcade::Database::GetGame(m_game_serial);
   const bool is_namco_system11 = arcade_game && arcade_game->system_id == "namco_system11";
-  const bool has_cyber_lead_led =
-    arcade_game && arcade_game->system_id == "namco_system12" &&
-    std::any_of(arcade_game->properties.begin(), arcade_game->properties.end(),
-                [](const Arcade::Database::Property& property) {
-                  return property.name == "ioBoard" && property.value == "cyberlead";
-                });
+  const bool has_cyber_lead_led = Arcade::JVS::NamcoCyberLead::IsCyberLeadGame(m_game_serial);
   const bool is_bust_a_move_2 = m_game_serial == "bam2" || m_game_serial == "bam2a";
   const bool is_video_system_zn1 =
     arcade_game && arcade_game->system_id == "video_system_zn1";
@@ -403,10 +399,36 @@ QWidget* SettingsWindow::createArcadeOperatorPage()
   }
   else if (has_cyber_lead_led)
   {
-    description->setText(tr("Namco Cyber Lead cabinet LED panel (96 x 16 dot matrix).\n"
+    using Arcade::JVS::NamcoCyberLead;
+    const NamcoCyberLead::CabinetSupport cabinet_support = NamcoCyberLead::GetCabinetSupport(m_game_serial);
+
+    QString led_behavior;
+    switch (NamcoCyberLead::GetLEDCapability(m_game_serial))
+    {
+      case NamcoCyberLead::LEDCapability::Upload:
+        led_behavior = tr("This game installs its own LED graphics into the panel. Some games first ask the operator "
+                          "whether to transfer them; if the transfer is declined, the panel keeps the board's factory "
+                          "display.");
+        break;
+      case NamcoCyberLead::LEDCapability::Enable:
+        led_behavior = tr("This game enables the panel without installing graphics, so the panel plays the Cyber "
+                          "Lead board's factory display.");
+        break;
+      case NamcoCyberLead::LEDCapability::Control:
+        led_behavior = tr("This game selects the panel's scenes directly without installing graphics.");
+        break;
+      case NamcoCyberLead::LEDCapability::None:
+        led_behavior = tr("This game sends no LED commands. In a Cyber Lead cabinet the panel plays the board's "
+                          "factory display (cabinet default) once the I/O board's own setup timeout expires, about a "
+                          "minute after the game addresses the cabinet's JVS I/O.");
+        break;
+    }
+
+    description->setText(tr("Namco Cyber Lead cabinet LED panel (96 x 16 dot matrix). %1\n"
                             "Attached modes reserve space above or below the game image. Separate Window can be "
                             "placed on another monitor. The firmware-backed display needs namco_cyberlead_led.zip "
-                            "(or loose cl1-leda.ic5) in the BIOS folder."));
+                            "(or loose cl1-leda.ic5) in the BIOS folder.")
+                           .arg(led_behavior));
 
     QCheckBox* hardware_check = new QCheckBox(group);
     hardware_check->setChecked(
@@ -416,9 +438,21 @@ QWidget* SettingsWindow::createArcadeOperatorPage()
     });
     const QString hardware_label = tr("Enable LED Hardware Emulation:");
     form->addRow(hardware_label, hardware_check);
-    registerWidgetHelp(hardware_check, hardware_label, tr("Disabled"),
-                       tr("Runs the Cyber Lead LED firmware board. Restart the game after changing this setting. "
-                          "Cabinet JVS controls remain available when it is disabled."));
+    if (cabinet_support == NamcoCyberLead::CabinetSupport::Compatible)
+    {
+      registerWidgetHelp(hardware_check, hardware_label, tr("Disabled"),
+                         tr("Connects the game to a Namco Cyber Lead cabinet's JVS I/O board and runs its LED firmware "
+                            "board. When disabled the game keeps its original I/O. On System 12 the cabinet's JVS "
+                            "controls replace the motherboard inputs; on System 10 the game decides whether it reads "
+                            "the cabinet's JVS controls or its own board inputs. ArcadeDuck drives both from the same "
+                            "controller bindings. Restart the game after changing this setting."));
+    }
+    else
+    {
+      registerWidgetHelp(hardware_check, hardware_label, tr("Disabled"),
+                         tr("Runs the Cyber Lead LED firmware board. Restart the game after changing this setting. "
+                            "Cabinet JVS controls remain available when it is disabled."));
+    }
 
     QComboBox* mode_combo = new QComboBox(group);
     mode_combo->addItem(tr("Off"), 0);

@@ -58,7 +58,7 @@ public:
   void SaveLEDFlash();
 
   // Whether a save state can be taken now. With the LED PCB running, saving waits until:
-  //   - the LED C77 has answered the profile handshake,
+  //   - the LED C77 has answered the profile handshake, or a status (71/04) that closed setup without one,
   //   - the LED data is in place: the game has switched the LED to display mode (71/08) since the last upload
   //     that changed the flash (first-boot installation ends this way; an installed board goes straight to
   //     display mode), or every committed upload since the handshake rewrote identical data,
@@ -79,7 +79,33 @@ public:
   static void SetActive(NamcoCyberLead* device);
   static bool IsLEDHardwareActive();
 
-  // True for database games whose cabinet uses the Cyber Lead I/O board.
+  // What the game software does with the LED board (database property cyberLeadLed).
+  enum class LEDCapability : u8
+  {
+    None,    // no LED commands; the panel can only play the board's factory display
+    Upload,  // installs its own LED data (71/02, 71/05, 71/06, 71/08)
+    Enable,  // closes LED setup without an upload (71/04), selecting the factory display
+    Control, // selects scenes with 71/01 control bytes without a profile
+  };
+
+  // Whether the game runs in a Cyber Lead cabinet. Native titles use the CL1-I/OB as their normal I/O board
+  // (ioBoard: cyberlead); compatible titles (cyberLeadCabinet: compatible) keep their own I/O unless Cyber Lead LED
+  // hardware emulation is enabled, which attaches the cabinet's CL1-I/OB and LED PCB.
+  enum class CabinetSupport : u8
+  {
+    None,
+    Native,
+    Compatible,
+  };
+
+  static LEDCapability GetLEDCapability(std::string_view serial);
+  static CabinetSupport GetCabinetSupport(std::string_view serial);
+
+  // Whether the CL1-I/OB JVS node is attached for this game. Native titles always have it, even with the LED
+  // hardware disabled; compatible titles only when the LED hardware is enabled.
+  static bool IsCabinetAttached(std::string_view serial, bool led_hardware_enabled);
+
+  // True for database games that can run in a Cyber Lead cabinet.
   static bool IsCyberLeadGame(std::string_view serial);
 
 private:
@@ -120,7 +146,12 @@ private:
     u8 profile_result = 0;  // C398
     u8 transaction_id = 0;  // C399
     u8 transfer_result = 0; // C39A
-    u8 poll_count = 0;      // C39B
+    // C39B is only cleared when a transaction starts; Ver1.03 never initialises
+    // it, so after power-on it holds whatever the PCB's SRAM came up with. A
+    // zero there would hold back a first query that reuses ID 00 (as the
+    // System 10 LED library does) beyond the 13 polls the game waits, so the
+    // power-on value is taken to be at the forwarding threshold.
+    u8 poll_count = 0x10;   // C39B
     std::array<u8, 8> control_data{}; // C3A0
     std::array<u8, 8> profile_id{};   // C390
     std::array<u8, 70> block{};       // C500

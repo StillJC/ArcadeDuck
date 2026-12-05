@@ -261,21 +261,29 @@ bool ROMMetadataMatches(std::string_view member_name, u64 member_size, u32 membe
   const bool name_matches = StringUtil::EqualNoCase(member_name, rom.name) ||
                             StringUtil::EqualNoCase(Path::GetFileName(member_name), rom.name);
   const bool size_matches = member_size == rom.size;
-  const bool crc_matches = !rom.has_crc32 || !member_has_crc32 || member_crc32 == rom.crc32;
-  const bool crc_fallback_matches =
-    rom.has_crc32 && member_has_crc32 && size_matches && member_crc32 == rom.crc32;
+  const bool known_crc = member_crc32 == rom.crc32 || rom.alternate_crc32 == member_crc32;
+  const bool crc_matches = !rom.has_crc32 || !member_has_crc32 || known_crc;
+  const bool crc_fallback_matches = rom.has_crc32 && member_has_crc32 && size_matches && known_crc;
   return (name_matches && size_matches && crc_matches) || crc_fallback_matches;
 }
 
 bool ValidateROMData(const Database::ROMDefinition& rom, std::span<const u8> data, Error* error)
 {
+  bool primary_crc_matches = true;
+  bool alternate_crc_matches = false;
   if (rom.has_crc32)
   {
     EnsureSevenZipCRCTable();
     const u32 crc32 = static_cast<u32>(CrcCalc(data.data(), data.size()));
-    if (crc32 != rom.crc32)
+    primary_crc_matches = crc32 == rom.crc32;
+    alternate_crc_matches = rom.alternate_crc32 == crc32;
+    if (!primary_crc_matches && !alternate_crc_matches)
     {
-      Error::SetStringFmt(error, "Arcade ROM '{}' has CRC32 {:08x}, expected {:08x}.", rom.name, crc32, rom.crc32);
+      if (rom.alternate_crc32)
+        Error::SetStringFmt(error, "Arcade ROM '{}' has CRC32 {:08x}, expected {:08x} or {:08x}.", rom.name,
+                            crc32, rom.crc32, *rom.alternate_crc32);
+      else
+        Error::SetStringFmt(error, "Arcade ROM '{}' has CRC32 {:08x}, expected {:08x}.", rom.name, crc32, rom.crc32);
       return false;
     }
   }
@@ -285,10 +293,15 @@ bool ValidateROMData(const Database::ROMDefinition& rom, std::span<const u8> dat
 
   auto digest = SHA1Digest::GetDigest(data);
   const std::string digest_string = SHA1Digest::DigestToString(digest);
-  if (StringUtil::EqualNoCase(digest_string, rom.sha1))
+  if ((primary_crc_matches && StringUtil::EqualNoCase(digest_string, rom.sha1)) ||
+      (alternate_crc_matches && StringUtil::EqualNoCase(digest_string, rom.alternate_sha1)))
     return true;
 
-  Error::SetStringFmt(error, "Arcade ROM '{}' has SHA-1 {}, expected {}.", rom.name, digest_string, rom.sha1);
+  if (alternate_crc_matches)
+    Error::SetStringFmt(error, "Arcade ROM '{}' has SHA-1 {}, which does not match its accepted checksum pair.",
+                        rom.name, digest_string);
+  else
+    Error::SetStringFmt(error, "Arcade ROM '{}' has SHA-1 {}, expected {}.", rom.name, digest_string, rom.sha1);
   return false;
 }
 

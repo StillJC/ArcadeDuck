@@ -75,6 +75,9 @@ public:
   /// hardware that is absent) to the save-state identity record.
   virtual void AppendStateIdentity(std::string* record) const {}
 
+  /// Bytes the board section may add to a save state beyond the console state, for sizing the state buffer.
+  virtual size_t GetExtraStateSize() const { return 0; }
+
   /// True when CanSaveState() refuses only because the board is busy with something that finishes on its own
   /// (such as programming a cabinet flash). An interactive save may then wait for it; message explains the wait.
   virtual bool IsSaveReadinessPending(std::string* message) const { return false; }
@@ -93,7 +96,8 @@ public:
   /// Returns a board RAM override, or no value to retain the generic configured RAM size.
   virtual std::optional<u32> GetRAMSizeOverride() const { return std::nullopt; }
 
-  /// Applies board-specific configuration which must precede shared GPU/system construction.
+  /// Applies board-specific configuration which must precede shared construction.
+  /// This includes board-native CPU/SPU clock domains as well as GPU layout.
   virtual void PrepareSharedHardware() const = 0;
 
   /// Installs board firmware/content and initializes board devices after shared initialization.

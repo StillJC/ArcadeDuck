@@ -22,6 +22,7 @@
 #include "core/arcade/systems/konami/gq/konami_gq_sound_cpu.h"
 #include "core/arcade/systems/konami/gq/konami_gq_scsi.h"
 #include "core/arcade/systems/konami/gv/konami_gv_scsi.h"
+#include "core/arcade/systems/namco/system10/namco_system10.h"
 #include "core/arcade/systems/namco/system11/namco_system11.h"
 #include "core/arcade/systems/namco/system12/namco_system12.h"
 #include "core/arcade/systems/sony/zn/sony_zn.h"
@@ -962,6 +963,29 @@ void Bus::SetExpansionROM(std::vector<u8> data)
   s_exp1_rom = std::move(data);
 }
 
+bool Bus::ReadBIOSInstructionWord(PhysicalMemoryAddress address, u32* value)
+{
+  if (!value)
+    return false;
+
+  address &= CPU::PHYSICAL_MEMORY_ADDRESS_MASK;
+  if (address < BIOS_BASE || address >= (BIOS_BASE + BIOS_MIRROR_SIZE))
+    return false;
+
+  if (NamcoSystem10::IsActive())
+  {
+    *value = NamcoSystem10::ReadProgramROM(sizeof(u32), address - BIOS_BASE);
+    return true;
+  }
+
+  return false;
+}
+
+bool Bus::IsBIOSWindowBoardBacked()
+{
+  return NamcoSystem10::IsActive();
+}
+
 u32 Bus::GetEXP1Base()
 {
   return s_MEMCTRL.exp1_base;
@@ -1045,6 +1069,7 @@ template<MemoryAccessSize size> static u32 RAMReadHandler(VirtualMemoryAddress a
 template<MemoryAccessSize size> static void RAMWriteHandler(VirtualMemoryAddress address, u32 value);
 
 template<MemoryAccessSize size> static u32 BIOSReadHandler(VirtualMemoryAddress address);
+template<MemoryAccessSize size> static void BIOSWriteHandler(VirtualMemoryAddress address, u32 value);
 
 template<MemoryAccessSize size> static u32 ScratchpadReadHandler(VirtualMemoryAddress address);
 template<MemoryAccessSize size> static void ScratchpadWriteHandler(VirtualMemoryAddress address, u32 value);
@@ -1093,6 +1118,17 @@ template<MemoryAccessSize size>
 void Bus::IgnoreWriteHandler(VirtualMemoryAddress address, u32 value)
 {
   // noop
+}
+
+template<MemoryAccessSize size>
+void Bus::BIOSWriteHandler(VirtualMemoryAddress address, u32 value)
+{
+  // Namco System 10 expansion boards decode part of the BIOS window.
+  if (NamcoSystem10::IsActive())
+  {
+    const u32 width = u32(1) << static_cast<u32>(size);
+    NamcoSystem10::WriteBIOSWindow(width, address & (BIOS_MIRROR_SIZE - 1), value);
+  }
 }
 
 template<MemoryAccessSize size>
@@ -1157,6 +1193,12 @@ template<MemoryAccessSize size>
 u32 Bus::BIOSReadHandler(VirtualMemoryAddress address)
 {
   BUS_CYCLES(g_bios_access_time[static_cast<u32>(size)]);
+
+  if (NamcoSystem10::IsActive())
+  {
+    const u32 width = u32(1) << static_cast<u32>(size);
+    return NamcoSystem10::ReadBIOSWindow(width, address & (BIOS_MIRROR_SIZE - 1));
+  }
 
   if (NamcoSystem11::IsActive())
   {
@@ -1286,6 +1328,13 @@ u32 Bus::EXP1ReadHandler(VirtualMemoryAddress address)
   {
     const u32 width = u32(1) << static_cast<u32>(size);
     return SonyZN::ReadEXP1(width, offset);
+  }
+  if (NamcoSystem10::IsActive())
+  {
+    const u32 width = u32(1) << static_cast<u32>(size);
+    u32 value = 0;
+    if (NamcoSystem10::ReadEXP1(width, offset, &value))
+      return value;
   }
   if (NamcoSystem11::IsActive())
   {
@@ -1439,6 +1488,14 @@ void Bus::EXP1WriteHandler(VirtualMemoryAddress address, u32 value)
     const u32 offset = address & EXP1_MASK;
     const u32 width = u32(1) << static_cast<u32>(size);
     if (SonyZN::WriteEXP1(width, offset, value))
+      return;
+  }
+
+  if (NamcoSystem10::IsActive())
+  {
+    const u32 offset = address & EXP1_MASK;
+    const u32 width = u32(1) << static_cast<u32>(size);
+    if (NamcoSystem10::WriteEXP1(width, offset, value))
       return;
   }
 
@@ -1683,6 +1740,14 @@ template<MemoryAccessSize size>
 u32 Bus::EXP3ReadHandler(VirtualMemoryAddress address)
 {
   const u32 offset = address & EXP3_MASK;
+  if (NamcoSystem10::IsActive())
+  {
+    const u32 width = u32(1) << static_cast<u32>(size);
+    u32 value;
+    if (NamcoSystem10::ReadEXP3(width, offset, &value))
+      return value;
+  }
+
   if (SonyZN::IsActive())
   {
     const u32 width = u32(1) << static_cast<u32>(size);
@@ -1721,6 +1786,13 @@ template<MemoryAccessSize size>
 void Bus::EXP3WriteHandler(VirtualMemoryAddress address, u32 value)
 {
   const u32 offset = address & EXP3_MASK;
+  if (NamcoSystem10::IsActive())
+  {
+    const u32 width = u32(1) << static_cast<u32>(size);
+    if (NamcoSystem10::WriteEXP3(width, offset, value))
+      return;
+  }
+
   if (SonyZN::IsActive())
   {
     const u32 width = u32(1) << static_cast<u32>(size);
@@ -2295,7 +2367,7 @@ void Bus::SetHandlers()
   // Cache isolated appears to affect KUSEG+KSEG0.
   SET(g_memory_handlers, KUSEG | RAM_BASE, RAM_MIRROR_SIZE, RAMReadHandler, RAMWriteHandler);
   SET(g_memory_handlers, KUSEG | CPU::SCRATCHPAD_ADDR, 0x1000, ScratchpadReadHandler, ScratchpadWriteHandler);
-  SET(g_memory_handlers, KUSEG | BIOS_BASE, BIOS_MIRROR_SIZE, BIOSReadHandler, IgnoreWriteHandler);
+  SET(g_memory_handlers, KUSEG | BIOS_BASE, BIOS_MIRROR_SIZE, BIOSReadHandler, BIOSWriteHandler);
   SET(g_memory_handlers, KUSEG | EXP1_BASE, EXP1_SIZE, EXP1ReadHandler, EXP1WriteHandler);
   SET(g_memory_handlers, KUSEG | HW_BASE, HW_SIZE, HardwareReadHandler, HardwareWriteHandler);
   SET(g_memory_handlers, KUSEG | EXP2_BASE, EXP2_SIZE, EXP2ReadHandler, EXP2WriteHandler);
@@ -2306,7 +2378,7 @@ void Bus::SetHandlers()
   // KSEG0 - Cached
   SET(g_memory_handlers, KSEG0 | RAM_BASE, RAM_MIRROR_SIZE, RAMReadHandler, RAMWriteHandler);
   SET(g_memory_handlers, KSEG0 | CPU::SCRATCHPAD_ADDR, 0x1000, ScratchpadReadHandler, ScratchpadWriteHandler);
-  SET(g_memory_handlers, KSEG0 | BIOS_BASE, BIOS_MIRROR_SIZE, BIOSReadHandler, IgnoreWriteHandler);
+  SET(g_memory_handlers, KSEG0 | BIOS_BASE, BIOS_MIRROR_SIZE, BIOSReadHandler, BIOSWriteHandler);
   SET(g_memory_handlers, KSEG0 | EXP1_BASE, EXP1_SIZE, EXP1ReadHandler, EXP1WriteHandler);
   SET(g_memory_handlers, KSEG0 | HW_BASE, HW_SIZE, HardwareReadHandler, HardwareWriteHandler);
   SET(g_memory_handlers, KSEG0 | EXP2_BASE, EXP2_SIZE, EXP2ReadHandler, EXP2WriteHandler);
@@ -2316,7 +2388,7 @@ void Bus::SetHandlers()
 
   // KSEG1 - Uncached
   SETUC(KSEG1 | RAM_BASE, RAM_MIRROR_SIZE, RAMReadHandler, RAMWriteHandler);
-  SETUC(KSEG1 | BIOS_BASE, BIOS_MIRROR_SIZE, BIOSReadHandler, IgnoreWriteHandler);
+  SETUC(KSEG1 | BIOS_BASE, BIOS_MIRROR_SIZE, BIOSReadHandler, BIOSWriteHandler);
   SETUC(KSEG1 | EXP1_BASE, EXP1_SIZE, EXP1ReadHandler, EXP1WriteHandler);
   SETUC(KSEG1 | HW_BASE, HW_SIZE, HardwareReadHandler, HardwareWriteHandler);
   SETUC(KSEG1 | EXP2_BASE, EXP2_SIZE, EXP2ReadHandler, EXP2WriteHandler);
@@ -2330,28 +2402,42 @@ void Bus::SetHandlers()
 void Bus::UpdateMappedRAMSize()
 {
   u32 mapped_size = 0;
+  // PSX RAM configuration register window decoding. The selected value controls
+  // the CPU-visible aperture only; RAMRead/WriteHandler still masks accesses by
+  // g_ram_mask, so smaller physical RAM repeats through a larger selected window.
+  // Case grouping is adapted from MAME's BSD-3-Clause PSX core (smf).
+  // See THIRD-PARTY-LICENSES.txt.
   switch (s_RAM_SIZE.memory_window.GetValue())
   {
+    case 0x0:
+    case 0x1:
+      mapped_size = 0x100000;
+      break;
+
+    case 0x4:
     case 0x8: // Konami GV
+    case 0x9:
       mapped_size = RAM_2MB_SIZE;
       break;
 
-    case 0xC: // ZN-1, Konami GQ, Namco System 11, Twinkle, System 573
+    case 0x2:
+    case 0x3: // ZN-2 / Namco System 12
+    case 0x5:
+    case 0x6:
+    case 0xC: // ZN-1 / GQ / System 11 / Twinkle / System 573
       mapped_size = RAM_4MB_SIZE;
       break;
 
-    case 0x3: // ZN-2
-    case 0xB: // Primal Rage 2
+    case 0x7:
+    case 0xA:
+    case 0xB: // console / Primal Rage 2
+    case 0xD:
+    case 0xE:
       mapped_size = RAM_8MB_SIZE;
       break;
 
-    case 0xF: // Namco System 10, Namco System 12
+    case 0xF: // Namco System 10 / Namco System 12
       mapped_size = RAM_16MB_SIZE;
-      break;
-
-    default:
-      WARNING_LOG("Unknown arcade RAM window 0x{:X} (register 0x{:08X}); RAM will be unmapped.",
-                  s_RAM_SIZE.memory_window.GetValue(), s_RAM_SIZE.bits);
       break;
   }
 

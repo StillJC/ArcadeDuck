@@ -441,7 +441,7 @@ systems:
     releaseYear: 2000
     maxPlayers: 4
     supportsLightgun: true
-    supportsTrackball: false
+    supportsTrackball: true
     supportsSpecialControls: true
     supportsNetwork: false
     properties:
@@ -636,6 +636,237 @@ controlLayouts:
       - key: "TrackballY"
         displayName: "Trackball Y — Sport/event control"
         kind: "axis"
+
+  nflclsfb:
+    displayName: "NFL Classic Football - Player 1"
+    controllerType: "trackball"
+    joystickMode: "none"
+    bindings:
+      - key: "TrackballX"
+        displayName: "Trackball X — Move cursor / player"
+        kind: "axis"
+      - key: "TrackballY"
+        displayName: "Trackball Y — Move cursor / player"
+        kind: "axis"
+      - key: "Button1"
+        displayName: "Button 1 — Play select / action"
+        kind: "button"
+      - key: "Button2"
+        displayName: "Button 2 — Play select / action"
+        kind: "button"
+      - key: "Button3"
+        displayName: "Side panel button"
+        kind: "button"
+      - key: "SelectLeft"
+        displayName: "Side panel left"
+        kind: "button"
+      - key: "SelectRight"
+        displayName: "Side panel right"
+        kind: "button"
+      - key: "SelectUp"
+        displayName: "Test menu up"
+        kind: "button"
+      - key: "SelectDown"
+        displayName: "Test menu down"
+        kind: "button"
+      - key: "Enter"
+        displayName: "Test menu enter"
+        kind: "button"
+
+  nflclsfb_p2:
+    displayName: "NFL Classic Football - Player 2 / 4"
+    controllerType: "trackball"
+    joystickMode: "none"
+    bindings:
+      - key: "TrackballX"
+        displayName: "Trackball X — Move cursor / player"
+        kind: "axis"
+      - key: "TrackballY"
+        displayName: "Trackball Y — Move cursor / player"
+        kind: "axis"
+      - key: "Button1"
+        displayName: "Button 1 — Play select / action"
+        kind: "button"
+      - key: "Button2"
+        displayName: "Button 2 — Play select / action"
+        kind: "button"
+
+  nflclsfb_p3:
+    displayName: "NFL Classic Football - Player 3"
+    controllerType: "trackball"
+    joystickMode: "none"
+    bindings:
+      - key: "TrackballX"
+        displayName: "Trackball X — Move cursor / player"
+        kind: "axis"
+      - key: "TrackballY"
+        displayName: "Trackball Y — Move cursor / player"
+        kind: "axis"
+      - key: "Button1"
+        displayName: "Button 1 — Play select / action"
+        kind: "button"
+      - key: "Button2"
+        displayName: "Button 2 — Play select / action"
+        kind: "button"
+      - key: "Button3"
+        displayName: "Side panel button"
+        kind: "button"
+      - key: "SelectLeft"
+        displayName: "Side panel left"
+        kind: "button"
+      - key: "SelectRight"
+        displayName: "Side panel right"
+        kind: "button"
+
+  gahaha:
+    displayName: "Gahaha Ippatsudou - Player 1"
+    controllerType: "arcade"
+    joystickMode: "none"
+    bindings:
+      - key: "LeftStickX"
+        displayName: "Left stick X"
+        kind: "axis"
+      - key: "LeftStickY"
+        displayName: "Left stick Y"
+        kind: "axis"
+      - key: "RightStickX"
+        displayName: "Right stick X"
+        kind: "axis"
+      - key: "RightStickY"
+        displayName: "Right stick Y"
+        kind: "axis"
+      - key: "Button1"
+        displayName: "Button 1"
+        kind: "button"
+      - key: "Button2"
+        displayName: "Button 2"
+        kind: "button"
+      - key: "SelectUp"
+        displayName: "Select up — Test menu"
+        kind: "button"
+      - key: "SelectDown"
+        displayName: "Select down — Test menu"
+        kind: "button"
+      - key: "Enter"
+        displayName: "Enter — Test menu"
+        kind: "button"
+
+  gahaha_p2:
+    displayName: "Gahaha Ippatsudou - Player 2"
+    controllerType: "arcade"
+    joystickMode: "none"
+    bindings:
+      - key: "LeftStickX"
+        displayName: "Left stick X"
+        kind: "axis"
+      - key: "LeftStickY"
+        displayName: "Left stick Y"
+        kind: "axis"
+      - key: "RightStickX"
+        displayName: "Right stick X"
+        kind: "axis"
+      - key: "RightStickY"
+        displayName: "Right stick Y"
+        kind: "axis"
+      - key: "Button1"
+        displayName: "Button 1"
+        kind: "button"
+      - key: "Button2"
+        displayName: "Button 2"
+        kind: "button"
+
+  taiko:
+    displayName: "Taiko no Tatsujin"
+    controllerType: "arcade"
+    joystickMode: "none"
+    bindings:
+      - key: "Button1"
+        displayName: "Right rim (ka)"
+        kind: "button"
+      - key: "Button2"
+        displayName: "Right surface (don)"
+        kind: "button"
+      - key: "Button3"
+        displayName: "Left surface (don)"
+        kind: "button"
+      - key: "Button4"
+        displayName: "Left rim (ka)"
+        kind: "button"
+      - key: "SelectUp"
+        displayName: "Select up — Test menu (1P only)"
+        kind: "button"
+      - key: "SelectDown"
+        displayName: "Select down — Test menu (1P only)"
+        kind: "button"
+      - key: "Enter"
+        displayName: "Enter — Test menu (1P only)"
+        kind: "button"
+
+  mgexio_medal:
+    displayName: "Namco System 10 medal cabinet"
+    controllerType: "arcade"
+    joystickMode: "none"
+    bindings:
+      - key: "Coin"
+        displayName: "Medal entry (1P left, 2P right)"
+        kind: "button"
+      - key: "Button1"
+        displayName: "Check sensor 1"
+        kind: "button"
+      - key: "Button2"
+        displayName: "Check sensor 2"
+        kind: "button"
+      - key: "Button3"
+        displayName: "Check sensor 3"
+        kind: "button"
+      - key: "Button4"
+        displayName: "Check sensor 4"
+        kind: "button"
+      - key: "Button5"
+        displayName: "Check sensor 5"
+        kind: "button"
+      - key: "Button6"
+        displayName: "Check sensor 6"
+        kind: "button"
+      - key: "Button7"
+        displayName: "Check sensor 7"
+        kind: "button"
+      - key: "SelectUp"
+        displayName: "Select up — Test menu"
+        kind: "button"
+      - key: "SelectDown"
+        displayName: "Select down — Test menu"
+        kind: "button"
+      - key: "Enter"
+        displayName: "Enter — Test menu"
+        kind: "button"
+
+  ippo:
+    displayName: "Hajime no Ippo punch pad"
+    controllerType: "arcade"
+    joystickMode: "none"
+    bindings:
+      - key: "Punch"
+        displayName: "Punch — tap faster for a harder punch"
+        kind: "button"
+      - key: "Select"
+        displayName: "Select"
+        kind: "button"
+
+  kd2001:
+    displayName: "Knock Down 2001 punch pad"
+    controllerType: "arcade"
+    joystickMode: "none"
+    bindings:
+      - key: "Punch"
+        displayName: "Punch — tap faster for a harder punch"
+        kind: "button"
+      - key: "Left"
+        displayName: "Left"
+        kind: "button"
+      - key: "Right"
+        displayName: "Right"
+        kind: "button"
 
   kdeadeye:
     displayName: "Dead Eye"
@@ -1879,26 +2110,26 @@ controlLayouts:
     controllerType: "lightgun"
     joystickMode: "none"
     bindings:
+      - key: "GunX"
+        displayName: "Gun X — Aim"
+        kind: "axis"
+      - key: "GunY"
+        displayName: "Gun Y — Aim"
+        kind: "axis"
+      - key: "Trigger"
+        displayName: "Trigger — Fire"
+        kind: "button"
+      - key: "Sensor"
+        displayName: "Scope Sensor"
+        kind: "button"
+      - key: "SelectUp"
+        displayName: "Select Up — Move menu selection up"
+        kind: "button"
       - key: "SelectDown"
         displayName: "Select Down — Move menu selection down"
         kind: "button"
       - key: "Enter"
         displayName: "Enter / Confirm — Confirm"
-        kind: "button"
-      - key: "GunX"
-        displayName: "Gun X — Aim through the rifle scope"
-        kind: "axis"
-      - key: "GunY"
-        displayName: "Gun Y — Aim through the rifle scope"
-        kind: "axis"
-      - key: "Sensor"
-        displayName: "Sensor — Cabinet/rifle sensor input"
-        kind: "button"
-      - key: "Trigger"
-        displayName: "Trigger — Fire"
-        kind: "button"
-      - key: "SelectUp"
-        displayName: "Select Up — Move menu selection up"
         kind: "button"
 
   kartduel:
@@ -1997,10 +2228,7 @@ controlLayouts:
         displayName: "Right"
         kind: "button"
       - key: "Button1"
-        displayName: "Button 1 — Drill / break the adjacent block"
-        kind: "button"
-      - key: "Button2"
-        displayName: "Button 2 — Duplicate of B1 / not a separate action"
+        displayName: "Drill"
         kind: "button"
 
   sws:
@@ -2956,6 +3184,125 @@ controlLayouts:
       - { key: "Button2", displayName: "Button 2 - Move Line Right", kind: "button" }
       - { key: "Button3", displayName: "Button 3 - Bomb / Activate", kind: "button" }
       - { key: "Coin", displayName: "Coin", kind: "button" }
+      - { key: "Start", displayName: "Start", kind: "button" }
+
+  gjspace:
+    displayName: "GekiToride-Jong Space"
+    controllerType: "arcade"
+    joystickMode: "eight_way"
+    bindings:
+      - { key: "Up", displayName: "Up", kind: "button" }
+      - { key: "Down", displayName: "Down", kind: "button" }
+      - { key: "Left", displayName: "Left", kind: "button" }
+      - { key: "Right", displayName: "Right", kind: "button" }
+      - { key: "Button1", displayName: "A — Fire Tile / Confirm", kind: "button" }
+      - { key: "Button2", displayName: "B — Swap Tile / Rotate", kind: "button" }
+      - { key: "Button3", displayName: "C — Use Item", kind: "button" }
+
+  gamshara:
+    displayName: "Gamshara"
+    controllerType: "arcade"
+    joystickMode: "eight_way"
+    bindings:
+      - { key: "Up", displayName: "Up", kind: "button" }
+      - { key: "Down", displayName: "Down", kind: "button" }
+      - { key: "Left", displayName: "Left", kind: "button" }
+      - { key: "Right", displayName: "Right", kind: "button" }
+      - { key: "Button1", displayName: "A — Shot", kind: "button" }
+      - { key: "Button2", displayName: "B — Jump / Dodge", kind: "button" }
+      - { key: "Button3", displayName: "C — Gamshara", kind: "button" }
+
+  knpuzzle:
+    displayName: "Kotoba no Puzzle Mojipittan"
+    controllerType: "arcade"
+    joystickMode: "four_way"
+    bindings:
+      - { key: "Up", displayName: "Up", kind: "button" }
+      - { key: "Down", displayName: "Down", kind: "button" }
+      - { key: "Left", displayName: "Left", kind: "button" }
+      - { key: "Right", displayName: "Right", kind: "button" }
+      - { key: "Button1", displayName: "A — Select", kind: "button" }
+      - { key: "Button2", displayName: "B — Cancel", kind: "button" }
+      - { key: "Button3", displayName: "C — Undo", kind: "button" }
+
+  chocovdr:
+    displayName: "Uchuu Daisakusen: Chocovader Contactee"
+    controllerType: "arcade"
+    joystickMode: "eight_way"
+    bindings:
+      - { key: "Up", displayName: "Up", kind: "button" }
+      - { key: "Down", displayName: "Down", kind: "button" }
+      - { key: "Left", displayName: "Left", kind: "button" }
+      - { key: "Right", displayName: "Right", kind: "button" }
+      - { key: "Button1", displayName: "Action", kind: "button" }
+
+  panikuru:
+    displayName: "Panikuru Panekuru"
+    controllerType: "arcade"
+    joystickMode: "four_way"
+    bindings:
+      - { key: "Up", displayName: "Up", kind: "button" }
+      - { key: "Down", displayName: "Down", kind: "button" }
+      - { key: "Left", displayName: "Left", kind: "button" }
+      - { key: "Right", displayName: "Right", kind: "button" }
+      - { key: "Button1", displayName: "Action", kind: "button" }
+
+  startrgn:
+    displayName: "Star Trigon"
+    controllerType: "arcade"
+    joystickMode: "none"
+    bindings:
+      - { key: "Button1", displayName: "Action", kind: "button" }
+      - { key: "Start", displayName: "Start", kind: "button" }
+
+  konotako:
+    displayName: "Kono e Tako"
+    controllerType: "arcade"
+    joystickMode: "eight_way"
+    bindings:
+      - { key: "Up", displayName: "Up", kind: "button" }
+      - { key: "Down", displayName: "Down", kind: "button" }
+      - { key: "Left", displayName: "Left", kind: "button" }
+      - { key: "Right", displayName: "Right", kind: "button" }
+      - { key: "Button1", displayName: "Button 1 — Suck", kind: "button" }
+      - { key: "Button2", displayName: "Button 2 — Spit", kind: "button" }
+
+  medalnt:
+    displayName: "Medal no Tatsujin"
+    controllerType: "arcade"
+    joystickMode: "none"
+    bindings:
+      - { key: "Coin", displayName: "Medal Entry", kind: "button" }
+      - { key: "Start", displayName: "Start", kind: "button" }
+      - { key: "SelectUp", displayName: "Select Up", kind: "button" }
+      - { key: "SelectDown", displayName: "Select Down", kind: "button" }
+      - { key: "Enter", displayName: "Enter", kind: "button" }
+
+  nicetsuk:
+    displayName: "Tsukkomi Yousei Gips Nice Tsukkomi"
+    controllerType: "arcade"
+    joystickMode: "none"
+    bindings:
+      - { key: "Up", displayName: "Up", kind: "button" }
+      - { key: "Down", displayName: "Down", kind: "button" }
+      - { key: "Button1", displayName: "Forehead / Odeko", kind: "button" }
+      - { key: "Button2", displayName: "Chest / Mune", kind: "button" }
+      - { key: "Button3", displayName: "Back of Head / Toubu", kind: "button" }
+      - { key: "Button4", displayName: "Pedal", kind: "button" }
+      - { key: "Start", displayName: "Choose / Start", kind: "button" }
+      - { key: "SelectUp", displayName: "Select Up — Operator Menu", kind: "button" }
+      - { key: "SelectDown", displayName: "Select Down — Operator Menu", kind: "button" }
+      - { key: "Enter", displayName: "Enter — Operator Menu", kind: "button" }
+
+  squizchs:
+    displayName: "Seishun-Quiz Colorful High School"
+    controllerType: "arcade"
+    joystickMode: "none"
+    bindings:
+      - { key: "Button1", displayName: "Answer 1", kind: "button" }
+      - { key: "Button2", displayName: "Answer 2", kind: "button" }
+      - { key: "Button3", displayName: "Answer 3", kind: "button" }
+      - { key: "Button4", displayName: "Answer 4", kind: "button" }
       - { key: "Start", displayName: "Start", kind: "button" }
 
   arcade_generic:
@@ -5488,6 +5835,7 @@ games:
       inputProfile: "tekken3"
       stateClass: "namcos12_state"
       ioBoard: "cyberlead"
+      cyberLeadLed: "upload"
 
   tekken3a:
     archive: "tekken3a.zip"
@@ -5534,6 +5882,7 @@ games:
       inputProfile: "tekken3"
       stateClass: "namcos12_state"
       ioBoard: "cyberlead"
+      cyberLeadLed: "upload"
 
   tekken3b:
     archive: "tekken3b.zip"
@@ -5580,6 +5929,7 @@ games:
       inputProfile: "tekken3"
       stateClass: "namcos12_state"
       ioBoard: "cyberlead"
+      cyberLeadLed: "upload"
 
   tekken3c:
     archive: "tekken3c.zip"
@@ -5626,6 +5976,7 @@ games:
       inputProfile: "tekken3"
       stateClass: "namcos12_state"
       ioBoard: "cyberlead"
+      cyberLeadLed: "upload"
 
   tekken3d:
     archive: "tekken3d.zip"
@@ -5672,6 +6023,7 @@ games:
       inputProfile: "tekken3"
       stateClass: "namcos12_state"
       ioBoard: "cyberlead"
+      cyberLeadLed: "upload"
 
   tekken3ua:
     archive: "tekken3ua.zip"
@@ -5718,6 +6070,7 @@ games:
       inputProfile: "tekken3"
       stateClass: "namcos12_state"
       ioBoard: "cyberlead"
+      cyberLeadLed: "upload"
 
   tekken3ud:
     archive: "tekken3ud.zip"
@@ -5764,6 +6117,7 @@ games:
       inputProfile: "tekken3"
       stateClass: "namcos12_state"
       ioBoard: "cyberlead"
+      cyberLeadLed: "upload"
 
   tekken3ja:
     archive: "tekken3ja.zip"
@@ -5810,6 +6164,7 @@ games:
       inputProfile: "tekken3"
       stateClass: "namcos12_state"
       ioBoard: "cyberlead"
+      cyberLeadLed: "upload"
 
   tekken3jd:
     archive: "tekken3jd.zip"
@@ -5856,6 +6211,7 @@ games:
       inputProfile: "tekken3"
       stateClass: "namcos12_state"
       ioBoard: "cyberlead"
+      cyberLeadLed: "upload"
 
   tekken3je1:
     archive: "tekken3je1.zip"
@@ -5902,6 +6258,7 @@ games:
       inputProfile: "tekken3"
       stateClass: "namcos12_state"
       ioBoard: "cyberlead"
+      cyberLeadLed: "upload"
 
   lbgrande:
     archive: "lbgrande.zip"
@@ -5942,6 +6299,7 @@ games:
       inputProfile: "lbgrande"
       stateClass: "namcos12_state"
       ioBoard: "cyberlead"
+      cyberLeadLed: "upload"
 
   toukon3:
     archive: "toukon3.zip"
@@ -5981,6 +6339,8 @@ games:
       inputProfile: "lbgrande"
       stateClass: "namcos12_state"
       emulationFlags: "MACHINE_IMPERFECT_GRAPHICS"
+      cyberLeadLed: "none"
+      ioBoard: "cyberlead"
 
   soulclbr:
     archive: "soulclbr.zip"
@@ -6022,6 +6382,7 @@ games:
       inputProfile: "namcos12"
       stateClass: "namcos12_state"
       ioBoard: "cyberlead"
+      cyberLeadLed: "upload"
 
   soulclbrab:
     archive: "soulclbrab.zip"
@@ -6064,6 +6425,7 @@ games:
       inputProfile: "namcos12"
       stateClass: "namcos12_state"
       ioBoard: "cyberlead"
+      cyberLeadLed: "upload"
 
   soulclbrac:
     archive: "soulclbrac.zip"
@@ -6106,6 +6468,7 @@ games:
       inputProfile: "namcos12"
       stateClass: "namcos12_state"
       ioBoard: "cyberlead"
+      cyberLeadLed: "upload"
 
   soulclbrub:
     archive: "soulclbrub.zip"
@@ -6148,6 +6511,7 @@ games:
       inputProfile: "namcos12"
       stateClass: "namcos12_state"
       ioBoard: "cyberlead"
+      cyberLeadLed: "upload"
 
   soulclbruc:
     archive: "soulclbruc.zip"
@@ -6190,6 +6554,7 @@ games:
       inputProfile: "namcos12"
       stateClass: "namcos12_state"
       ioBoard: "cyberlead"
+      cyberLeadLed: "upload"
 
   soulclbrja2:
     archive: "soulclbrja2.zip"
@@ -6232,6 +6597,7 @@ games:
       inputProfile: "namcos12"
       stateClass: "namcos12_state"
       ioBoard: "cyberlead"
+      cyberLeadLed: "upload"
 
   soulclbrjb:
     archive: "soulclbrjb.zip"
@@ -6274,6 +6640,7 @@ games:
       inputProfile: "namcos12"
       stateClass: "namcos12_state"
       ioBoard: "cyberlead"
+      cyberLeadLed: "upload"
 
   soulclbrjc:
     archive: "soulclbrjc.zip"
@@ -6316,6 +6683,7 @@ games:
       inputProfile: "namcos12"
       stateClass: "namcos12_state"
       ioBoard: "cyberlead"
+      cyberLeadLed: "upload"
 
   ehrgeiz:
     archive: "ehrgeiz.zip"
@@ -6360,6 +6728,7 @@ games:
       inputProfile: "lbgrande"
       stateClass: "namcos12_state"
       ioBoard: "cyberlead"
+      cyberLeadLed: "upload"
 
   ehrgeizua:
     archive: "ehrgeizua.zip"
@@ -6405,6 +6774,7 @@ games:
       inputProfile: "lbgrande"
       stateClass: "namcos12_state"
       ioBoard: "cyberlead"
+      cyberLeadLed: "upload"
 
   ehrgeizja:
     archive: "ehrgeizja.zip"
@@ -6450,6 +6820,7 @@ games:
       inputProfile: "lbgrande"
       stateClass: "namcos12_state"
       ioBoard: "cyberlead"
+      cyberLeadLed: "upload"
 
   sws98:
     archive: "sws98.zip"
@@ -6493,6 +6864,7 @@ games:
       inputProfile: "namcos12"
       stateClass: "namcos12_state"
       ioBoard: "cyberlead"
+      cyberLeadLed: "upload"
 
   aplarail:
     archive: "aplarail.zip"
@@ -6535,6 +6907,7 @@ games:
       inputProfile: "aplarail"
       stateClass: "namcos12_state"
       ioBoard: "cyberlead"
+      cyberLeadLed: "upload"
 
   mdhorse:
     archive: "mdhorse.zip"
@@ -6577,6 +6950,7 @@ games:
       inputProfile: "mdhorse"
       stateClass: "namcos12_altbank_state"
       ioBoard: "cyberlead"
+      cyberLeadLed: "upload"
 
   technodr:
     archive: "technodr.zip"
@@ -6662,6 +7036,8 @@ games:
       machineConfig: "coh700b"
       inputProfile: "namcos12"
       stateClass: "namcos12_state"
+      cyberLeadLed: "enable"
+      ioBoard: "cyberlead"
 
   tenkomorja1:
     archive: "tenkomorja1.zip"
@@ -6707,6 +7083,8 @@ games:
       machineConfig: "coh700b"
       inputProfile: "namcos12"
       stateClass: "namcos12_state"
+      cyberLeadLed: "enable"
+      ioBoard: "cyberlead"
 
   fgtlayer:
     archive: "fgtlayer.zip"
@@ -6751,6 +7129,7 @@ games:
       inputProfile: "lbgrande"
       stateClass: "namcos12_state"
       ioBoard: "cyberlead"
+      cyberLeadLed: "control"
 
   fgtlayerja:
     archive: "fgtlayerja.zip"
@@ -6796,6 +7175,7 @@ games:
       inputProfile: "lbgrande"
       stateClass: "namcos12_state"
       ioBoard: "cyberlead"
+      cyberLeadLed: "upload"
 
   pacapp:
     archive: "pacapp.zip"
@@ -6838,6 +7218,8 @@ games:
       machineConfig: "coh700b"
       inputProfile: "pacapp"
       stateClass: "namcos12_state"
+      cyberLeadLed: "none"
+      ioBoard: "cyberlead"
 
   ptblank2:
     archive: "ptblank2.zip"
@@ -6982,6 +7364,7 @@ games:
       inputProfile: "namcos12"
       stateClass: "namcos12_state"
       ioBoard: "cyberlead"
+      cyberLeadLed: "upload"
 
   tektagt:
     archive: "tektagt.zip"
@@ -7029,6 +7412,7 @@ games:
       inputProfile: "namcos12"
       stateClass: "tektagt_state"
       ioBoard: "cyberlead"
+      cyberLeadLed: "upload"
 
   tektagtc1a:
     archive: "tektagtc1a.zip"
@@ -7083,6 +7467,7 @@ games:
       inputProfile: "namcos12"
       stateClass: "tektagt_state"
       ioBoard: "cyberlead"
+      cyberLeadLed: "upload"
 
   tektagtub:
     archive: "tektagtub.zip"
@@ -7131,6 +7516,7 @@ games:
       inputProfile: "namcos12"
       stateClass: "tektagt_state"
       ioBoard: "cyberlead"
+      cyberLeadLed: "upload"
 
   tektagtuc1:
     archive: "tektagtuc1.zip"
@@ -7179,6 +7565,7 @@ games:
       inputProfile: "namcos12"
       stateClass: "tektagt_state"
       ioBoard: "cyberlead"
+      cyberLeadLed: "upload"
 
   tektagtja3:
     archive: "tektagtja3.zip"
@@ -7229,6 +7616,7 @@ games:
       stateClass: "tektagt_state"
       ioBoard: "cyberlead"
       emulationFlags: "MACHINE_NOT_WORKING"
+      cyberLeadLed: "upload"
 
   tektagtjb:
     archive: "tektagtjb.zip"
@@ -7278,6 +7666,7 @@ games:
       stateClass: "tektagt_state"
       ioBoard: "cyberlead"
       emulationFlags: "MACHINE_NOT_WORKING"
+      cyberLeadLed: "upload"
 
   tektagtjc1:
     archive: "tektagtjc1.zip"
@@ -7326,6 +7715,7 @@ games:
       inputProfile: "namcos12"
       stateClass: "tektagt_state"
       ioBoard: "cyberlead"
+      cyberLeadLed: "upload"
 
   ghlpanic:
     archive: "ghlpanic.zip"
@@ -7440,6 +7830,8 @@ games:
       machineConfig: "coh700b"
       inputProfile: "pacapp2"
       stateClass: "namcos12_state"
+      cyberLeadLed: "none"
+      ioBoard: "cyberlead"
 
   mrdrillr:
     archive: "mrdrillr.zip"
@@ -7478,6 +7870,7 @@ games:
       inputProfile: "mrdrillr"
       stateClass: "namcos12_state"
       ioBoard: "cyberlead"
+      cyberLeadLed: "upload"
 
   mrdrillrja2:
     archive: "mrdrillrja2.zip"
@@ -7517,6 +7910,7 @@ games:
       inputProfile: "mrdrillr"
       stateClass: "namcos12_state"
       ioBoard: "cyberlead"
+      cyberLeadLed: "upload"
 
   ujlnow:
     archive: "ujlnow.zip"
@@ -7641,6 +8035,7 @@ games:
       inputProfile: "mdhorse"
       stateClass: "namcos12_altbank_state"
       ioBoard: "cyberlead"
+      cyberLeadLed: "upload"
 
   pacappsp:
     archive: "pacappsp.zip"
@@ -7680,6 +8075,8 @@ games:
       machineConfig: "coh700b"
       inputProfile: "pacapp2"
       stateClass: "namcos12_state"
+      cyberLeadLed: "none"
+      ioBoard: "cyberlead"
 
   aquarush:
     archive: "aquarush.zip"
@@ -7718,6 +8115,7 @@ games:
       inputProfile: "lbgrande"
       stateClass: "namcos12_state"
       ioBoard: "cyberlead"
+      cyberLeadLed: "upload"
 
   golgo13:
     archive: "golgo13.zip"
@@ -7777,7 +8175,7 @@ games:
     boardCode: "SS01"
     hardwareProfile: "coh700b"
     setFormat: "non_merged"
-    status: "not_working"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -7808,6 +8206,7 @@ games:
       stateClass: "namcos12_state"
       ioBoard: "cyberlead"
       emulationFlags: "MACHINE_NOT_WORKING"
+      cyberLeadLed: "upload"
 
   truckk:
     archive: "truckk.zip"
@@ -7995,7 +8394,7 @@ games:
     boardCode: "SS11"
     hardwareProfile: "coh716"
     setFormat: "non_merged"
-    status: "not_working"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -8026,6 +8425,7 @@ games:
       stateClass: "namcos12_altbank_state"
       ioBoard: "cyberlead"
       emulationFlags: "MACHINE_NOT_WORKING"
+      cyberLeadLed: "upload"
 
   ts2:
     archive: "ts2.zip"
@@ -13850,8 +14250,8 @@ games:
     roms:
       - { role: "maincpu:rom_001", region: "maincpu:rom", name: "m534002c-61.ic353", size: 0x80000, offset: 0x0, interleave: 1, wordSwap: false, required: true, crc32: "0x69ffbcb4", sha1: "03eb2febfab3fcde716defff291babd9392de965", groupSize: 1, skip: 0 }
       - { role: "cat702_1_001", region: "cat702_1", name: "mg01.ic652", size: 0x8, offset: 0x0, interleave: 1, wordSwap: false, required: true, crc32: "0x50dc8322", sha1: "cef4011c6c06d6fce546e1db5d9fbae155eabf57", groupSize: 1, skip: 0 }
-      - { role: "bankedroms_001", region: "bankedroms", name: "u0119.bin", size: 0x100000, offset: 0x1, interleave: 2, wordSwap: false, required: true, crc32: "0x5711e301", sha1: "005375d32c1eda9bd39e46326880a62506d06389", groupSize: 1, skip: 1 }
-      - { role: "bankedroms_002", region: "bankedroms", name: "u0120.bin", size: 0x100000, offset: 0x0, interleave: 2, wordSwap: false, required: true, crc32: "0x0b8312c6", sha1: "93e0e4b796cc953daf7ed2ff2f327aed07cf833a", groupSize: 1, skip: 1 }
+      - { role: "bankedroms_001", region: "bankedroms", name: "u0119.bin", size: 0x100000, offset: 0x1, interleave: 2, wordSwap: false, required: true, crc32: "0x5711e301", sha1: "005375d32c1eda9bd39e46326880a62506d06389", alternateCrc32: "0x24c3f3b2", alternateSha1: "c00aa6449b888787c6029833dd5ebde39b19e629", groupSize: 1, skip: 1 }
+      - { role: "bankedroms_002", region: "bankedroms", name: "u0120.bin", size: 0x100000, offset: 0x0, interleave: 2, wordSwap: false, required: true, crc32: "0x0b8312c6", sha1: "93e0e4b796cc953daf7ed2ff2f327aed07cf833a", alternateCrc32: "0x2e1f3ddb", alternateSha1: "9c8b98603643cf52ac93bc7e3e0eb1caee5be09f", groupSize: 1, skip: 1 }
       - { role: "bankedroms_003", region: "bankedroms", name: "tca-0.217", size: 0x400000, offset: 0x800000, interleave: 1, wordSwap: false, required: true, crc32: "0xef175910", sha1: "b77aa9016804172d433d97d5fdc242a1361e941c", groupSize: 1, skip: 0 }
       - { role: "bankedroms_004", region: "bankedroms", name: "tca-1.218", size: 0x400000, offset: 0xc00000, interleave: 1, wordSwap: false, required: true, crc32: "0xc3474e8a", sha1: "46dd0ae7cd2e54c639fe39d6965ef71ce6a1b921", groupSize: 1, skip: 0 }
       - { role: "bankedroms_005", region: "bankedroms", name: "tca-2.219", size: 0x400000, offset: 0x1000000, interleave: 1, wordSwap: false, required: true, crc32: "0x89b8e1a8", sha1: "70c5f0f2d0a7869e29b62b32fa485f941b683678", groupSize: 1, skip: 0 }
@@ -14472,6 +14872,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "four_way", layout: "mrdrillr" }
+        - { type: "arcade", joystick: "four_way", layout: "mrdrillr" }
     romRegions:
       - { id: "maincpu:rom", size: 0x400000, width: 32, endianness: "little" }
       - { id: "nand", size: 0x800000, width: 32, endianness: "little" }
@@ -14489,6 +14893,8 @@ games:
       stateClass: "namcos10_memm_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
       mameDescription: "Mr. Driller 2 (World, DR22 Ver.A)"
+      ioBoard: "cyberlead"
+      cyberLeadLed: "upload"
 
   mrdrilr2j:
     archive: "mrdrilr2j.zip"
@@ -14506,6 +14912,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "four_way", layout: "mrdrillr" }
+        - { type: "arcade", joystick: "four_way", layout: "mrdrillr" }
     romRegions:
       - { id: "maincpu:rom", size: 0x400000, width: 32, endianness: "little" }
       - { id: "nand", size: 0x800000, width: 32, endianness: "little" }
@@ -14523,6 +14933,8 @@ games:
       stateClass: "namcos10_memm_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
       mameDescription: "Mr. Driller 2 (Japan, DR21 Ver.A)"
+      ioBoard: "cyberlead"
+      cyberLeadLed: "upload"
 
   mrdrilr2u:
     archive: "mrdrilr2u.zip"
@@ -14540,6 +14952,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "four_way", layout: "mrdrillr" }
+        - { type: "arcade", joystick: "four_way", layout: "mrdrillr" }
     romRegions:
       - { id: "maincpu:rom", size: 0x400000, width: 32, endianness: "little" }
       - { id: "nand", size: 0x800000, width: 32, endianness: "little" }
@@ -14557,6 +14973,8 @@ games:
       stateClass: "namcos10_memm_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
       mameDescription: "Mr. Driller 2 (US, DR23 Ver.A)"
+      ioBoard: "cyberlead"
+      cyberLeadLed: "upload"
 
   gahaha:
     archive: "gahaha.zip"
@@ -14573,6 +14991,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "gahaha" }
+        - { type: "arcade", joystick: "none", layout: "gahaha_p2" }
     romRegions:
       - { id: "maincpu:rom", size: 0x400000, width: 32, endianness: "little" }
       - { id: "nand0", size: 0x1080000, width: 32, endianness: "little" }
@@ -14607,6 +15029,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "lightgun", joystick: "none", layout: "pointblank2" }
+        - { type: "lightgun", joystick: "none", layout: "pointblank2" }
     romRegions:
       - { id: "maincpu:rom", size: 0x400000, width: 32, endianness: "little" }
       - { id: "nand0", size: 0x1080000, width: 32, endianness: "little" }
@@ -14642,6 +15068,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "lightgun", joystick: "none", layout: "pointblank2" }
+        - { type: "lightgun", joystick: "none", layout: "pointblank2" }
     romRegions:
       - { id: "maincpu:rom", size: 0x400000, width: 32, endianness: "little" }
       - { id: "nand0", size: 0x1080000, width: 32, endianness: "little" }
@@ -14676,6 +15106,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "gahaha" }
+        - { type: "arcade", joystick: "none", layout: "gahaha_p2" }
     romRegions:
       - { id: "maincpu:rom", size: 0x400000, width: 32, endianness: "little" }
       - { id: "nand0", size: 0x1080000, width: 32, endianness: "little" }
@@ -14710,6 +15144,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "eight_way", layout: "gjspace" }
+        - { type: "arcade", joystick: "eight_way", layout: "gjspace" }
     romRegions:
       - { id: "maincpu:rom", size: 0x400000, width: 32, endianness: "little" }
       - { id: "nand0", size: 0x1080000, width: 32, endianness: "little" }
@@ -14742,10 +15180,13 @@ games:
     boardCode: "KD11"
     hardwareProfile: "ns10_kd2001"
     setFormat: "non_merged"
-    status: "not_working"
+    status: "preliminary"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "kd2001" }
     romRegions:
       - { id: "maincpu:rom", size: 0x400000, width: 32, endianness: "little" }
       - { id: "nand0", size: 0x1080000, width: 32, endianness: "little" }
@@ -14760,7 +15201,7 @@ games:
     properties:
       sourceDriver: "namcos10_master_20260803.cpp"
       machineConfig: "ns10_kd2001"
-      inputProfile: "namcos10"
+      inputProfile: "kd2001"
       stateClass: "namcos10_memn_state"
       emulationFlags: "MACHINE_NOT_WORKING | MACHINE_IMPERFECT_SOUND | MACHINE_UNEMULATED_PROTECTION"
       mameDescription: "Knock Down 2001 (Japan, KD11 Ver. B)"
@@ -14780,6 +15221,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "four_way", layout: "knpuzzle" }
+        - { type: "arcade", joystick: "four_way", layout: "knpuzzle" }
     romRegions:
       - { id: "maincpu:rom", size: 0x400000, width: 32, endianness: "little" }
       - { id: "nand0", size: 0x1080000, width: 32, endianness: "little" }
@@ -14798,6 +15243,8 @@ games:
       stateClass: "namcos10_memn_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
       mameDescription: "Kotoba no Puzzle Mojipittan (Japan, KPM1 Ver.A)"
+      ioBoard: "cyberlead"
+      cyberLeadLed: "enable"
 
   mrdrilrg:
     archive: "mrdrilrg.zip"
@@ -14814,6 +15261,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "four_way", layout: "mrdrillr" }
+        - { type: "arcade", joystick: "four_way", layout: "mrdrillr" }
     romRegions:
       - { id: "maincpu:rom", size: 0x400000, width: 32, endianness: "little" }
       - { id: "nand0", size: 0x1080000, width: 32, endianness: "little" }
@@ -14832,6 +15283,8 @@ games:
       stateClass: "namcos10_memn_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
       mameDescription: "Mr. Driller G (Japan, DRG1 Ver.A)"
+      ioBoard: "cyberlead"
+      cyberLeadLed: "upload"
 
   chocovdr:
     archive: "chocovdr.zip"
@@ -14848,6 +15301,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "eight_way", layout: "chocovdr" }
+        - { type: "arcade", joystick: "eight_way", layout: "chocovdr" }
     romRegions:
       - { id: "maincpu:rom", size: 0x400000, width: 32, endianness: "little" }
       - { id: "nand0", size: 0x1080000, width: 32, endianness: "little" }
@@ -14870,6 +15327,8 @@ games:
       stateClass: "namcos10_memn_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
       mameDescription: "Uchuu Daisakusen: Chocovader Contactee (Japan, CVC1 Ver.A)"
+      ioBoard: "cyberlead"
+      cyberLeadLed: "enable"
 
   gamshara:
     archive: "gamshara.zip"
@@ -14886,6 +15345,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "eight_way", layout: "gamshara" }
+        - { type: "arcade", joystick: "eight_way", layout: "gamshara" }
     romRegions:
       - { id: "maincpu:rom", size: 0x400000, width: 32, endianness: "little" }
       - { id: "nand0", size: 0x1080000, width: 32, endianness: "little" }
@@ -14919,6 +15382,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "eight_way", layout: "gamshara" }
+        - { type: "arcade", joystick: "eight_way", layout: "gamshara" }
     romRegions:
       - { id: "maincpu:rom", size: 0x400000, width: 32, endianness: "little" }
       - { id: "nand0", size: 0x1080000, width: 32, endianness: "little" }
@@ -14951,6 +15418,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "four_way", layout: "panikuru" }
+        - { type: "arcade", joystick: "four_way", layout: "panikuru" }
     romRegions:
       - { id: "maincpu:rom", size: 0x400000, width: 32, endianness: "little" }
       - { id: "nand0", size: 0x1080000, width: 32, endianness: "little" }
@@ -14969,6 +15440,8 @@ games:
       stateClass: "namcos10_memn_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
       mameDescription: "Panikuru Panekuru (Japan, PPA1 Ver.A)"
+      ioBoard: "cyberlead"
+      cyberLeadLed: "enable"
 
   puzzball:
     archive: "puzzball.zip"
@@ -14985,6 +15458,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "mgexio_medal" }
+        - { type: "arcade", joystick: "none", layout: "mgexio_medal" }
     romRegions:
       - { id: "maincpu:rom", size: 0x400000, width: 32, endianness: "little" }
       - { id: "nand0", size: 0x1080000, width: 32, endianness: "little" }
@@ -15018,6 +15495,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "mgexio_medal" }
+        - { type: "arcade", joystick: "none", layout: "mgexio_medal" }
     romRegions:
       - { id: "maincpu:rom", size: 0x400000, width: 32, endianness: "little" }
       - { id: "nand0", size: 0x1080000, width: 32, endianness: "little" }
@@ -15050,6 +15531,9 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "startrgn" }
     romRegions:
       - { id: "maincpu:rom", size: 0x400000, width: 32, endianness: "little" }
       - { id: "nand0", size: 0x1080000, width: 32, endianness: "little" }
@@ -15066,6 +15550,8 @@ games:
       stateClass: "namcos10_memn_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
       mameDescription: "Star Trigon (Japan, STT1 Ver.A)"
+      cyberLeadLed: "none"
+      ioBoard: "cyberlead"
 
   sugorotc:
     archive: "sugorotc.zip"
@@ -15082,6 +15568,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "mgexio_medal" }
+        - { type: "arcade", joystick: "none", layout: "mgexio_medal" }
     romRegions:
       - { id: "maincpu:rom", size: 0x400000, width: 32, endianness: "little" }
       - { id: "nand0", size: 0x1080000, width: 32, endianness: "little" }
@@ -15115,6 +15605,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "mgexio_medal" }
+        - { type: "arcade", joystick: "none", layout: "mgexio_medal" }
     romRegions:
       - { id: "maincpu:rom", size: 0x400000, width: 32, endianness: "little" }
       - { id: "nand0", size: 0x1080000, width: 32, endianness: "little" }
@@ -15148,6 +15642,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "mgexio_medal" }
+        - { type: "arcade", joystick: "none", layout: "mgexio_medal" }
     romRegions:
       - { id: "maincpu:rom", size: 0x400000, width: 32, endianness: "little" }
       - { id: "nand0", size: 0x1080000, width: 32, endianness: "little" }
@@ -15180,6 +15678,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "eight_way", layout: "konotako" }
+        - { type: "arcade", joystick: "eight_way", layout: "konotako" }
     romRegions:
       - { id: "maincpu:rom", size: 0x400000, width: 32, endianness: "little" }
       - { id: "nand0", size: 0x1080000, width: 16, endianness: "little" }
@@ -15208,10 +15710,16 @@ games:
     boardCode: "NCF3"
     hardwareProfile: "ns10_nflclsfb"
     setFormat: "non_merged"
-    status: "not_working"
+    status: "preliminary"
     minPlayers: 1
-    maxPlayers: 2
+    maxPlayers: 4
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "trackball", joystick: "none", layout: "nflclsfb" }
+        - { type: "trackball", joystick: "none", layout: "nflclsfb_p2" }
+        - { type: "trackball", joystick: "none", layout: "nflclsfb_p3" }
+        - { type: "trackball", joystick: "none", layout: "nflclsfb_p2" }
     romRegions:
       - { id: "maincpu:rom", size: 0x400000, width: 32, endianness: "little" }
       - { id: "nand0", size: 0x1080000, width: 32, endianness: "little" }
@@ -15248,6 +15756,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "mgexio_medal" }
+        - { type: "arcade", joystick: "none", layout: "mgexio_medal" }
     romRegions:
       - { id: "maincpu:rom", size: 0x400000, width: 32, endianness: "little" }
       - { id: "nand0", size: 0x1080000, width: 32, endianness: "little" }
@@ -15280,6 +15792,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "mgexio_medal" }
+        - { type: "arcade", joystick: "none", layout: "mgexio_medal" }
     romRegions:
       - { id: "maincpu:rom", size: 0x400000, width: 32, endianness: "little" }
       - { id: "nand0", size: 0x1080000, width: 32, endianness: "little" }
@@ -15313,6 +15829,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "mgexio_medal" }
+        - { type: "arcade", joystick: "none", layout: "mgexio_medal" }
     romRegions:
       - { id: "maincpu:rom", size: 0x400000, width: 32, endianness: "little" }
       - { id: "nand0", size: 0x1080000, width: 32, endianness: "little" }
@@ -15345,6 +15865,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "mgexio_medal" }
+        - { type: "arcade", joystick: "none", layout: "mgexio_medal" }
     romRegions:
       - { id: "maincpu:rom", size: 0x400000, width: 32, endianness: "little" }
       - { id: "nand0", size: 0x1080000, width: 32, endianness: "little" }
@@ -15380,6 +15904,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "mgexio_medal" }
+        - { type: "arcade", joystick: "none", layout: "mgexio_medal" }
     romRegions:
       - { id: "maincpu:rom", size: 0x400000, width: 32, endianness: "little" }
       - { id: "nand0", size: 0x1080000, width: 32, endianness: "little" }
@@ -15411,6 +15939,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "mgexio_medal" }
+        - { type: "arcade", joystick: "none", layout: "mgexio_medal" }
     romRegions:
       - { id: "maincpu:rom", size: 0x400000, width: 32, endianness: "little" }
       - { id: "nand0", size: 0x1080000, width: 32, endianness: "little" }
@@ -15442,6 +15974,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "medalnt" }
+        - { type: "arcade", joystick: "none", layout: "medalnt" }
     romRegions:
       - { id: "maincpu:rom", size: 0x400000, width: 32, endianness: "little" }
       - { id: "nand0", size: 0x1080000, width: 32, endianness: "little" }
@@ -15475,6 +16011,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "medalnt" }
+        - { type: "arcade", joystick: "none", layout: "medalnt" }
     romRegions:
       - { id: "maincpu:rom", size: 0x400000, width: 32, endianness: "little" }
       - { id: "nand0", size: 0x1080000, width: 32, endianness: "little" }
@@ -15507,6 +16047,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "mgexio_medal" }
+        - { type: "arcade", joystick: "none", layout: "mgexio_medal" }
     romRegions:
       - { id: "maincpu:rom", size: 0x400000, width: 32, endianness: "little" }
       - { id: "nand0", size: 0x2100000, width: 32, endianness: "little" }
@@ -15539,6 +16083,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "mgexio_medal" }
+        - { type: "arcade", joystick: "none", layout: "mgexio_medal" }
     romRegions:
       - { id: "maincpu:rom", size: 0x400000, width: 32, endianness: "little" }
       - { id: "nand0", size: 0x2100000, width: 32, endianness: "little" }
@@ -15573,6 +16121,10 @@ games:
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "medalnt" }
+        - { type: "arcade", joystick: "none", layout: "medalnt" }
     romRegions:
       - { id: "maincpu:rom", size: 0x400000, width: 32, endianness: "little" }
       - { id: "nand0", size: 0x2100000, width: 32, endianness: "little" }
@@ -15601,10 +16153,14 @@ games:
     boardCode: "TK21"
     hardwareProfile: "ns10_taiko2"
     setFormat: "non_merged"
-    status: "not_working"
+    status: "preliminary"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "taiko" }
+        - { type: "arcade", joystick: "none", layout: "taiko" }
     romRegions:
       - { id: "maincpu:rom", size: 0x400000, width: 32, endianness: "little" }
       - { id: "nand0", size: 0x1080000, width: 32, endianness: "little" }
@@ -15625,6 +16181,7 @@ games:
       stateClass: "namcos10_memn_state"
       emulationFlags: "MACHINE_NOT_WORKING | MACHINE_IMPERFECT_SOUND"
       mameDescription: "Taiko no Tatsujin 2 (Japan, TK21 Ver.C)"
+      cyberLeadLed: "enable"
 
   taiko3:
     archive: "taiko3.zip"
@@ -15637,10 +16194,14 @@ games:
     boardCode: "TK31"
     hardwareProfile: "ns10_taiko3"
     setFormat: "non_merged"
-    status: "not_working"
+    status: "preliminary"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "taiko" }
+        - { type: "arcade", joystick: "none", layout: "taiko" }
     romRegions:
       - { id: "maincpu:rom", size: 0x400000, width: 32, endianness: "little" }
       - { id: "nand0", size: 0x1080000, width: 32, endianness: "little" }
@@ -15661,6 +16222,7 @@ games:
       stateClass: "namcos10_memn_state"
       emulationFlags: "MACHINE_NOT_WORKING | MACHINE_IMPERFECT_SOUND"
       mameDescription: "Taiko no Tatsujin 3 (Japan, TK31 Ver.A)"
+      cyberLeadLed: "enable"
 
   taiko4:
     archive: "taiko4.zip"
@@ -15673,10 +16235,14 @@ games:
     boardCode: "TK41"
     hardwareProfile: "ns10_taiko4"
     setFormat: "non_merged"
-    status: "not_working"
+    status: "preliminary"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "taiko" }
+        - { type: "arcade", joystick: "none", layout: "taiko" }
     romRegions:
       - { id: "maincpu:rom", size: 0x400000, width: 32, endianness: "little" }
       - { id: "nand0", size: 0x1080000, width: 32, endianness: "little" }
@@ -15697,6 +16263,7 @@ games:
       stateClass: "namcos10_memn_state"
       emulationFlags: "MACHINE_NOT_WORKING | MACHINE_IMPERFECT_SOUND"
       mameDescription: "Taiko no Tatsujin 4 (Japan, TK41 Ver.A)"
+      cyberLeadLed: "enable"
 
   taiko5:
     archive: "taiko5.zip"
@@ -15709,10 +16276,14 @@ games:
     boardCode: "TK51"
     hardwareProfile: "ns10_taiko5"
     setFormat: "non_merged"
-    status: "not_working"
+    status: "preliminary"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "taiko" }
+        - { type: "arcade", joystick: "none", layout: "taiko" }
     romRegions:
       - { id: "maincpu:rom", size: 0x400000, width: 32, endianness: "little" }
       - { id: "nand0", size: 0x1080000, width: 32, endianness: "little" }
@@ -15733,6 +16304,7 @@ games:
       stateClass: "namcos10_memn_state"
       emulationFlags: "MACHINE_NOT_WORKING | MACHINE_IMPERFECT_SOUND"
       mameDescription: "Taiko no Tatsujin 5 (Japan, TK51 Ver.A)"
+      cyberLeadLed: "enable"
 
   taiko6:
     archive: "taiko6.zip"
@@ -15745,10 +16317,14 @@ games:
     boardCode: "TK61"
     hardwareProfile: "ns10_taiko6"
     setFormat: "non_merged"
-    status: "not_working"
+    status: "preliminary"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "taiko" }
+        - { type: "arcade", joystick: "none", layout: "taiko" }
     romRegions:
       - { id: "maincpu:rom", size: 0x400000, width: 32, endianness: "little" }
       - { id: "nand0", size: 0x1080000, width: 32, endianness: "little" }
@@ -15769,6 +16345,7 @@ games:
       stateClass: "namcos10_memn_state"
       emulationFlags: "MACHINE_NOT_WORKING | MACHINE_IMPERFECT_SOUND"
       mameDescription: "Taiko no Tatsujin 6 (Japan, TK61 Ver.A)"
+      cyberLeadLed: "enable"
 
   taikort:
     archive: "taikort.zip"
@@ -15781,10 +16358,14 @@ games:
     boardCode: "TKN1"
     hardwareProfile: "ns10_taikort"
     setFormat: "non_merged"
-    status: "not_working"
+    status: "preliminary"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "taiko" }
+        - { type: "arcade", joystick: "none", layout: "taiko" }
     romRegions:
       - { id: "maincpu:rom", size: 0x400000, width: 32, endianness: "little" }
       - { id: "nand0", size: 0x1080000, width: 32, endianness: "little" }
@@ -15805,6 +16386,7 @@ games:
       stateClass: "namcos10_memn_state"
       emulationFlags: "MACHINE_NOT_WORKING | MACHINE_IMPERFECT_SOUND"
       mameDescription: "Taiko no Tatsujin RT: Nippon no Kokoro (Japan, TKN1 Ver.A)"
+      cyberLeadLed: "enable"
 
   g13jnr:
     archive: "g13jnr.zip"
@@ -15817,10 +16399,13 @@ games:
     boardCode: "GLT1"
     hardwareProfile: "ns10_g13jnr"
     setFormat: "non_merged"
-    status: "working"
+    status: "preliminary"
     minPlayers: 1
     maxPlayers: 1
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "lightgun", joystick: "none", layout: "golgo13" }
     romRegions:
       - { id: "maincpu:rom", size: 0x400000, width: 32, endianness: "little" }
       - { id: "nand0", size: 0x1080000, width: 32, endianness: "little" }
@@ -15857,10 +16442,14 @@ games:
     boardCode: "NTK1"
     hardwareProfile: "ns10_nicetsuk"
     setFormat: "non_merged"
-    status: "working"
+    status: "preliminary"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "nicetsuk" }
+        - { type: "arcade", joystick: "none", layout: "nicetsuk" }
     romRegions:
       - { id: "maincpu:rom", size: 0x400000, width: 32, endianness: "little" }
       - { id: "nand0", size: 0x1080000, width: 32, endianness: "little" }
@@ -15901,10 +16490,14 @@ games:
     boardCode: "CHS1"
     hardwareProfile: "ns10_squizchs"
     setFormat: "non_merged"
-    status: "working"
+    status: "preliminary"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "squizchs" }
+        - { type: "arcade", joystick: "none", layout: "squizchs" }
     romRegions:
       - { id: "maincpu:rom", size: 0x400000, width: 32, endianness: "little" }
       - { id: "nand0", size: 0x1080000, width: 32, endianness: "little" }
@@ -15945,6 +16538,8 @@ games:
       stateClass: "namcos10_memp3_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
       mameDescription: "Seishun-Quiz Colorful High School (CHS1 Ver.A)"
+      cyberLeadLed: "enable"
+      ioBoard: "cyberlead"
 
   ippo:
     archive: "ippo.zip"
@@ -15957,10 +16552,13 @@ games:
     boardCode: "VER.2.02J"
     hardwareProfile: "ns10_ippo"
     setFormat: "non_merged"
-    status: "not_working"
+    status: "preliminary"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "ippo" }
     romRegions:
       - { id: "maincpu:rom", size: 0x400000, width: 32, endianness: "little" }
       - { id: "nand0", size: 0x1080000, width: 32, endianness: "little" }
@@ -16000,10 +16598,13 @@ games:
     boardCode: "VER.2.00J"
     hardwareProfile: "ns10_ippo2"
     setFormat: "non_merged"
-    status: "not_working"
+    status: "preliminary"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
+    controls:
+      ports:
+        - { type: "arcade", joystick: "none", layout: "ippo" }
     romRegions:
       - { id: "maincpu:rom", size: 0x400000, width: 32, endianness: "little" }
       - { id: "nand0", size: 0x2100000, width: 32, endianness: "little" }

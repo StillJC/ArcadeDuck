@@ -13,6 +13,7 @@
 #include "common/path.h"
 #include "common/settings_interface.h"
 #include "util/input_manager.h"
+#include "util/state_wrapper.h"
 
 #include <algorithm>
 #include <array>
@@ -33,7 +34,17 @@ enum class Control : u8
   SelectUp, SelectDown, SelectLeft, SelectRight, Enter, Sensor,
   MahjongA, MahjongB, MahjongC, MahjongD, MahjongE, MahjongF, MahjongG, MahjongH,
   MahjongI, MahjongJ, MahjongK, MahjongL, MahjongM, MahjongN, MahjongKan, MahjongPon,
-  MahjongChi, MahjongReach, MahjongRon, Button7, Button8, Count
+  MahjongChi, MahjongReach, MahjongRon, Button7, Button8, TrackballLeft, TrackballRight, TrackballUp,
+  TrackballDown, Punch, Count
+};
+
+enum class StickAxis : u8
+{
+  LeftX,
+  LeftY,
+  RightX,
+  RightY,
+  Count
 };
 
 enum class DrivingAxis : u8
@@ -59,7 +70,7 @@ enum class OperatorControl : u8
 
 struct TrackballButtonAxis
 {
-  std::array<u32, 2> pressed_counts{};
+  s32 direction = 0;
   float held_seconds = 0.0f;
   float remainder = 0.0f;
 };
@@ -85,8 +96,11 @@ struct PortState
   std::array<bool, 2> controller_bound_axes{};
   float axis_x = 0.0f;
   float axis_y = 0.0f;
+  u32 trackball_x = 0;
+  u32 trackball_y = 0;
   bool trackball_buttons_as_axis = false;
   std::array<TrackballButtonAxis, 2> trackball_button_axes{};
+  std::array<float, static_cast<size_t>(StickAxis::Count)> stick_axes = {0.5f, 0.5f, 0.5f, 0.5f};
   float steering = 0.5f;
   float steering_axis = 0.5f;
   std::array<u32, 2> steering_button_counts = {};
@@ -128,7 +142,7 @@ float s_lightgun_viewport_border_y = 0.0f;
 
 std::optional<Control> GetControl(std::string_view key)
 {
-  static constexpr std::array<std::pair<std::string_view, Control>, 51> controls = {{
+  static constexpr std::array<std::pair<std::string_view, Control>, 56> controls = {{
     {"Left", Control::Left}, {"Right", Control::Right}, {"Up", Control::Up}, {"Down", Control::Down},
     {"Button1", Control::Button1}, {"Button2", Control::Button2}, {"Button3", Control::Button3},
     {"Button4", Control::Button4}, {"Button5", Control::Button5}, {"Button6", Control::Button6},
@@ -147,7 +161,9 @@ std::optional<Control> GetControl(std::string_view key)
     {"MahjongPon", Control::MahjongPon}, {"MahjongChi", Control::MahjongChi},
     {"MahjongReach", Control::MahjongReach}, {"MahjongRon", Control::MahjongRon},
     {"Button7", Control::Button7}, {"Button8", Control::Button8},
-  }};
+      {"TrackballLeft", Control::TrackballLeft}, {"TrackballRight", Control::TrackballRight},
+    {"TrackballUp", Control::TrackballUp}, {"TrackballDown", Control::TrackballDown}, {"Punch", Control::Punch},
+}};
   for (const auto& [name, control] : controls)
   {
     if (name == key)
@@ -360,41 +376,21 @@ void OnOperatorDigital(OperatorControl control, s32 value)
   }
 }
 
-s32 GetTrackballButtonDirection(const TrackballButtonAxis& axis)
+s32 GetTrackballButtonDelta(TrackballButtonAxis& axis, s32 direction, float sensitivity, bool invert,
+                            float frame_seconds)
 {
-  return static_cast<s32>(axis.pressed_counts[1] != 0) - static_cast<s32>(axis.pressed_counts[0] != 0);
-}
-
-void OnTrackballButton(u32 port_index, bool x_axis, bool positive, s32 value)
-{
-  std::lock_guard<std::mutex> lock(s_mutex);
-  TrackballButtonAxis& axis = s_ports[port_index].trackball_button_axes[x_axis ? 0 : 1];
-  const s32 previous_direction = GetTrackballButtonDirection(axis);
-  u32& count = axis.pressed_counts[positive ? 1 : 0];
-  if (value > 0)
-    count++;
-  else if (count > 0)
-    count--;
-
-  if (GetTrackballButtonDirection(axis) != previous_direction)
+  if (direction != axis.direction)
   {
+    axis.direction = direction;
     axis.held_seconds = 0.0f;
     axis.remainder = 0.0f;
   }
-}
 
-s32 GetTrackballButtonDelta(TrackballButtonAxis& axis, float sensitivity, bool invert, float frame_seconds)
-{
-  const s32 direction = GetTrackballButtonDirection(axis);
   if (direction == 0)
-  {
-    axis.held_seconds = 0.0f;
-    axis.remainder = 0.0f;
     return 0;
-  }
 
   // Reach full trackball speed after holding a direction for 1 second.
-  const float speed = 2.0f + 125.0f * std::min(axis.held_seconds / 1.0f, 1.0f);
+  const float speed = 2.0f + 125.0f * std::min(axis.held_seconds, 1.0f);
   axis.held_seconds = std::min(axis.held_seconds + frame_seconds, 1.0f);
   axis.remainder += static_cast<float>(direction) * speed * sensitivity * (invert ? -1.0f : 1.0f);
   const s32 delta = static_cast<s32>(axis.remainder);
@@ -521,16 +517,21 @@ void OnPointerMove(u32 port_index, InputBindingKey key, float delta)
     return;
   const bool x_axis = key.data == static_cast<u32>(InputPointerAxis::X);
   const float scale = (x_axis ? port.x_sensitivity : port.y_sensitivity) * (x_axis ? (port.invert_x ? -1.0f : 1.0f) : (port.invert_y ? -1.0f : 1.0f));
-  if (port.type == Arcade::ArcadeControllerType::Trackball && port_index < 2)
+  if (port.type == Arcade::ArcadeControllerType::Trackball)
   {
     const s32 delta_x = x_axis ? static_cast<s32>(delta * scale) : 0;
     const s32 delta_y = x_axis ? 0 : static_cast<s32>(delta * scale);
-    if (SonyZN::IsMawasundaActive())
-      SonyZN::AddMawasundaHandleDelta(port_index, delta_x);
-    else if (NamcoSystem11::IsFamilyBowlActive())
-      NamcoSystem11::AddFamilyBowlTrackballDelta(port_index, delta_x, delta_y);
-    else
-      Konami::AddGVTrackballDelta(port_index, delta_x, delta_y);
+    port.trackball_x += static_cast<u32>(delta_x);
+    port.trackball_y += static_cast<u32>(delta_y);
+    if (port_index < 2)
+    {
+      if (SonyZN::IsMawasundaActive())
+        SonyZN::AddMawasundaHandleDelta(port_index, delta_x);
+      else if (NamcoSystem11::IsFamilyBowlActive())
+        NamcoSystem11::AddFamilyBowlTrackballDelta(port_index, delta_x, delta_y);
+      else
+        Konami::AddGVTrackballDelta(port_index, delta_x, delta_y);
+    }
   }
   else if (port.type == Arcade::ArcadeControllerType::Lightgun &&
            port_index < (Konami::IsGQActive() ? 3U : 2U))
@@ -648,16 +649,6 @@ void AddAxisBindings(SettingsInterface& si, const std::string& section, u32 port
   }
 }
 
-void AddTrackballButtonBindings(SettingsInterface& si, const std::string& section, u32 port,
-                               const char* key, bool x_axis, bool positive)
-{
-  for (const std::string& binding : si.GetStringList(section.c_str(), key))
-  {
-    InputManager::AddBinding(binding, InputButtonEventHandler{
-      [port, x_axis, positive](s32 value) { OnTrackballButton(port, x_axis, positive, value); }});
-  }
-}
-
 void AddDrivingAxisBindings(SettingsInterface& si, const std::string& section, u32 port, std::string_view key,
                             DrivingAxis axis)
 {
@@ -677,6 +668,22 @@ void AddDrivingSteeringButtonBindings(SettingsInterface& si, const std::string& 
   {
     InputManager::AddBinding(
       binding, InputButtonEventHandler{[port, right](s32 value) { OnDrivingSteeringButton(port, right, value); }});
+  }
+}
+
+void OnStickAxis(u32 port_index, StickAxis axis, float value)
+{
+  std::lock_guard<std::mutex> lock(s_mutex);
+  s_ports[port_index].stick_axes[static_cast<size_t>(axis)] = std::clamp(value, 0.0f, 1.0f);
+}
+
+void AddStickAxisBindings(SettingsInterface& si, const std::string& section, u32 port, std::string_view key,
+                          StickAxis axis)
+{
+  for (const std::string& binding : si.GetStringList(section.c_str(), key.data()))
+  {
+    InputManager::AddBinding(NormalizeCenteredControllerAxisBinding(binding),
+                             InputAxisEventHandler{[port, axis](float value) { OnStickAxis(port, axis, value); }});
   }
 }
 
@@ -714,14 +721,14 @@ void ResyncWindowedPointer(float x, float y)
 void CopyControllerConfiguration(
   SettingsInterface* dest_si, const SettingsInterface& src_si, const Arcade::ArcadeGameControlProfile* target_profile)
 {
-  static constexpr std::array<const char*, 44> binding_keys = {{
+  static constexpr std::array<const char*, 45> binding_keys = {{
     "Up", "Down", "Left", "Right", "Button1", "Button2", "Button3", "Button4", "Button5", "Button6",
     "Coin", "Start", "TrackballX", "TrackballY", "TrackballLeft", "TrackballRight",
     "TrackballUp", "TrackballDown", "GunX", "GunY", "Trigger", "Reload", "GSRIncrease",
     "GSRDecrease", "Steering", "SteeringLeft", "SteeringRight", "Accelerator", "Brake", "Clutch", "GearUp",
     "GearDown", "Handbrake",
     "View", "Horn", "MusicNext", "MusicPrevious", "Select", "SelectUp", "SelectDown", "SelectLeft",
-    "SelectRight", "Enter", "Sensor"}};
+    "SelectRight", "Enter", "Sensor", "Punch"}};
   static constexpr std::array<const char*, 26> value_keys = {{
     "Type", "Layout", "InputMode", "PhysicalDevice", "PhysicalDeviceName", "Screen", "XSensitivity",
     "YSensitivity", "InvertX", "InvertY", "OffscreenReload", "CrosshairEnabled", "CrosshairImagePath", "CrosshairSize",
@@ -841,12 +848,15 @@ void CopyControllerConfiguration(
         copy_value("UseButtonsAsAxis");
         if (src_si.GetStringValue(section.c_str(), "InputMode", "") != "NativeRawInputDevice")
         {
-          copy_binding("TrackballX");
-          copy_binding("TrackballY");
           if (src_si.GetBoolValue(section.c_str(), "UseButtonsAsAxis", false))
           {
             for (const char* key : {"TrackballLeft", "TrackballRight", "TrackballUp", "TrackballDown"})
               copy_binding(key);
+          }
+          else
+          {
+            copy_binding("TrackballX");
+            copy_binding("TrackballY");
           }
         }
         break;
@@ -981,7 +991,7 @@ void RegisterBindings(SettingsInterface& binding_si, SettingsInterface& operator
                             "Button5", "Button6", "Coin", "Start", "Trigger", "Reload", "GSRIncrease",
                             "GSRDecrease", "GearUp", "GearDown", "Handbrake", "View", "Horn", "MusicNext",
                             "MusicPrevious", "Select", "SelectUp", "SelectDown", "SelectLeft", "SelectRight",
-                            "Enter", "Sensor", "MahjongA", "MahjongB", "MahjongC", "MahjongD",
+                            "Enter", "Sensor", "Punch", "MahjongA", "MahjongB", "MahjongC", "MahjongD",
                             "Button7", "Button8", "MahjongE", "MahjongF", "MahjongG", "MahjongH", "MahjongI", "MahjongJ",
                             "MahjongK", "MahjongL", "MahjongM", "MahjongN", "MahjongKan", "MahjongPon",
                             "MahjongChi", "MahjongReach", "MahjongRon"})
@@ -996,16 +1006,21 @@ void RegisterBindings(SettingsInterface& binding_si, SettingsInterface& operator
       }
       AddDigitalBindings(si, section, port, key);
     }
+    if (state.type == Arcade::ArcadeControllerType::Arcade)
+    {
+      AddStickAxisBindings(si, section, port, "LeftStickX", StickAxis::LeftX);
+      AddStickAxisBindings(si, section, port, "LeftStickY", StickAxis::LeftY);
+      AddStickAxisBindings(si, section, port, "RightStickX", StickAxis::RightX);
+      AddStickAxisBindings(si, section, port, "RightStickY", StickAxis::RightY);
+    }
     if (state.type == Arcade::ArcadeControllerType::Trackball)
     {
       state.trackball_buttons_as_axis = state.input_mode != "NativeRawInputDevice" &&
                                         si.GetBoolValue(section.c_str(), "UseButtonsAsAxis", false);
       if (state.trackball_buttons_as_axis)
       {
-        AddTrackballButtonBindings(si, section, port, "TrackballLeft", true, false);
-        AddTrackballButtonBindings(si, section, port, "TrackballRight", true, true);
-        AddTrackballButtonBindings(si, section, port, "TrackballUp", false, false);
-        AddTrackballButtonBindings(si, section, port, "TrackballDown", false, true);
+        for (const std::string_view key : {"TrackballLeft", "TrackballRight", "TrackballUp", "TrackballDown"})
+          AddDigitalBindings(si, section, port, key);
       }
       else
       {
@@ -1090,6 +1105,14 @@ float GetAnalogValue(u32 port, std::string_view key)
     return 0.0f;
 
   const PortState& state = s_ports[port];
+  if (key == "LeftStickX")
+    return state.stick_axes[static_cast<size_t>(StickAxis::LeftX)];
+  if (key == "LeftStickY")
+    return state.stick_axes[static_cast<size_t>(StickAxis::LeftY)];
+  if (key == "RightStickX")
+    return state.stick_axes[static_cast<size_t>(StickAxis::RightX)];
+  if (key == "RightStickY")
+    return state.stick_axes[static_cast<size_t>(StickAxis::RightY)];
   if (key == "Steering")
     return state.steering;
   if (key == "Accelerator")
@@ -1157,23 +1180,52 @@ void Update()
   for (u32 port = 0; port < Arcade::NUM_ARCADE_CONTROLLER_PORTS; port++)
   {
     PortState& state = s_ports[port];
-    if (state.type == Arcade::ArcadeControllerType::Trackball && state.input_mode != "NativeRawInputDevice" && port < 2)
+    if (state.type == Arcade::ArcadeControllerType::Trackball && state.input_mode != "NativeRawInputDevice")
     {
       const float frame_seconds = 1.0f / std::max(System::GetThrottleFrequency(), 1.0f);
+      const s32 digital_x = static_cast<s32>(IsPressed(state, Control::TrackballRight)) -
+                            static_cast<s32>(IsPressed(state, Control::TrackballLeft));
+      const s32 digital_y = static_cast<s32>(IsPressed(state, Control::TrackballDown)) -
+                            static_cast<s32>(IsPressed(state, Control::TrackballUp));
       const s32 delta_x = state.trackball_buttons_as_axis ?
-        GetTrackballButtonDelta(state.trackball_button_axes[0], state.x_sensitivity, state.invert_x, frame_seconds) :
+        GetTrackballButtonDelta(state.trackball_button_axes[0], digital_x, state.x_sensitivity, state.invert_x,
+                                frame_seconds) :
         static_cast<s32>(state.axis_x * state.x_sensitivity * (state.invert_x ? -127.0f : 127.0f));
       const s32 delta_y = state.trackball_buttons_as_axis ?
-        GetTrackballButtonDelta(state.trackball_button_axes[1], state.y_sensitivity, state.invert_y, frame_seconds) :
+        GetTrackballButtonDelta(state.trackball_button_axes[1], digital_y, state.y_sensitivity, state.invert_y,
+                                frame_seconds) :
         static_cast<s32>(state.axis_y * state.y_sensitivity * (state.invert_y ? -127.0f : 127.0f));
-      if (SonyZN::IsMawasundaActive())
-        SonyZN::AddMawasundaHandleDelta(port, delta_x);
-      else if (NamcoSystem11::IsFamilyBowlActive())
-        NamcoSystem11::AddFamilyBowlTrackballDelta(port, delta_x, delta_y);
-      else
-        Konami::AddGVTrackballDelta(port, delta_x, delta_y);
+      state.trackball_x += static_cast<u32>(delta_x);
+      state.trackball_y += static_cast<u32>(delta_y);
+      if (port < 2)
+      {
+        if (SonyZN::IsMawasundaActive())
+          SonyZN::AddMawasundaHandleDelta(port, delta_x);
+        else if (NamcoSystem11::IsFamilyBowlActive())
+          NamcoSystem11::AddFamilyBowlTrackballDelta(port, delta_x, delta_y);
+        else
+          Konami::AddGVTrackballDelta(port, delta_x, delta_y);
+      }
     }
   }
+}
+
+void GetTrackballPosition(u32 port, s32* x, s32* y)
+{
+  std::lock_guard<std::mutex> lock(s_mutex);
+  *x = (port < s_ports.size()) ? static_cast<s32>(s_ports[port].trackball_x) : 0;
+  *y = (port < s_ports.size()) ? static_cast<s32>(s_ports[port].trackball_y) : 0;
+}
+
+bool DoTrackballState(StateWrapper& sw)
+{
+  std::lock_guard<std::mutex> lock(s_mutex);
+  for (PortState& port : s_ports)
+  {
+    sw.Do(&port.trackball_x);
+    sw.Do(&port.trackball_y);
+  }
+  return !sw.HasError();
 }
 
 LightgunPresentationState GetLightgunPresentationState()

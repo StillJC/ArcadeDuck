@@ -536,6 +536,7 @@ void Settings::Save(SettingsInterface& si, bool ignore_base) const
 
     si.SetBoolValue("ArcadeMachine", "NamcoSystem12CyberLeadLEDHardwareEnabled",
                     arcade_namco_system12_cyber_lead_led_hardware_enabled);
+    si.DeleteValue("ArcadeMachine", "NamcoCyberLeadCabinet");
     si.SetIntValue("ArcadeMachine", "NamcoSystem12CyberLeadLEDMode",
                    arcade_namco_system12_cyber_lead_led_mode);
     si.SetIntValue("ArcadeMachine", "NamcoSystem12CyberLeadLEDSize", arcade_namco_system12_cyber_lead_led_size);

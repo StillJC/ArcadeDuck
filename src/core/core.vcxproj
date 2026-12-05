@@ -75,12 +75,15 @@
     <ClCompile Include="imgui_overlays.cpp" />
     <ClCompile Include="interrupt_controller.cpp" />
     <ClCompile Include="arcade\devices\audio\k054539.cpp" />
+    <ClCompile Include="arcade\devices\audio\lc82310.cpp" />
     <ClCompile Include="arcade\devices\audio\ymf271.cpp" />
     <ClCompile Include="arcade\devices\cpu\sh7014.cpp" />
+    <ClCompile Include="arcade\devices\cpu\tmp95c061.cpp" />
     <ClCompile Include="arcade\devices\namco\namco_system12_cdxa.cpp" />
     <ClCompile Include="arcade\devices\namco\namco_system12_hsc.cpp" />
     <ClCompile Include="arcade\devices\security\cat702.cpp" />
     <ClCompile Include="arcade\devices\storage\chd_hard_disk.cpp" />
+    <ClCompile Include="arcade\devices\storage\atapi_cdrom.cpp" />
     <ClCompile Include="arcade\third_party\qsound_hle\qsound.cpp">
       <DisableSpecificWarnings Condition="'$(Configuration)' != 'Debug-Clang' And '$(Configuration)' != 'DebugFast-Clang' And '$(Configuration)' != 'Release-Clang' And '$(Configuration)' != 'ReleaseLTCG-Clang'">4244;4456;%(DisableSpecificWarnings)</DisableSpecificWarnings>
     </ClCompile>
@@ -198,6 +201,16 @@
     <ClCompile Include="arcade\systems\konami\gv\konami_gv.cpp" />
     <ClCompile Include="arcade\systems\konami\gv\konami_gv_cdrom.cpp" />
     <ClCompile Include="arcade\systems\konami\gv\konami_gv_scsi.cpp" />
+    <ClCompile Include="arcade\systems\namco\system10\namco_system10.cpp" />
+    <ClCompile Include="arcade\systems\namco\system10\namco_system10_exio.cpp" />
+    <ClCompile Include="arcade\systems\namco\system10\namco_system10_medal.cpp" />
+    <ClCompile Include="arcade\systems\namco\system10\namco_system10_mgexio.cpp" />
+    <ClCompile Include="arcade\systems\namco\system10\namco_system10_memn.cpp" />
+    <ClCompile Include="arcade\systems\namco\system10\namco_system10_memp3.cpp" />
+    <ClCompile Include="arcade\systems\namco\system10\namco_system10_pdrive.cpp" />
+    <ClCompile Include="arcade\systems\namco\system10\namco_system10_kd2001.cpp" />
+    <ClCompile Include="arcade\systems\namco\system10\namco_system10_protection.cpp" />
+    <ClCompile Include="arcade\systems\namco\system10\namco_system10_punchpad.cpp" />
     <ClCompile Include="arcade\systems\namco\system11\namco_system11.cpp" />
     <ClCompile Include="arcade\third_party\h8_300h\emu.c">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
@@ -219,6 +232,76 @@
       <DisableSpecificWarnings Condition="'$(Configuration)' != 'Debug-Clang' And '$(Configuration)' != 'DebugFast-Clang' And '$(Configuration)' != 'Release-Clang' And '$(Configuration)' != 'ReleaseLTCG-Clang'">4018;4100;4244;4245;4702;%(DisableSpecificWarnings)</DisableSpecificWarnings>
       <AdditionalOptions Condition="$(Configuration.Contains(Clang))">-Wno-unused-parameter -Wno-unused-function -Wno-sign-compare %(AdditionalOptions)</AdditionalOptions>
     </ClCompile>    <ClCompile Include="arcade\devices\jvs\jvs_bus.cpp" />
+    <ClCompile Include="arcade\third_party\tlcs900h\TLCS900h_interpret.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <PrecompiledHeaderFile></PrecompiledHeaderFile>
+      <ForcedIncludeFiles></ForcedIncludeFiles>
+      <CompileAs>CompileAsC</CompileAs>
+      <LanguageStandard_C>stdc11</LanguageStandard_C>
+      <TreatWarningAsError>false</TreatWarningAsError>
+      <DisableSpecificWarnings Condition="'$(Configuration)' != 'Debug-Clang' And '$(Configuration)' != 'DebugFast-Clang' And '$(Configuration)' != 'Release-Clang' And '$(Configuration)' != 'ReleaseLTCG-Clang'">4018;4244;4245;%(DisableSpecificWarnings)</DisableSpecificWarnings>
+      <AdditionalOptions Condition="$(Configuration.Contains(Clang))">-Wno-unused-parameter -Wno-unused-function -Wno-sign-compare %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="arcade\third_party\tlcs900h\TLCS900h_interpret_dst.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <PrecompiledHeaderFile></PrecompiledHeaderFile>
+      <ForcedIncludeFiles></ForcedIncludeFiles>
+      <CompileAs>CompileAsC</CompileAs>
+      <LanguageStandard_C>stdc11</LanguageStandard_C>
+      <TreatWarningAsError>false</TreatWarningAsError>
+      <DisableSpecificWarnings Condition="'$(Configuration)' != 'Debug-Clang' And '$(Configuration)' != 'DebugFast-Clang' And '$(Configuration)' != 'Release-Clang' And '$(Configuration)' != 'ReleaseLTCG-Clang'">4018;4244;4245;%(DisableSpecificWarnings)</DisableSpecificWarnings>
+      <AdditionalOptions Condition="$(Configuration.Contains(Clang))">-Wno-unused-parameter -Wno-unused-function -Wno-sign-compare %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="arcade\third_party\tlcs900h\TLCS900h_interpret_reg.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <PrecompiledHeaderFile></PrecompiledHeaderFile>
+      <ForcedIncludeFiles></ForcedIncludeFiles>
+      <CompileAs>CompileAsC</CompileAs>
+      <LanguageStandard_C>stdc11</LanguageStandard_C>
+      <TreatWarningAsError>false</TreatWarningAsError>
+      <DisableSpecificWarnings Condition="'$(Configuration)' != 'Debug-Clang' And '$(Configuration)' != 'DebugFast-Clang' And '$(Configuration)' != 'Release-Clang' And '$(Configuration)' != 'ReleaseLTCG-Clang'">4018;4244;4245;%(DisableSpecificWarnings)</DisableSpecificWarnings>
+      <AdditionalOptions Condition="$(Configuration.Contains(Clang))">-Wno-unused-parameter -Wno-unused-function -Wno-sign-compare %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="arcade\third_party\tlcs900h\TLCS900h_interpret_single.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <PrecompiledHeaderFile></PrecompiledHeaderFile>
+      <ForcedIncludeFiles></ForcedIncludeFiles>
+      <CompileAs>CompileAsC</CompileAs>
+      <LanguageStandard_C>stdc11</LanguageStandard_C>
+      <TreatWarningAsError>false</TreatWarningAsError>
+      <DisableSpecificWarnings Condition="'$(Configuration)' != 'Debug-Clang' And '$(Configuration)' != 'DebugFast-Clang' And '$(Configuration)' != 'Release-Clang' And '$(Configuration)' != 'ReleaseLTCG-Clang'">4018;4244;4245;%(DisableSpecificWarnings)</DisableSpecificWarnings>
+      <AdditionalOptions Condition="$(Configuration.Contains(Clang))">-Wno-unused-parameter -Wno-unused-function -Wno-sign-compare %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="arcade\third_party\tlcs900h\TLCS900h_interpret_src.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <PrecompiledHeaderFile></PrecompiledHeaderFile>
+      <ForcedIncludeFiles></ForcedIncludeFiles>
+      <CompileAs>CompileAsC</CompileAs>
+      <LanguageStandard_C>stdc11</LanguageStandard_C>
+      <TreatWarningAsError>false</TreatWarningAsError>
+      <DisableSpecificWarnings Condition="'$(Configuration)' != 'Debug-Clang' And '$(Configuration)' != 'DebugFast-Clang' And '$(Configuration)' != 'Release-Clang' And '$(Configuration)' != 'ReleaseLTCG-Clang'">4018;4244;4245;%(DisableSpecificWarnings)</DisableSpecificWarnings>
+      <AdditionalOptions Condition="$(Configuration.Contains(Clang))">-Wno-unused-parameter -Wno-unused-function -Wno-sign-compare %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="arcade\third_party\tlcs900h\TLCS900h_registers.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <PrecompiledHeaderFile></PrecompiledHeaderFile>
+      <ForcedIncludeFiles></ForcedIncludeFiles>
+      <CompileAs>CompileAsC</CompileAs>
+      <LanguageStandard_C>stdc11</LanguageStandard_C>
+      <TreatWarningAsError>false</TreatWarningAsError>
+      <DisableSpecificWarnings Condition="'$(Configuration)' != 'Debug-Clang' And '$(Configuration)' != 'DebugFast-Clang' And '$(Configuration)' != 'Release-Clang' And '$(Configuration)' != 'ReleaseLTCG-Clang'">4018;4244;4245;%(DisableSpecificWarnings)</DisableSpecificWarnings>
+      <AdditionalOptions Condition="$(Configuration.Contains(Clang))">-Wno-unused-parameter -Wno-unused-function -Wno-sign-compare %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ClCompile Include="arcade\third_party\tlcs900h\tlcs900h_arcadeduck.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <PrecompiledHeaderFile></PrecompiledHeaderFile>
+      <ForcedIncludeFiles></ForcedIncludeFiles>
+      <CompileAs>CompileAsC</CompileAs>
+      <LanguageStandard_C>stdc11</LanguageStandard_C>
+      <TreatWarningAsError>false</TreatWarningAsError>
+      <DisableSpecificWarnings Condition="'$(Configuration)' != 'Debug-Clang' And '$(Configuration)' != 'DebugFast-Clang' And '$(Configuration)' != 'Release-Clang' And '$(Configuration)' != 'ReleaseLTCG-Clang'">4018;4244;4245;%(DisableSpecificWarnings)</DisableSpecificWarnings>
+      <AdditionalOptions Condition="$(Configuration.Contains(Clang))">-Wno-unused-parameter -Wno-unused-function -Wno-sign-compare %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
     <ClCompile Include="arcade\devices\jvs\jvs_chain.cpp" />
     <ClCompile Include="arcade\devices\jvs\namco_cyberlead.cpp" />
     <ClCompile Include="arcade\devices\jvs\namco_cyberlead_led.cpp" />
@@ -308,11 +391,14 @@
     <ClInclude Include="input_types.h" />
     <ClInclude Include="interrupt_controller.h" />
     <ClInclude Include="arcade\devices\audio\k054539.h" />
+    <ClInclude Include="arcade\devices\audio\lc82310.h" />
     <ClInclude Include="arcade\devices\audio\ymf271.h" />
     <ClInclude Include="arcade\devices\security\cat702.h" />
     <ClInclude Include="arcade\devices\storage\chd_hard_disk.h" />
+    <ClInclude Include="arcade\devices\storage\atapi_cdrom.h" />
     <ClInclude Include="arcade\third_party\qsound_hle\qsound.h" />
     <ClInclude Include="arcade\devices\cpu\sh7014.h" />
+    <ClInclude Include="arcade\devices\cpu\tmp95c061.h" />
     <ClInclude Include="arcade\devices\namco\namco_system12_cdxa.h" />
     <ClInclude Include="arcade\devices\namco\namco_system12_hsc.h" />
     <ClInclude Include="arcade\third_party\ymfm\ymfm.h" />
@@ -364,6 +450,16 @@
     <ClInclude Include="arcade\systems\konami\gv\konami_gv.h" />
     <ClInclude Include="arcade\systems\konami\gv\konami_gv_cdrom.h" />
     <ClInclude Include="arcade\systems\konami\gv\konami_gv_scsi.h" />
+    <ClInclude Include="arcade\systems\namco\system10\namco_system10.h" />
+    <ClInclude Include="arcade\systems\namco\system10\namco_system10_exio.h" />
+    <ClInclude Include="arcade\systems\namco\system10\namco_system10_medal.h" />
+    <ClInclude Include="arcade\systems\namco\system10\namco_system10_mgexio.h" />
+    <ClInclude Include="arcade\systems\namco\system10\namco_system10_memn.h" />
+    <ClInclude Include="arcade\systems\namco\system10\namco_system10_memp3.h" />
+    <ClInclude Include="arcade\systems\namco\system10\namco_system10_pdrive.h" />
+    <ClInclude Include="arcade\systems\namco\system10\namco_system10_kd2001.h" />
+    <ClInclude Include="arcade\systems\namco\system10\namco_system10_protection.h" />
+    <ClInclude Include="arcade\systems\namco\system10\namco_system10_punchpad.h" />
     <ClInclude Include="arcade\systems\namco\system11\namco_system11.h" />
     <ClInclude Include="arcade\third_party\h8_300h\config.h" />
     <ClInclude Include="arcade\third_party\h8_300h\device.h" />
@@ -373,6 +469,13 @@
     <ClInclude Include="arcade\third_party\h8_300h\rtc.h" />
     <ClInclude Include="arcade\third_party\h8_300h\system.h" />
     <ClInclude Include="arcade\third_party\h8_300h\types.h" />    <ClInclude Include="arcade\devices\jvs\jvs_bus.h" />
+    <ClInclude Include="arcade\third_party\tlcs900h\TLCS900h_interpret.h" />
+    <ClInclude Include="arcade\third_party\tlcs900h\TLCS900h_interpret_dst.h" />
+    <ClInclude Include="arcade\third_party\tlcs900h\TLCS900h_interpret_reg.h" />
+    <ClInclude Include="arcade\third_party\tlcs900h\TLCS900h_interpret_single.h" />
+    <ClInclude Include="arcade\third_party\tlcs900h\TLCS900h_interpret_src.h" />
+    <ClInclude Include="arcade\third_party\tlcs900h\TLCS900h_registers.h" />
+    <ClInclude Include="arcade\third_party\tlcs900h\tlcs900h_arcadeduck.h" />
     <ClInclude Include="arcade\devices\jvs\jvs_chain.h" />
     <ClInclude Include="arcade\devices\jvs\namco_cyberlead.h" />
     <ClInclude Include="arcade\devices\jvs\namco_cyberlead_led.h" />

@@ -11,6 +11,7 @@
 #include "gpu.h"
 #include "imgui.h"
 #include "interrupt_controller.h"
+#include "core/arcade/systems/namco/system10/namco_system10.h"
 #include "core/arcade/systems/konami/gq/konami_gq_scsi.h"
 #include "core/arcade/systems/sony/zn/acclaim_ata.h"
 #include "core/arcade/systems/sony/zn/time_warner_ata.h"
@@ -388,6 +389,11 @@ void DMA::WriteRegister(u32 offset, u32 value)
         // start/trigger bit must be enabled for OTC
         if (static_cast<Channel>(channel_index) == Channel::OTC)
           SetRequest(static_cast<Channel>(channel_index), state.channel_control.start_trigger);
+
+        // System 10 games start PIO transfers without the start trigger: the MEM(N) data port and the CD-ROM
+        // DMA port keep the channel request asserted, so the transfer runs as soon as it is enabled.
+        if (static_cast<Channel>(channel_index) == Channel::PIO && NamcoSystem10::IsActive())
+          SetRequest(Channel::PIO, true);
 
         if (CanTransferChannel(static_cast<Channel>(channel_index), ignore_halt))
         {
@@ -933,7 +939,10 @@ TickCount DMA::TransferDeviceToMemory(u32 address, u32 increment, u32 word_count
       break;
 
     case Channel::PIO:
-      if (SonyZN::AcclaimATA::IsActive())
+      if (NamcoSystem10::DMARead(dest_pointer, word_count))
+      {
+      }
+      else if (SonyZN::AcclaimATA::IsActive())
       {
         SonyZN::AcclaimATA::DMARead(dest_pointer, word_count);
       }
