@@ -1,0 +1,265 @@
+name: ArcadeDuck Package Builds
+
+on:
+  workflow_call:
+    inputs:
+      channel:
+        required: true
+        type: string
+      revision:
+        required: true
+        type: string
+    outputs:
+      title:
+        value: ${{ jobs.metadata.outputs.title }}
+      revision:
+        value: ${{ jobs.metadata.outputs.revision }}
+
+permissions:
+  contents: read
+
+jobs:
+  metadata:
+    runs-on: ubuntu-24.04
+    outputs:
+      build: ${{ steps.config.outputs.ARCADEDUCK_CI_BUILD }}
+      version: ${{ steps.config.outputs.ARCADEDUCK_RELEASE_VERSION }}
+      title: ${{ steps.config.outputs.ARCADEDUCK_RELEASE_TITLE }}
+      revision: ${{ steps.config.outputs.ARCADEDUCK_RELEASE_SHA }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.revision }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Determine shared build metadata
+        id: config
+        shell: bash
+        env:
+          CHANNEL: ${{ inputs.channel }}
+          REVISION: ${{ inputs.revision }}
+        run: |
+          case "$CHANNEL" in
+            dev) PREFIX=D ;;
+            stable) PREFIX=R ;;
+            pr) PREFIX=P ;;
+            *) exit 1 ;;
+          esac
+          BUILD=$(printf '%s%04d' "$PREFIX" "$GITHUB_RUN_NUMBER")
+          python3 scripts/configure-release.py windows "$CHANNEL" "$BUILD" "$REVISION" --github-env "$GITHUB_OUTPUT"
+
+  windows-build:
+    needs: metadata
+    runs-on: windows-2022
+    timeout-minutes: 120
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.metadata.outputs.revision }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Cache Dependencies
+        id: cache-deps
+        uses: actions/cache@v6
+        with:
+          path: |
+            dep/msvc/deps-x64
+          key: deps-x64 ${{ hashFiles('scripts/deps/build-dependencies-windows-x64.bat') }}
+
+      - name: Build X64 Dependencies
+        if: steps.cache-deps.outputs.cache-hit != 'true'
+        env:
+          DEBUG: 0
+        run: scripts/deps/build-dependencies-windows-x64.bat
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Configure release metadata
+        shell: pwsh
+        env:
+          CHANNEL: ${{ inputs.channel }}
+          BUILD: ${{ needs.metadata.outputs.build }}
+          REVISION: ${{ needs.metadata.outputs.revision }}
+        run: python scripts/configure-release.py windows $env:CHANNEL $env:BUILD $env:REVISION --github-env $env:GITHUB_ENV
+
+      - name: Remove stale updater helper
+        shell: cmd
+        run: |
+          if exist bin\x64\updater.exe del /Q bin\x64\updater.exe
+          if exist bin\x64\updater-x64-*.exe del /Q bin\x64\updater-x64-*.exe
+
+      - name: Compile x64 release build
+        shell: cmd
+        run: |
+          call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" x64
+          msbuild ArcadeDuck.sln -t:Build -p:Platform=x64;Configuration=ReleaseLTCG-Clang
+
+      - name: Verify executable metadata
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.metadata.outputs.version }}
+          BUILD: ${{ needs.metadata.outputs.build }}
+          REVISION: ${{ needs.metadata.outputs.revision }}
+        run: |
+          $id = "${env:VERSION}-build${env:BUILD}-g$($env:REVISION.Substring(0,9))"
+          $text = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes((Resolve-Path bin/x64/ArcadeDuck.exe).Path))
+          if (-not $text.Contains($id + [char]0) -or -not $text.Contains($env:REVISION + [char]0)) {
+            throw "ArcadeDuck executable metadata mismatch: $id"
+          }
+
+      - name: Create x64 symbols archive
+        if: inputs.channel != 'pr'
+        shell: cmd
+        run: |
+          "C:\Program Files\7-Zip\7z.exe" a -r arcadeduck-windows-x64-release-symbols.zip ./bin/x64/*.pdb
+
+      - name: Remove extra bloat before archiving
+        if: inputs.channel != 'pr'
+        shell: cmd
+        run: |
+          del /Q bin\x64\*.pdb bin\x64\*.exp bin\x64\*.lib bin\x64\*.iobj bin\x64\*.ipdb bin\x64\common-tests* 2>NUL
+
+          if exist bin\x64\updater.exe del /Q bin\x64\updater.exe
+
+          for %%f in (bin\x64\updater-x64-*.exe) do (
+            echo Found updater helper: %%f
+            rename "%%f" updater.exe
+          )
+
+          if not exist bin\x64\updater.exe (
+            echo ERROR: updater helper was not built.
+            dir bin\x64\*updater*
+            exit /b 1
+          )
+
+      - name: Create x64 release archive
+        if: inputs.channel != 'pr'
+        shell: cmd
+        run: |
+          copy /Y LICENSE bin\x64\LICENSE.txt
+          copy /Y THIRD-PARTY-LICENSES.txt bin\x64\THIRD-PARTY-LICENSES.txt
+          "C:\Program Files\7-Zip\7z.exe" a -r arcadeduck-windows-x64-release.zip ./bin/x64/*
+
+      - name: Create x64 PR archive
+        if: inputs.channel == 'pr'
+        shell: cmd
+        run: |
+          del /Q bin\x64\*.pdb bin\x64\*.exp bin\x64\*.lib bin\x64\*.iobj bin\x64\*.ipdb bin\x64\common-tests* 2>NUL
+          copy /Y THIRD-PARTY-LICENSES.txt bin\x64\THIRD-PARTY-LICENSES.txt
+          "C:\Program Files\7-Zip\7z.exe" a -r arcadeduck-windows-x64-pr.zip ./bin/x64/*
+
+      - name: Verify Windows archives
+        shell: pwsh
+        env:
+          CHANNEL: ${{ inputs.channel }}
+        run: |
+          $files = if ($env:CHANNEL -eq 'pr') {
+            @('arcadeduck-windows-x64-pr.zip')
+          } else {
+            @('arcadeduck-windows-x64-release.zip', 'arcadeduck-windows-x64-release-symbols.zip')
+          }
+          foreach ($file in $files) {
+            if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "Missing $file" }
+            & "C:\Program Files\7-Zip\7z.exe" t $file
+            if ($LASTEXITCODE -ne 0) { throw "Invalid archive: $file" }
+          }
+
+      - name: Upload Windows packages
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-${{ inputs.channel }}
+          path: arcadeduck-windows-x64-*.zip
+          if-no-files-found: error
+
+  linux-build:
+    needs: metadata
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [appimage, flatpak]
+    env:
+      CHANNEL: ${{ inputs.channel }}
+      BUILD: ${{ needs.metadata.outputs.build }}
+      REVISION: ${{ needs.metadata.outputs.revision }}
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.metadata.outputs.revision }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install AppImage prerequisites
+        if: matrix.target == 'appimage'
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential clang lld cmake ninja-build git pkg-config \
+            curl wget ca-certificates unzip xz-utils rsync autoconf automake libtool \
+            patch patchelf python3 perl bison flex gperf nasm binutils \
+            libgl1-mesa-dev libegl1-mesa-dev libvulkan-dev libdrm-dev \
+            libudev-dev libevdev-dev libinput-dev libwayland-dev wayland-protocols \
+            extra-cmake-modules libxkbcommon-dev libxkbcommon-x11-dev \
+            libx11-dev libx11-xcb-dev libxcb1-dev libxcb-cursor-dev libxcb-glx0-dev \
+            libxcb-icccm4-dev libxcb-image0-dev libxcb-keysyms1-dev libxcb-randr0-dev \
+            libxcb-render-util0-dev libxcb-shape0-dev libxcb-shm0-dev libxcb-sync-dev \
+            libxcb-util-dev libxcb-xfixes0-dev libxcb-xkb-dev libxcb-xinput-dev \
+            libxcb-xinerama0-dev libxext-dev libxfixes-dev libxi-dev libxrender-dev \
+            libxrandr-dev libgtk-3-dev libfontconfig1-dev libdbus-1-dev \
+            libasound2-dev libpulse-dev libpipewire-0.3-dev libssl-dev \
+            libcurl4-openssl-dev zlib1g-dev libavcodec-dev libavformat-dev \
+            libavutil-dev libswresample-dev libswscale-dev libfuse2t64 \
+            squashfs-tools desktop-file-utils
+
+      - name: Cache AppImage dependencies
+        if: matrix.target == 'appimage'
+        id: linux-deps
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/arcadeduck-dependencies
+          key: appimage-deps-ubuntu24.04-x64-v1-${{ hashFiles('scripts/deps/build-dependencies-linux.sh', 'scripts/deps/patches/**') }}
+
+      - name: Build AppImage dependencies
+        if: matrix.target == 'appimage' && steps.linux-deps.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/deps-work"
+          cd "$RUNNER_TEMP/deps-work"
+          bash "$GITHUB_WORKSPACE/scripts/deps/build-dependencies-linux.sh" "$RUNNER_TEMP/arcadeduck-dependencies"
+
+      - name: Install Flatpak prerequisites
+        if: matrix.target == 'flatpak'
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak flatpak-builder bubblewrap binutils
+          # GitHub-hosted Ubuntu 24.04 restricts unprivileged user namespaces.
+          # Allow Bubblewrap on this disposable runner before installing the SDK.
+          if [[ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+          bwrap --ro-bind / / --proc /proc --dev /dev true
+          flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user -y --noninteractive flathub org.kde.Platform//6.11 org.kde.Sdk//6.11 org.freedesktop.Sdk.Extension.llvm21//25.08
+
+      - name: Build Linux package
+        shell: bash
+        run: |
+          args=("$TARGET" "$CHANNEL" "$BUILD" "$REVISION" "$RUNNER_TEMP/linux-build")
+          if [[ "$TARGET" == appimage ]]; then
+            args+=("$RUNNER_TEMP/arcadeduck-dependencies")
+          fi
+          bash scripts/build-linux-release.sh "${args[@]}"
+
+      - name: Upload Linux package
+        uses: actions/upload-artifact@v7
+        with:
+          name: linux-${{ matrix.target }}-${{ inputs.channel }}
+          path: ${{ runner.temp }}/linux-build/packages/*
+          if-no-files-found: error

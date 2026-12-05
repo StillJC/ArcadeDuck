@@ -3,7 +3,7 @@
 set -e
 
 if [ "$#" -lt 1 ]; then
-    echo "Syntax: $0 [-system-freetype] [-system-harfbuzz] [-system-libjpeg] [-system-libpng] [-system-libwebp] [-system-zstd] [-system-qt] [-skip-download] [-skip-cleanup] <output directory>"
+    echo "Syntax: $0 [-system-freetype] [-system-harfbuzz] [-system-libjpeg] [-system-libpng] [-system-libwebp] [-system-zstd] [-system-qt] [-skip-download] [-download-only] [-skip-cleanup] <output directory>"
     exit 1
 fi
 
@@ -40,6 +40,9 @@ for arg in "$@"; do
 		echo "Not downloading sources."
 		SKIP_DOWNLOAD=true
 		shift
+	elif [ "$arg" == "-download-only" ]; then
+		DOWNLOAD_ONLY=true
+		shift
 	elif [ "$arg" == "-skip-cleanup" ]; then
 		echo "Not removing build directory."
 		SKIP_CLEANUP=true
@@ -47,7 +50,12 @@ for arg in "$@"; do
 	fi
 done
 
-SCRIPTDIR=$(realpath $(dirname "${BASH_SOURCE[0]}"))
+if [ "$#" -ne 1 ]; then
+	echo "Expected one output directory." >&2
+	exit 1
+fi
+
+SCRIPTDIR=$(realpath "$(dirname "${BASH_SOURCE[0]}")")
 NPROCS="$(getconf _NPROCESSORS_ONLN)"
 INSTALLDIR="$1"
 if [ "${INSTALLDIR:0:1}" != "/" ]; then
@@ -70,20 +78,10 @@ LUNASVG=9af1ac7b90658a279b372add52d6f77a4ebb482c
 SHADERC=f60bb80e255144e71776e2ad570d89b78ea2ab4f
 SOUNDTOUCH=463ade388f3a51da078dc9ed062bf28e4ba29da7
 SPIRV_CROSS=vulkan-sdk-1.3.290.0
+SPIRV_CROSS_COMMIT=5d127b917f080c6f052553c47170ec0ba702e54f
 
 mkdir -p deps-build
 cd deps-build
-
-if [ "$SKIP_DOWNLOAD" != true ]; then
-	curl -C - -L \
-		-O "https://github.com/ianlancetaylor/libbacktrace/archive/$LIBBACKTRACE.zip" \
-		-O "https://github.com/libsdl-org/SDL/releases/download/release-$SDL2/SDL2-$SDL2.tar.gz" \
-		-o "cpuinfo-$CPUINFO.tar.gz" "https://github.com/stenzek/cpuinfo/archive/$CPUINFO.tar.gz" \
-		-o "discord-rpc-$DISCORD_RPC.tar.gz" "https://github.com/stenzek/discord-rpc/archive/$DISCORD_RPC.tar.gz" \
-		-o "lunasvg-$LUNASVG.tar.gz" "https://github.com/stenzek/lunasvg/archive/$LUNASVG.tar.gz" \
-		-o "shaderc-$SHADERC.tar.gz" "https://github.com/stenzek/shaderc/archive/$SHADERC.tar.gz" \
-		-o "soundtouch-$SOUNDTOUCH.tar.gz" "https://github.com/stenzek/soundtouch/archive/$SOUNDTOUCH.tar.gz"
-fi
 
 cat > SHASUMS <<EOF
 fd6f417fe9e3a071cf1424a5152d926a34c4a3c5070745470be6cf12a404ed79  $LIBBACKTRACE.zip
@@ -96,63 +94,36 @@ fe45c2af99f6102d2704277d392c1c83b55180a70bfd17fb888cc84a54b70573  soundtouch-$SO
 EOF
 
 if [ "$SKIP_FREETYPE" != true ]; then
-	if [ "$SKIP_DOWNLOAD" != true ]; then
-		curl -C - -L -o "freetype-$FREETYPE.tar.xz" "https://sourceforge.net/projects/freetype/files/freetype2/$FREETYPE/freetype-$FREETYPE.tar.xz/download"
-	fi
 	cat >> SHASUMS <<EOF
 0550350666d427c74daeb85d5ac7bb353acba5f76956395995311a9c6f063289  freetype-$FREETYPE.tar.xz
 EOF
 fi
 if [ "$SKIP_HARFBUZZ" != true ]; then
-	if [ "$SKIP_DOWNLOAD" != true ]; then
-		curl -C - -L -o "harfbuzz-$HARFBUZZ.tar.gz" "https://github.com/harfbuzz/harfbuzz/archive/refs/tags/$HARFBUZZ.tar.gz"
-	fi
 	cat >> SHASUMS <<EOF
 b7e481b109d19aefdba31e9f5888aa0cdfbe7608fed9a43494c060ce1f8a34d2  harfbuzz-$HARFBUZZ.tar.gz
 EOF
 fi
 if [ "$SKIP_LIBJPEG" != true ]; then
-	if [ "$SKIP_DOWNLOAD" != true ]; then
-		curl -C - -L -O "https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/$LIBJPEGTURBO/libjpeg-turbo-$LIBJPEGTURBO.tar.gz"
-	fi
 	cat >> SHASUMS <<EOF
 343e789069fc7afbcdfe44dbba7dbbf45afa98a15150e079a38e60e44578865d  libjpeg-turbo-$LIBJPEGTURBO.tar.gz
 EOF
 fi
 if [ "$SKIP_LIBPNG" != true ]; then
-	if [ "$SKIP_DOWNLOAD" != true ]; then
-		curl -C - -L -O "https://downloads.sourceforge.net/project/libpng/libpng16/$LIBPNG/libpng-$LIBPNG.tar.xz"
-	fi
 	cat >> SHASUMS <<EOF
 6a5ca0652392a2d7c9db2ae5b40210843c0bbc081cbd410825ab00cc59f14a6c  libpng-$LIBPNG.tar.xz
 EOF
 fi
 if [ "$SKIP_LIBWEBP" != true ]; then
-	if [ "$SKIP_DOWNLOAD" != true ]; then
-		curl -C - -L -O "https://storage.googleapis.com/downloads.webmproject.org/releases/webp/libwebp-$LIBWEBP.tar.gz"
-	fi
 	cat >> SHASUMS <<EOF
 61f873ec69e3be1b99535634340d5bde750b2e4447caa1db9f61be3fd49ab1e5  libwebp-$LIBWEBP.tar.gz
 EOF
 fi
 if [ "$SKIP_ZSTD" != true ]; then
-	if [ "$SKIP_DOWNLOAD" != true ]; then
-		curl -C - -L -O "https://github.com/facebook/zstd/releases/download/v$ZSTD/zstd-$ZSTD.tar.gz"
-	fi
 	cat >> SHASUMS <<EOF
 8c29e06cf42aacc1eafc4077ae2ec6c6fcb96a626157e0593d5e82a34fd403c1  zstd-$ZSTD.tar.gz
 EOF
 fi
 if [ "$SKIP_QT" != true ]; then
-	if [ "$SKIP_DOWNLOAD" != true ]; then
-		curl -C - -L \
-			-O "https://download.qt.io/official_releases/qt/${QT%.*}/$QT/submodules/qtbase-everywhere-src-$QT.tar.xz" \
-			-O "https://download.qt.io/official_releases/qt/${QT%.*}/$QT/submodules/qtimageformats-everywhere-src-$QT.tar.xz" \
-			-O "https://download.qt.io/official_releases/qt/${QT%.*}/$QT/submodules/qtsvg-everywhere-src-$QT.tar.xz" \
-			-O "https://download.qt.io/official_releases/qt/${QT%.*}/$QT/submodules/qttools-everywhere-src-$QT.tar.xz" \
-			-O "https://download.qt.io/official_releases/qt/${QT%.*}/$QT/submodules/qttranslations-everywhere-src-$QT.tar.xz" \
-			-O "https://download.qt.io/official_releases/qt/${QT%.*}/$QT/submodules/qtwayland-everywhere-src-$QT.tar.xz" 
-	fi
 	cat >> SHASUMS <<EOF
 c5f22a5e10fb162895ded7de0963328e7307611c688487b5d152c9ee64767599  qtbase-everywhere-src-$QT.tar.xz
 e1a1d8785fae67d16ad0a443b01d5f32663a6b68d275f1806ebab257485ce5d6  qtimageformats-everywhere-src-$QT.tar.xz
@@ -163,13 +134,79 @@ a2a057e1dd644bd44abb9990fecc194b2e25c2e0f39e81aa9fee4c1e5e2a8a5b  qtwayland-ever
 EOF
 fi
 
+download() {
+	local file="$1" url="$2" hash
+	hash=$(awk -v file="$file" '$2 == file { print $1 }' SHASUMS)
+	if [ -z "$hash" ]; then
+		echo "No checksum for $file" >&2
+		return 1
+	fi
+	if [ -f "$file" ] && printf '%s  %s\n' "$hash" "$file" | shasum -a 256 --check --status; then
+		echo "Using cached $file"
+		return 0
+	fi
+
+	echo "Downloading $file..."
+	if ! curl --fail --location --retry 3 -o "$file.part" "$url" ||
+	   ! printf '%s  %s\n' "$hash" "$file.part" | shasum -a 256 --check; then
+		rm -f "$file.part"
+		echo "Download or checksum failed for $file" >&2
+		return 1
+	fi
+	mv -f "$file.part" "$file"
+}
+
+if [ "$SKIP_DOWNLOAD" != true ]; then
+	download "$LIBBACKTRACE.zip" "https://github.com/ianlancetaylor/libbacktrace/archive/$LIBBACKTRACE.zip"
+	download "SDL2-$SDL2.tar.gz" "https://github.com/libsdl-org/SDL/releases/download/release-$SDL2/SDL2-$SDL2.tar.gz"
+	download "cpuinfo-$CPUINFO.tar.gz" "https://github.com/stenzek/cpuinfo/archive/$CPUINFO.tar.gz"
+	download "discord-rpc-$DISCORD_RPC.tar.gz" "https://github.com/stenzek/discord-rpc/archive/$DISCORD_RPC.tar.gz"
+	download "lunasvg-$LUNASVG.tar.gz" "https://github.com/sammycage/lunasvg/archive/$LUNASVG.tar.gz"
+	download "shaderc-$SHADERC.tar.gz" "https://github.com/stenzek/shaderc/archive/$SHADERC.tar.gz"
+	download "soundtouch-$SOUNDTOUCH.tar.gz" "https://github.com/stenzek/soundtouch/archive/$SOUNDTOUCH.tar.gz"
+	if [ "$SKIP_FREETYPE" != true ]; then
+		download "freetype-$FREETYPE.tar.xz" "https://sourceforge.net/projects/freetype/files/freetype2/$FREETYPE/freetype-$FREETYPE.tar.xz/download"
+	fi
+	if [ "$SKIP_HARFBUZZ" != true ]; then
+		download "harfbuzz-$HARFBUZZ.tar.gz" "https://github.com/harfbuzz/harfbuzz/archive/refs/tags/$HARFBUZZ.tar.gz"
+	fi
+	if [ "$SKIP_LIBJPEG" != true ]; then
+		download "libjpeg-turbo-$LIBJPEGTURBO.tar.gz" "https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/$LIBJPEGTURBO/libjpeg-turbo-$LIBJPEGTURBO.tar.gz"
+	fi
+	if [ "$SKIP_LIBPNG" != true ]; then
+		download "libpng-$LIBPNG.tar.xz" "https://downloads.sourceforge.net/project/libpng/libpng16/$LIBPNG/libpng-$LIBPNG.tar.xz"
+	fi
+	if [ "$SKIP_LIBWEBP" != true ]; then
+		download "libwebp-$LIBWEBP.tar.gz" "https://storage.googleapis.com/downloads.webmproject.org/releases/webp/libwebp-$LIBWEBP.tar.gz"
+	fi
+	if [ "$SKIP_ZSTD" != true ]; then
+		download "zstd-$ZSTD.tar.gz" "https://github.com/facebook/zstd/releases/download/v$ZSTD/zstd-$ZSTD.tar.gz"
+	fi
+	if [ "$SKIP_QT" != true ]; then
+		for module in qtbase qtimageformats qtsvg qttools qttranslations qtwayland; do
+			file="$module-everywhere-src-$QT.tar.xz"
+			download "$file" "https://download.qt.io/archive/qt/${QT%.*}/$QT/submodules/$file"
+		done
+	fi
+fi
+
 shasum -a 256 --check SHASUMS
 
 # Have to clone with git, because it does version detection.
-if [ "$SKIP_DOWNLOAD" != true ]; then
-	if [ ! -d "SPIRV-Cross" ]; then
-		git clone https://github.com/KhronosGroup/SPIRV-Cross/ -b $SPIRV_CROSS --depth 1
+if [ ! -d "SPIRV-Cross" ]; then
+	if [ "$SKIP_DOWNLOAD" == true ]; then
+		echo "Missing SPIRV-Cross checkout. Run with -download-only without -skip-download first." >&2
+		exit 1
 	fi
+	git clone https://github.com/KhronosGroup/SPIRV-Cross/ -b "$SPIRV_CROSS" --depth 1
+fi
+if [ "$(git -C SPIRV-Cross rev-parse HEAD)" != "$SPIRV_CROSS_COMMIT" ]; then
+	echo "Incorrect SPIRV-Cross revision. Move the existing checkout out of deps-build and retry." >&2
+	exit 1
+fi
+if [ "$DOWNLOAD_ONLY" == true ]; then
+	echo "Dependency sources verified."
+	exit 0
 fi
 
 echo "Building libbacktrace..."

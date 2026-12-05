@@ -4,6 +4,8 @@
 # Modified for ArcadeDuck by StillJC, 2026.
 
 
+set -e
+
 VERSION_FILE="scmversion.cpp"
 CURDIR=$(pwd)
 
@@ -16,8 +18,8 @@ fi
 VERSION=$(sed -n 's/^#define ARCADEDUCK_SEMANTIC_VERSION "\(.*\)"/\1/p' arcadeduck_version.h | tr -d '\r\n')
 BASELINE=$(sed -n 's/^#define ARCADEDUCK_GPL_BASELINE_HASH "\(.*\)"/\1/p' arcadeduck_version.h | tr -d '\r\n')
 
-HASH=$(git rev-parse HEAD)
-SHORT_HASH=$(git rev-parse --short=9 HEAD | tr -d '\r\n')
+HASH=$(git rev-parse --verify HEAD)
+SHORT_HASH=$(printf '%.9s' "$HASH")
 BRANCH=$(git rev-parse --abbrev-ref HEAD | tr -d '\r\n')
 TAG=$(git describe --tags --always | tr -d '\r\n')
 DATE=$(git log -1 --date=iso8601-strict --format=%cd)
@@ -30,7 +32,7 @@ else
   if git cat-file -e "${BASELINE}^{commit}" 2>/dev/null; then
     BUILD=$(git rev-list --count "${BASELINE}..HEAD" 2>/dev/null | tr -d '\r\n')
   else
-    echo "INFO: GPL baseline commit is not present in this repository; using repository commit count."
+    echo "INFO: GPL baseline commit is not present in this repository; using repository commit count." >&2
     BUILD=$(git rev-list --count HEAD 2>/dev/null | tr -d '\r\n')
   fi
 fi
@@ -57,6 +59,12 @@ if [ -z "${ARCADEDUCK_CI_CLEAN:-}" ] && [ -n "$(git status --porcelain --untrack
   DIRTY_SUFFIX="-dirty"
 fi
 
+VERSION_ID="${VERSION}-build${BUILD}-g${SHORT_HASH}${DIRTY_SUFFIX}"
+if [ "${1:-}" = "--version-id" ]; then
+  printf '%s\n' "$VERSION_ID"
+  exit 0
+fi
+
 cd "$CURDIR"
 
 SIGNATURE_LINE="// ${HASH} ${BRANCH} ${TAG} ${DATE} ${DIRTY} ${VERSION} ${BUILD}"
@@ -78,6 +86,6 @@ const char* g_scm_branch_str = "${BRANCH}";
 const char* g_scm_tag_str = "${TAG}";
 const char* g_scm_date_str = "${DATE}";
 const char* g_scm_build_str = "${BUILD}";
-const char* g_scm_version_id_str = "${VERSION}-build${BUILD}-g${SHORT_HASH}${DIRTY_SUFFIX}";
+const char* g_scm_version_id_str = "${VERSION_ID}";
 const char* g_scm_version_str = "ArcadeDuck v${VERSION} (Build ${BUILD}, g${SHORT_HASH}${DIRTY_SUFFIX})";
 EOF_SCM

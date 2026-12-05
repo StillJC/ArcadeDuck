@@ -3,6 +3,10 @@
 # Modified for ArcadeDuck by StillJC, 2026.
 
 find_package(Qt6 6.7.2 COMPONENTS Core Gui Widgets LinguistTools REQUIRED)
+if(Qt6_VERSION VERSION_GREATER_EQUAL 6.10.0)
+  # Qt 6.10 moved the private module targets into their own packages.
+  find_package(Qt6 COMPONENTS GuiPrivate REQUIRED)
+endif()
 
 include(CopyBaseTranslations)
 
@@ -149,7 +153,7 @@ set(TS_FILES
 add_executable(arcadeduck-qt ${SRCS} ${QM_FILES})
 target_precompile_headers(arcadeduck-qt PRIVATE "pch.h")
 target_include_directories(arcadeduck-qt PRIVATE "${Qt6Gui_PRIVATE_INCLUDE_DIRS}" "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(arcadeduck-qt PRIVATE core common imgui minizip scmversion Qt6::Core Qt6::Gui Qt6::Widgets)
+target_link_libraries(arcadeduck-qt PRIVATE core common imgui minizip scmversion Qt6::Core Qt6::Gui Qt6::Widgets Qt6::GuiPrivate)
 
 # Our Qt builds may have exceptions on, so force them off.
 target_compile_definitions(arcadeduck-qt PRIVATE QT_NO_EXCEPTIONS)
@@ -237,6 +241,8 @@ endif()
 # Compile qrc to a binary file.
 if(NOT APPLE)
   set(RCC_FILE "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/resources/arcadeduck-qt.rcc")
+  # rcc doesn't create the output directory, and may run before the resources are copied.
+  file(MAKE_DIRECTORY "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/resources")
   qt_add_binary_resources(arcadeduck-qt-rcc resources/arcadeduck-qt.qrc DESTINATION ${RCC_FILE} OPTIONS -no-compress)
   add_dependencies(arcadeduck-qt arcadeduck-qt-rcc)
 else()

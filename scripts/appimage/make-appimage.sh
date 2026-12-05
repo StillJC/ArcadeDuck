@@ -27,6 +27,8 @@
 
 SCRIPTDIR=$(dirname "${BASH_SOURCE[0]}")
 
+set -e
+
 function retry_command {
   # Package servers tend to be unreliable at times..
   # Retry a bunch of times.
@@ -46,10 +48,24 @@ if [ "$#" -ne 4 ]; then
     exit 1
 fi
 
-ROOTDIR=$1
-BUILDDIR=$2
-DEPSDIR=$3
+if [ "$(uname -m)" != x86_64 ]; then
+	echo "AppImage packaging currently supports x86_64 only." >&2
+	exit 1
+fi
+
+ROOTDIR=$(realpath -e "$1")
+BUILDDIR=$(realpath -e "$2")
+DEPSDIR=$(realpath -e "$3")
 NAME=$4
+
+if [ "$DEPSDIR" = / ] || [ ! -x "$DEPSDIR/bin/qmake" ] || [ ! -x "$BUILDDIR/bin/arcadeduck-qt" ]; then
+	echo "Invalid dependency or build directory." >&2
+	exit 1
+fi
+if [ -e "$DEPSDIR.bak" ] || [ -L "$DEPSDIR.bak" ]; then
+	echo "Dependency backup already exists at $DEPSDIR.bak; recover it before packaging." >&2
+	exit 1
+fi
 
 BINARY=arcadeduck-qt
 APPDIRNAME=ArcadeDuck.AppDir
@@ -78,42 +94,44 @@ declare -a REMOVE_LIBS=(
 	'libwayland-egl.so*'
 )
 
-set -e
-
 LINUXDEPLOY=./linuxdeploy-x86_64
 LINUXDEPLOY_PLUGIN_QT=./linuxdeploy-plugin-qt-x86_64
 APPIMAGETOOL=./appimagetool-x86_64
 APPIMAGERUNTIME=./runtime-x86_64
 PATCHELF=patchelf
 
-if [ ! -f "$LINUXDEPLOY" ]; then
-	retry_command wget -O "$LINUXDEPLOY" https://github.com/stenzek/duckstation-ext-qt-minimal/releases/download/linux/linuxdeploy-x86_64.AppImage
-	chmod +x "$LINUXDEPLOY"
-fi
+download_tool() {
+	local file="$1" url="$2" executable="$3"
+	if [ ! -s "$file" ]; then
+		retry_command wget -O "$file.part" "$url"
+		test -s "$file.part"
+		if [ "$executable" = true ]; then
+			chmod +x "$file.part"
+		fi
+		mv -f "$file.part" "$file"
+	fi
+	if [ "$executable" = true ]; then
+		chmod +x "$file"
+	fi
+}
 
-if [ ! -f "$LINUXDEPLOY_PLUGIN_QT" ]; then
-	retry_command wget -O "$LINUXDEPLOY_PLUGIN_QT" https://github.com/stenzek/duckstation-ext-qt-minimal/releases/download/linux/linuxdeploy-plugin-qt-x86_64.AppImage
-	chmod +x "$LINUXDEPLOY_PLUGIN_QT"
-fi
+download_tool "$LINUXDEPLOY" https://github.com/stenzek/duckstation-ext-qt-minimal/releases/download/linux/linuxdeploy-x86_64.AppImage true
+download_tool "$LINUXDEPLOY_PLUGIN_QT" https://github.com/stenzek/duckstation-ext-qt-minimal/releases/download/linux/linuxdeploy-plugin-qt-x86_64.AppImage true
+download_tool "$APPIMAGETOOL" https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage true
+download_tool "$APPIMAGERUNTIME" https://github.com/stenzek/type2-runtime/releases/download/continuous/runtime-x86_64 false
 
-if [ ! -f "$APPIMAGETOOL" ]; then
-	retry_command wget -O "$APPIMAGETOOL" https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage
-	chmod +x "$APPIMAGETOOL"
-fi
-
-if [ ! -f "$APPIMAGERUNTIME" ]; then
-	retry_command wget -O "$APPIMAGERUNTIME" https://github.com/stenzek/type2-runtime/releases/download/continuous/runtime-x86_64
-fi
-
-OUTDIR=$(realpath "./$APPDIRNAME")
+OUTDIR="$PWD/$APPDIRNAME"
 rm -fr "$OUTDIR"
 
 echo "Locating extra libraries..."
 EXTRA_LIBS_ARGS=()
 for lib in "${MANUAL_LIBS[@]}"; do
+	if [ "$lib" = libdiscord-rpc.so ] && grep -qx 'ENABLE_DISCORD_PRESENCE:BOOL=OFF' "$BUILDDIR/CMakeCache.txt"; then
+		continue
+	fi
 	srcpath=$(find "$DEPSDIR" -name "$lib")
 	if [ ! -f "$srcpath" ]; then
-		echo "Missinge extra library $lib. Exiting."
+		echo "Missing extra library $lib. Exiting."
 		exit 1
 	fi
 
@@ -121,15 +139,34 @@ for lib in "${MANUAL_LIBS[@]}"; do
 	EXTRA_LIBS_ARGS+=("--library=$srcpath")
 done
 
-# Why the nastyness? linuxdeploy strips our main binary, and there's no option to turn it off.
-# It also doesn't strip the Qt libs. We can't strip them after running linuxdeploy, because
-# patchelf corrupts the libraries (but they still work), but patchelf+strip makes them crash
-# on load. So, make a backup copy, strip the original (since that's where linuxdeploy finds
-# the libs to copy), then swap them back after we're done.
-# Isn't Linux packaging amazing?
+# Strip a temporary copy before linuxdeploy patches the libraries.
+# Keep the original prefix at .bak until packaging no longer needs it.
+OUTPUT_TMP=
+restore_deps() {
+	if [ -d "$DEPSDIR.bak" ]; then
+		rm -fr "$DEPSDIR" && mv -T "$DEPSDIR.bak" "$DEPSDIR"
+	fi
+}
 
-rm -fr "$DEPSDIR.bak"
-cp -a "$DEPSDIR" "$DEPSDIR.bak"
+cleanup() {
+	local status=$?
+	trap - EXIT
+	if ! restore_deps; then
+		echo "Could not restore dependencies from $DEPSDIR.bak." >&2
+		status=1
+	fi
+	if [ -n "$OUTPUT_TMP" ]; then
+		rm -fr "$OUTPUT_TMP" || status=1
+	fi
+	exit "$status"
+}
+
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+mv -T "$DEPSDIR" "$DEPSDIR.bak"
+cp -a "$DEPSDIR.bak" "$DEPSDIR"
 IFS="
 "
 for i in $(find "$DEPSDIR" -iname '*.so'); do
@@ -143,7 +180,7 @@ EXTRA_PLATFORM_PLUGINS="libqwayland-egl.so;libqwayland-generic.so" \
 DEPLOY_PLATFORM_THEMES="1" \
 QMAKE="$DEPSDIR/bin/qmake" \
 NO_STRIP="1" \
-$LINUXDEPLOY --plugin qt --appdir="$OUTDIR" --executable="$BUILDDIR/bin/arcadeduck-qt" ${EXTRA_LIBS_ARGS[@]} \
+$LINUXDEPLOY --plugin qt --appdir="$OUTDIR" --executable="$BUILDDIR/bin/arcadeduck-qt" "${EXTRA_LIBS_ARGS[@]}" \
 --desktop-file="$ROOTDIR/scripts/io.github.StillJC.ArcadeDuck.desktop" \
 --icon-file="$ROOTDIR/scripts/io.github.StillJC.ArcadeDuck.png" \
 
@@ -189,8 +226,7 @@ for lib in "${REMOVE_LIBS[@]}"; do
 done
 
 # Restore unstripped deps (for cache).
-rm -fr "$DEPSDIR"
-mv "$DEPSDIR.bak" "$DEPSDIR"
+restore_deps
 
 # Fix up translations.
 rm -fr "$OUTDIR/usr/bin/translations"
@@ -200,7 +236,7 @@ cp -a "$BUILDDIR/bin/translations" "$OUTDIR/usr/bin"
 # Generate AppStream meta-info.
 echo "Generating AppStream metainfo..."
 mkdir -p "$OUTDIR/usr/share/metainfo"
-"$SCRIPTDIR/../generate-metainfo.sh" "$OUTDIR/usr/share/metainfo"
+"$ROOTDIR/scripts/generate-metainfo.sh" "$OUTDIR/usr/share/metainfo"
 
 # Copy in AppRun hooks.
 echo "Copying AppRun hooks..."
@@ -212,5 +248,7 @@ for hookpath in "$SCRIPTDIR/apprun-hooks"/*; do
 done
 
 echo "Generating AppImage..."
-rm -f "$NAME.AppImage"
-"$APPIMAGETOOL" -v --runtime-file "$APPIMAGERUNTIME" "$OUTDIR" "$NAME.AppImage"
+OUTPUT_TMP=$(mktemp -d "${NAME}.tmp.XXXXXX")
+"$APPIMAGETOOL" -v --runtime-file "$APPIMAGERUNTIME" "$OUTDIR" "$OUTPUT_TMP/$(basename "$NAME").AppImage"
+test -s "$OUTPUT_TMP/$(basename "$NAME").AppImage"
+mv -f "$OUTPUT_TMP/$(basename "$NAME").AppImage" "$NAME.AppImage"
