@@ -1,40 +1,22 @@
-# Building ArcadeDuck on Linux
+# Linux Release Packaging
 
-The release packaging scripts target x86_64 Linux. Ubuntu 24.04 LTS is the
-initial build environment, including Ubuntu 24.04 under WSL2. Native builds
-on other distributions may require different development packages.
+This covers building the AppImage and Flatpak release packages. For an
+ordinary development build, follow the [Linux build guide](BUILDING_LINUX.md).
 
-Build from the combined Linux-compatible source tree. Qt 6.10 and newer need
-the Qt GuiPrivate CMake package for the display widget. A successful build
-with Qt 6.7.2 does not establish compatibility with newer Qt releases.
+The release packaging scripts target x86_64 Linux with Ubuntu 24.04 LTS as the
+build environment. Qt 6.10 and newer need the Qt GuiPrivate CMake package for
+the display widget; a successful build with Qt 6.7.2 does not establish
+compatibility with newer Qt releases.
 
 ## Build environment
 
-For Ubuntu 24.04, the following is a starting package set for building the
-bundled dependencies and packaging the application. A clean-machine build
-should be used to verify the complete package set before changing the CI image.
+AppImage packaging uses the packages from the build guide plus:
 
 ```sh
-sudo apt update
-sudo apt install build-essential clang lld cmake ninja-build git pkg-config \
-    curl wget ca-certificates unzip xz-utils rsync autoconf automake libtool \
-    patch patchelf python3 perl bison flex gperf nasm binutils \
-    libgl1-mesa-dev libegl1-mesa-dev libvulkan-dev libdrm-dev \
-    libudev-dev libevdev-dev libinput-dev libwayland-dev wayland-protocols \
-    extra-cmake-modules libxkbcommon-dev libxkbcommon-x11-dev \
-    libx11-dev libx11-xcb-dev libxcb1-dev libxcb-cursor-dev libxcb-glx0-dev \
-    libxcb-icccm4-dev libxcb-image0-dev libxcb-keysyms1-dev libxcb-randr0-dev \
-    libxcb-render-util0-dev libxcb-shape0-dev libxcb-shm0-dev libxcb-sync-dev \
-    libxcb-util-dev libxcb-xfixes0-dev libxcb-xkb-dev libxcb-xinput-dev \
-    libxcb-xinerama0-dev libxext-dev libxfixes-dev libxi-dev libxrender-dev \
-    libxrandr-dev libgtk-3-dev libfontconfig1-dev libdbus-1-dev \
-    libasound2-dev libpulse-dev libpipewire-0.3-dev libssl-dev \
-    libcurl4-openssl-dev zlib1g-dev libavcodec-dev libavformat-dev \
-    libavutil-dev libswresample-dev libswscale-dev libfuse2t64 \
-    squashfs-tools desktop-file-utils
+sudo apt install patchelf wget rsync libfuse2t64 squashfs-tools desktop-file-utils
 ```
 
-For Flatpak packaging, install the additional tools and user SDK:
+Flatpak packaging needs the following tools and user SDK:
 
 ```sh
 sudo apt install flatpak flatpak-builder bubblewrap
@@ -48,31 +30,28 @@ flatpak install --user -y flathub \
 Flatpak builds its dependencies inside the SDK; it does not use the AppImage
 host dependency prefix. The current manifest selects KDE 6.11 and LLVM 21.
 
-## Native build with bundled dependencies
+## Dependency prefix
 
-Use a source checkout on the Linux filesystem. Set the paths below to match
-your checkout and choose a build directory outside it.
+The AppImage is built against a prefix produced by
+`scripts/deps/build-dependencies-linux.sh`, run from a work directory outside
+the source checkout:
 
 ```sh
 ROOT="$HOME/ArcadeDuck/source"
-WORK="$HOME/ArcadeDuck/native-build"
 DEPS="$HOME/ArcadeDuck/dependencies"
-mkdir -p "$WORK"
-cd "$WORK"
+mkdir -p "$HOME/ArcadeDuck/deps-work"
+cd "$HOME/ArcadeDuck/deps-work"
 bash "$ROOT/scripts/deps/build-dependencies-linux.sh" "$DEPS"
-
-cmake -S "$ROOT" -B "$WORK/build" -G Ninja \
-    -DCMAKE_BUILD_TYPE=Release \
-    -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
-    -DCMAKE_PREFIX_PATH="$DEPS"
-cmake --build "$WORK/build" --parallel 6
 ```
 
-The executable is in `$WORK/build/bin/arcadeduck-qt`. The dependency script
-uses `deps-build` under the current working directory. Use `-download-only`
-to populate the verified source cache without compiling, and `-skip-download`
-to build from an already populated cache. Use `-skip-cleanup` if the build
-sources and cache need to be retained. Do not bypass source checksum failures.
+The script works in `deps-build` under the current directory. Use
+`-download-only` to populate the verified source cache without compiling,
+`-skip-download` to build from an already populated cache, and `-skip-cleanup`
+to retain the build sources and cache. Do not bypass source checksum failures.
+
+The prefix must not be shared with a simultaneous packaging run; packaging
+temporarily moves and restores it. If a `.bak` directory remains following an
+interrupted build, inspect it before attempting recovery.
 
 ## Distribution builds
 
@@ -91,10 +70,8 @@ extended API and builds without it.
 The `[Folders]` section of the settings file accepts `NVRAM` and `Prints` to
 move those folders out of the data directory.
 
-## Lightguns and mice
-
-Lightguns and mice are read per device through evdev, the Linux counterpart
-of Windows Raw Input. The user needs read access to `/dev/input/event*`.
+Lightguns and mice are read per device through evdev. The user needs read
+access to `/dev/input/event*`.
 
 ## Release packages
 
@@ -137,33 +114,17 @@ package and `.sha256` file:
 - `arcadeduck-linux-x64-release.flatpak`
 
 From each `packages` directory, verify with `sha256sum -c *.sha256`.
-The AppImage dependency prefix must not be shared with a simultaneous packaging
-run; packaging temporarily moves and restores it. If a `.bak` directory remains
-following an interrupted build, inspect it before attempting recovery.
 
 AppImage uses the GitHub release updater when launched as an AppImage. Flatpak
 has no built-in updater; updates require a new bundle or a configured Flatpak
 repository. A checksum confirms package integrity, not runtime compatibility.
 
-## WSL2
-
-Use an x86_64 WSL2 distribution and keep the source, dependency prefix and build
-caches under the Linux home directory, not under `/mnt/c` or another mounted
-Windows drive. Copy completed packages and logs back to Windows after verifying
+Under WSL2, keep the checkouts, dependency prefix and build caches in the Linux
+home directory and copy completed packages back to Windows after verifying
 checksums. Flatpak packaging also requires a working bubblewrap sandbox.
 
-The separate maintainer PowerShell wrapper can transfer a verified Windows
-worktree to isolated WSL checkouts and invoke the same release scripts. Its
-`-PrepareOnly` mode tests source transfer without compilation. Its
-`-IncludeWorkingChanges` option is for local validation only: the displayed Git
-revision does not identify uncommitted source changes. The wrapper is local
-maintainer tooling, not a dependency of the repository's Linux build scripts.
+## Validation
 
-## Validation and troubleshooting
-
-- Capture the complete build output. For Ninja failures, inspect the first
-  `FAILED:` block and the associated compiler error rather than the final
-  `subcommand failed` message.
 - Keep the same Flatpak work directory when retrying a failed module to reuse
   the completed dependency cache. Do not delete a working package to retry a build.
 - Check `flatpak-build-release/metadata` for the selected runtime and inspect
