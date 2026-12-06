@@ -36,13 +36,8 @@ static constexpr u64 LINK_BYTE_CLOCKS = 15360;
 static constexpr u16 LINK_ADDRESS_COUNTDOWN = UINT16_C(0x0708);
 static constexpr u16 LINK_TRANSACTION_COUNTDOWN = UINT16_C(0xFFFF);
 
+// AT29C020 on the LED PCB.
 static constexpr size_t LED_FIRMWARE_SIZE = 0x40000;
-static constexpr std::array<u8, SHA1Digest::DIGEST_SIZE> LED_FIRMWARE_SHA1 = {
-  UINT8_C(0x61), UINT8_C(0xD6), UINT8_C(0x13), UINT8_C(0x38), UINT8_C(0xE1),
-  UINT8_C(0xBB), UINT8_C(0x41), UINT8_C(0x4A), UINT8_C(0xF3), UINT8_C(0x2D),
-  UINT8_C(0xBD), UINT8_C(0xC1), UINT8_C(0xE2), UINT8_C(0x4D), UINT8_C(0x54),
-  UINT8_C(0xC0), UINT8_C(0x2F), UINT8_C(0xB9), UINT8_C(0x19), UINT8_C(0x6E)
-};
 
 NamcoCyberLead* s_active = nullptr;
 std::atomic<bool> s_led_hardware_active{false};
@@ -72,7 +67,7 @@ bool AppendResponseData(std::array<u8, 256>& response, u32& length, const char* 
   return AppendResponseByte(response, length, UINT8_C(0x00));
 }
 
-std::vector<u8> ReadZipMember(const std::string& archive_path, const char* member)
+std::vector<u8> ReadZipMember(const std::string& archive_path, const char* member, size_t size)
 {
   std::vector<u8> data;
   unzFile zf = MinizipHelpers::OpenUnzFile(archive_path.c_str());
@@ -83,9 +78,9 @@ std::vector<u8> ReadZipMember(const std::string& archive_path, const char* membe
   {
     unz_file_info64 file_info = {};
     if (unzGetCurrentFileInfo64(zf, &file_info, nullptr, 0, nullptr, 0, nullptr, 0) == UNZ_OK &&
-        file_info.uncompressed_size == LED_FIRMWARE_SIZE)
+        file_info.uncompressed_size == size)
     {
-      data.resize(LED_FIRMWARE_SIZE);
+      data.resize(size);
       size_t read_offset = 0;
       while (read_offset < data.size())
       {
@@ -110,11 +105,20 @@ std::vector<u8> ReadZipMember(const std::string& archive_path, const char* membe
 
 std::vector<u8> NamcoCyberLead::LoadFactoryLEDFirmware()
 {
-  std::string path = Path::Combine(EmuFolders::Bios, "namco_cyberlead_led.zip");
-  std::vector<u8> firmware = ReadZipMember(path, "cl1-leda.ic5");
+  const Arcade::Database::FirmwareDefinition* const definition =
+    Arcade::Database::GetDeviceFirmware("namco_cyberlead_led");
+  if (!definition || definition->roms.empty())
+  {
+    WARNING_LOG("The arcade database has no CyberLead LED firmware definition; LED disabled");
+    return {};
+  }
+
+  const Arcade::Database::ROMDefinition& rom = definition->roms.front();
+  std::string path = Path::Combine(EmuFolders::Bios, definition->archive_name);
+  std::vector<u8> firmware = ReadZipMember(path, rom.name.c_str(), rom.size);
   if (firmware.empty())
   {
-    path = Path::Combine(EmuFolders::Bios, "cl1-leda.ic5");
+    path = Path::Combine(EmuFolders::Bios, rom.name);
     if (const std::optional<DynamicHeapArray<u8>> loose = FileSystem::ReadBinaryFile(path.c_str()))
       firmware.assign(loose->cspan().begin(), loose->cspan().end());
   }
@@ -134,11 +138,12 @@ std::vector<u8> NamcoCyberLead::LoadFactoryLEDFirmware()
     return firmware;
   }
 
-  auto sha1 = SHA1Digest::GetDigest(std::span<const u8>(firmware));
-  if (sha1 != LED_FIRMWARE_SHA1)
+  auto digest = SHA1Digest::GetDigest(std::span<const u8>(firmware));
+  const std::string sha1 = SHA1Digest::DigestToString(digest);
+  if (!StringUtil::EqualNoCase(sha1, rom.sha1))
   {
     WARNING_LOG("CyberLead LED firmware SHA1 mismatch path='{}' expected={} actual={}; LED disabled", path,
-                "61d61338e1bb414af32dbdc1e24d54c02fb9196e", SHA1Digest::DigestToString(sha1));
+                rom.sha1, sha1);
     firmware.clear();
     return firmware;
   }

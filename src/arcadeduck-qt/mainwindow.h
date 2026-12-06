@@ -174,6 +174,7 @@ private Q_SLOTS:
   void onCheckForUpdatesActionTriggered();
   void onToolsMemoryScannerTriggered();
   void onToolsCoverDownloaderTriggered();
+  void onToolsGenerateDATFileTriggered();
   void onToolsMediaCaptureToggled(bool checked);
   void onToolsOpenDataDirectoryTriggered();
   void onSettingsTriggeredFromToolbar();

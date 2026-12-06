@@ -15,6 +15,7 @@
 
 #include "core/achievements.h"
 #include "core/arcade/arcade_database.h"
+#include "core/arcade/arcade_dat_exporter.h"
 #include "core/arcade/arcade_input.h"
 #include "core/fullscreen_ui.h"
 #include "core/game_database.h"
@@ -117,6 +118,8 @@ static void PrintCommandLineHelp(const char* progname);
 static void RegisterBundledFonts();
 static bool ParseCommandLineParametersAndInitializeConfig(QApplication& app,
                                                           std::shared_ptr<SystemBootParameters>& boot_params);
+static int ExportDATsFromCommandLine(const Arcade::DATExport::Options& options, const std::string& file,
+                                     const std::string& directory, const std::string& package_directory);
 } // namespace QtHost
 
 static std::unique_ptr<INISettingsInterface> s_base_settings_interface;
@@ -126,6 +129,7 @@ static bool s_nogui_mode = false;
 static bool s_start_fullscreen_ui_fullscreen = false;
 static bool s_run_setup_wizard = false;
 static bool s_cleanup_after_update = false;
+static int s_command_line_exit_code = EXIT_FAILURE;
 static QString s_exo2_font_family;
 static QString s_deferred_startup_warning;
 
@@ -2392,6 +2396,15 @@ void QtHost::PrintCommandLineVersion()
   std::fprintf(stderr, "  -settings <filename>: Loads a custom settings configuration from the\n"
                        "    specified filename. Default settings applied if file not found.\n");
   std::fprintf(stderr, "  -earlyconsole: Creates console as early as possible, for logging.\n");
+  std::fprintf(stderr, "  -exportdat <filename>: Writes a combined arcade ROM DAT file and exits.\n");
+  std::fprintf(stderr, "  -exportdatdir <directory>: Writes one arcade ROM DAT per system and exits.\n");
+  std::fprintf(stderr, "  -exportdatpackage <directory>: Writes the release DAT package layout and exits.\n");
+  std::fprintf(stderr, "  -datsystems <id,id,...>: Limits DAT export to these arcade systems.\n");
+  std::fprintf(stderr, "  -datworkingonly: Exports only games marked as working.\n");
+  std::fprintf(stderr, "  -datnochdrhythm: Excludes rhythm games that require CHDs.\n");
+  std::fprintf(stderr, "  -datnochd: Excludes all games that require CHDs.\n");
+  std::fprintf(stderr, "  -datsplit: Exports split sets instead of non-merged sets.\n");
+  std::fprintf(stderr, "  -datnooptionalfirmware: Omits optional device firmware archives.\n");
   std::fprintf(stderr, "  --: Signals that no more arguments will follow and the remaining\n"
                        "    parameters make up the filename. Use when the filename contains\n"
                        "    spaces or starts with a dash.\n");
@@ -2413,6 +2426,11 @@ bool QtHost::ParseCommandLineParametersAndInitializeConfig(QApplication& app,
   std::optional<s32> state_index;
   std::string settings_filename;
   bool no_more_args = false;
+  Arcade::DATExport::Options dat_options;
+  std::string dat_file;
+  std::string dat_directory;
+  std::string dat_package_directory;
+  std::string dat_systems;
 
   for (qsizetype i = 1; i < args.size(); i++)
   {
@@ -2496,6 +2514,59 @@ bool QtHost::ParseCommandLineParametersAndInitializeConfig(QApplication& app,
         s_cleanup_after_update = AutoUpdaterDialog::isSupported();
         continue;
       }
+      else if (CHECK_ARG_PARAM("-exportdat"))
+      {
+        dat_file = args[++i].toStdString();
+        continue;
+      }
+      else if (CHECK_ARG_PARAM("-exportdatdir"))
+      {
+        dat_directory = args[++i].toStdString();
+        continue;
+      }
+      else if (CHECK_ARG_PARAM("-exportdatpackage"))
+      {
+        dat_package_directory = args[++i].toStdString();
+        continue;
+      }
+      else if (CHECK_ARG_PARAM("-datsystems"))
+      {
+        dat_systems = args[++i].toStdString();
+        continue;
+      }
+      else if (CHECK_ARG("-datworkingonly"))
+      {
+        dat_options.games = Arcade::DATExport::GameFilter::WorkingOnly;
+        continue;
+      }
+      else if (CHECK_ARG("-datnochdrhythm"))
+      {
+        dat_options.chd = Arcade::DATExport::CHDFilter::ExcludeRhythm;
+        continue;
+      }
+      else if (CHECK_ARG("-datnochd"))
+      {
+        dat_options.chd = Arcade::DATExport::CHDFilter::ExcludeAll;
+        continue;
+      }
+      else if (CHECK_ARG("-datsplit"))
+      {
+        dat_options.layout = Arcade::DATExport::Layout::Split;
+        continue;
+      }
+      else if (CHECK_ARG("-datnooptionalfirmware"))
+      {
+        dat_options.optional_firmware = false;
+        continue;
+      }
+      else if (CHECK_ARG("-exportdat") || CHECK_ARG("-exportdatdir") || CHECK_ARG("-exportdatpackage") ||
+               CHECK_ARG("-datsystems"))
+      {
+        // DAT export runs from scripts, so report on the console rather than in a dialog.
+        InitializeEarlyConsole();
+        std::fprintf(stderr, "%s requires a value.\n", args[i].toUtf8().constData());
+        return false;
+      }
       else if (CHECK_ARG("--"))
       {
         no_more_args = true;
@@ -2521,6 +2592,22 @@ bool QtHost::ParseCommandLineParametersAndInitializeConfig(QApplication& app,
   {
     // NOTE: No point translating this, because no config means the language won't be loaded anyway.
     QMessageBox::critical(nullptr, QStringLiteral("Error"), QStringLiteral("Failed to initialize config."));
+    return false;
+  }
+
+  if (!dat_file.empty() || !dat_directory.empty() || !dat_package_directory.empty())
+  {
+    if (dat_systems.empty())
+    {
+      dat_options.systems = Arcade::DATExport::GetAllSystemIds();
+    }
+    else
+    {
+      for (const std::string_view id : StringUtil::SplitString(dat_systems, ',', true))
+        dat_options.systems.emplace_back(StringUtil::StripWhitespace(id));
+    }
+
+    s_command_line_exit_code = ExportDATsFromCommandLine(dat_options, dat_file, dat_directory, dat_package_directory);
     return false;
   }
 
@@ -2621,6 +2708,53 @@ bool QtHost::ParseCommandLineParametersAndInitializeConfig(QApplication& app,
   return true;
 }
 
+int QtHost::ExportDATsFromCommandLine(const Arcade::DATExport::Options& options, const std::string& file,
+                                      const std::string& directory, const std::string& package_directory)
+{
+  InitializeEarlyConsole();
+
+  const auto get_path = [](const std::string& path) {
+    if (path.empty())
+      return path;
+    std::string result = Path::IsAbsolute(path) ? path : Path::Combine(FileSystem::GetWorkingDirectory(), path);
+    Path::ToNativePath(&result);
+    Path::Canonicalize(&result);
+    return result;
+  };
+
+  Error error;
+  std::vector<std::string> written;
+  bool result = true;
+  if (!file.empty())
+  {
+    Arcade::DATExport::Result dat;
+    const std::string path = get_path(file);
+    result = Arcade::DATExport::WriteDAT(options, path, &dat, &error);
+    if (result)
+    {
+      written.push_back(path);
+      for (const std::string& warning : dat.warnings)
+        std::fprintf(stderr, "Warning: %s\n", warning.c_str());
+      std::fprintf(stderr, "%u games (%u parents, %u clones), %u BIOS and %u device firmware sets, %u ROMs, %u CHDs.\n",
+                   dat.stats.games, dat.stats.parents, dat.stats.clones, dat.stats.bios_sets, dat.stats.device_sets,
+                   dat.stats.roms, dat.stats.disks);
+    }
+  }
+  if (result && !directory.empty())
+    result = Arcade::DATExport::WriteDATs(options, get_path(directory), {}, true, &written, &error);
+  if (result && !package_directory.empty())
+    result = Arcade::DATExport::WriteReleasePackage(get_path(package_directory), &written, &error);
+
+  for (const std::string& path : written)
+    std::fprintf(stderr, "Wrote %s\n", path.c_str());
+  if (!result)
+  {
+    std::fprintf(stderr, "DAT export failed: %s\n", error.GetDescription().c_str());
+    return EXIT_FAILURE;
+  }
+  return EXIT_SUCCESS;
+}
+
 bool QtHost::RunSetupWizard()
 {
   SetupWizardDialog dialog;
@@ -2656,7 +2790,7 @@ int main(int argc, char* argv[])
 
   std::shared_ptr<SystemBootParameters> autoboot;
   if (!QtHost::ParseCommandLineParametersAndInitializeConfig(app, autoboot))
-    return EXIT_FAILURE;
+    return s_command_line_exit_code;
 
   QtHost::RegisterBundledFonts();
 

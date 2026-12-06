@@ -176,6 +176,7 @@
     </property>
     <addaction name="actionCoverDownloader"/>
     <addaction name="actionMediaCapture"/>
+    <addaction name="actionGenerateDATFile"/>
     <addaction name="separator"/>
     <addaction name="actionOpenDataDirectory"/>
    </widget>
@@ -824,6 +825,11 @@
   <action name="actionCoverDownloader">
    <property name="text">
     <string>Download Game &amp;Artwork...</string>
+   </property>
+  </action>
+  <action name="actionGenerateDATFile">
+   <property name="text">
+    <string>Generate &amp;DAT File...</string>
    </property>
   </action>
   <action name="actionMemoryScanner">

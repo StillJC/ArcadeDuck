@@ -1,0 +1,276 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>DATExportDialog</class>
+ <widget class="QDialog" name="DATExportDialog">
+  <property name="geometry">
+   <rect>
+    <x>0</x>
+    <y>0</y>
+    <width>760</width>
+    <height>560</height>
+   </rect>
+  </property>
+  <property name="windowTitle">
+   <string>Generate DAT File</string>
+  </property>
+  <layout class="QVBoxLayout" name="mainLayout">
+   <item>
+    <widget class="QLabel" name="introLabel">
+     <property name="text">
+      <string>Creates Logiqx XML DAT files from the ArcadeDuck game database for ROM managers such as ClrMamePro, RomVault and RomCenter. BIOS and device firmware are written as separate sets. ROM managers should rebuild into a new, empty folder.</string>
+     </property>
+     <property name="wordWrap">
+      <bool>true</bool>
+     </property>
+    </widget>
+   </item>
+   <item>
+    <layout class="QHBoxLayout" name="contentLayout">
+     <item>
+      <widget class="QGroupBox" name="systemsGroup">
+       <property name="title">
+        <string>Systems</string>
+       </property>
+       <layout class="QVBoxLayout" name="systemsLayout">
+        <item>
+         <widget class="QListWidget" name="systems">
+          <property name="minimumSize">
+           <size>
+            <width>300</width>
+            <height>0</height>
+           </size>
+          </property>
+          <property name="selectionMode">
+           <enum>QAbstractItemView::SelectionMode::NoSelection</enum>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <layout class="QHBoxLayout" name="systemButtonsLayout">
+          <item>
+           <widget class="QPushButton" name="selectAll">
+            <property name="text">
+             <string>Select All</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QPushButton" name="clearAll">
+            <property name="text">
+             <string>Clear All</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <spacer name="systemButtonsSpacer">
+            <property name="orientation">
+             <enum>Qt::Orientation::Horizontal</enum>
+            </property>
+           </spacer>
+          </item>
+          <item>
+           <widget class="QLabel" name="selectedCount"/>
+          </item>
+         </layout>
+        </item>
+       </layout>
+      </widget>
+     </item>
+     <item>
+      <layout class="QVBoxLayout" name="optionsLayout">
+       <item>
+        <widget class="QGroupBox" name="gamesGroup">
+         <property name="title">
+          <string>Games</string>
+         </property>
+         <layout class="QVBoxLayout" name="gamesLayout">
+          <item>
+           <widget class="QRadioButton" name="allGames">
+            <property name="text">
+             <string>All games</string>
+            </property>
+            <property name="checked">
+             <bool>true</bool>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QRadioButton" name="workingGames">
+            <property name="text">
+             <string>Working games only</string>
+            </property>
+            <property name="toolTip">
+             <string>Leaves out games marked as not working, preliminary or unknown in the database.</string>
+            </property>
+           </widget>
+          </item>
+         </layout>
+        </widget>
+       </item>
+       <item>
+        <widget class="QGroupBox" name="chdGroup">
+         <property name="title">
+          <string>CHD Games</string>
+         </property>
+         <layout class="QVBoxLayout" name="chdLayout">
+          <item>
+           <widget class="QRadioButton" name="chdAll">
+            <property name="text">
+             <string>Include all CHD games</string>
+            </property>
+            <property name="checked">
+             <bool>true</bool>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QRadioButton" name="chdNoRhythm">
+            <property name="text">
+             <string>Exclude CHD rhythm games</string>
+            </property>
+            <property name="toolTip">
+             <string>Leaves out rhythm and music games that need a CHD, such as most System 573 titles.</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QRadioButton" name="chdNone">
+            <property name="text">
+             <string>Exclude all CHD games</string>
+            </property>
+           </widget>
+          </item>
+         </layout>
+        </widget>
+       </item>
+       <item>
+        <widget class="QGroupBox" name="layoutGroup">
+         <property name="title">
+          <string>Set Layout</string>
+         </property>
+         <layout class="QVBoxLayout" name="layoutLayout">
+          <item>
+           <widget class="QRadioButton" name="nonMerged">
+            <property name="text">
+             <string>Non-merged (recommended)</string>
+            </property>
+            <property name="toolTip">
+             <string>Every game archive holds all of its own ROMs. BIOS and device firmware stay in their own archives.</string>
+            </property>
+            <property name="checked">
+             <bool>true</bool>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QRadioButton" name="split">
+            <property name="text">
+             <string>Split</string>
+            </property>
+            <property name="toolTip">
+             <string>Clone archives hold only the ROMs that differ from their parent. Parents of selected clones are always included.</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QCheckBox" name="optionalFirmware">
+            <property name="text">
+             <string>Include optional device firmware</string>
+            </property>
+            <property name="toolTip">
+             <string>Firmware for peripherals that games run without, such as System 573 sub-boards and the Cyber Lead LED board.</string>
+            </property>
+            <property name="checked">
+             <bool>true</bool>
+            </property>
+           </widget>
+          </item>
+         </layout>
+        </widget>
+       </item>
+       <item>
+        <widget class="QGroupBox" name="outputGroup">
+         <property name="title">
+          <string>Output</string>
+         </property>
+         <layout class="QGridLayout" name="outputLayout">
+          <item row="0" column="0" colspan="3">
+           <widget class="QRadioButton" name="outputCombined">
+            <property name="text">
+             <string>One combined DAT file</string>
+            </property>
+            <property name="checked">
+             <bool>true</bool>
+            </property>
+           </widget>
+          </item>
+          <item row="1" column="0" colspan="3">
+           <widget class="QRadioButton" name="outputPerSystem">
+            <property name="text">
+             <string>One DAT file per system</string>
+            </property>
+           </widget>
+          </item>
+          <item row="2" column="0" colspan="3">
+           <widget class="QRadioButton" name="outputBoth">
+            <property name="text">
+             <string>Both</string>
+            </property>
+           </widget>
+          </item>
+          <item row="3" column="0">
+           <widget class="QLabel" name="directoryLabel">
+            <property name="text">
+             <string>Folder:</string>
+            </property>
+           </widget>
+          </item>
+          <item row="3" column="1">
+           <widget class="QLineEdit" name="directory"/>
+          </item>
+          <item row="3" column="2">
+           <widget class="QPushButton" name="browse">
+            <property name="text">
+             <string>Browse...</string>
+            </property>
+           </widget>
+          </item>
+          <item row="4" column="0">
+           <widget class="QLabel" name="filenameLabel">
+            <property name="text">
+             <string>File name:</string>
+            </property>
+           </widget>
+          </item>
+          <item row="4" column="1" colspan="2">
+           <widget class="QLineEdit" name="filename"/>
+          </item>
+         </layout>
+        </widget>
+       </item>
+      </layout>
+     </item>
+    </layout>
+   </item>
+   <item>
+    <widget class="QLabel" name="statistics">
+     <property name="wordWrap">
+      <bool>true</bool>
+     </property>
+     <property name="textInteractionFlags">
+      <set>Qt::TextInteractionFlag::TextSelectableByMouse</set>
+     </property>
+    </widget>
+   </item>
+   <item>
+    <widget class="QDialogButtonBox" name="buttonBox">
+     <property name="standardButtons">
+      <set>QDialogButtonBox::StandardButton::Close</set>
+     </property>
+    </widget>
+   </item>
+  </layout>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>

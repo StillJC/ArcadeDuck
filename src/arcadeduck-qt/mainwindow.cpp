@@ -10,6 +10,7 @@
 #include "autoupdaterdialog.h"
 #include "cheatmanagerwindow.h"
 #include "coverdownloaddialog.h"
+#include "datexportdialog.h"
 #include "debuggerwindow.h"
 #include "displaywidget.h"
 #include "gamelistmodel.h"
@@ -2632,6 +2633,7 @@ void MainWindow::connectSignals()
   connect(m_ui.actionCheckForUpdates, &QAction::triggered, this, &MainWindow::onCheckForUpdatesActionTriggered);
   connect(m_ui.actionMemoryScanner, &QAction::triggered, this, &MainWindow::onToolsMemoryScannerTriggered);
   connect(m_ui.actionCoverDownloader, &QAction::triggered, this, &MainWindow::onToolsCoverDownloaderTriggered);
+  connect(m_ui.actionGenerateDATFile, &QAction::triggered, this, &MainWindow::onToolsGenerateDATFileTriggered);
   connect(m_ui.actionMediaCapture, &QAction::toggled, this, &MainWindow::onToolsMediaCaptureToggled);
   connect(m_ui.actionCPUDebugger, &QAction::triggered, this, &MainWindow::openCPUDebugger);
   SettingWidgetBinder::BindWidgetToBoolSetting(nullptr, m_ui.actionEnableGDBServer, "Debug", "EnableGDBServer", false);
@@ -3264,6 +3266,13 @@ void MainWindow::onToolsCoverDownloaderTriggered()
     m_game_list_widget->refreshGridCovers();
     FullscreenUI::InvalidateCoverCache();
   });
+  dlg.exec();
+}
+
+void MainWindow::onToolsGenerateDATFileTriggered()
+{
+  SystemLock lock(pauseAndLockSystem());
+  DATExportDialog dlg(lock.getDialogParent());
   dlg.exec();
 }
 

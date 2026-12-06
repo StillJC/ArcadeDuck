@@ -106,6 +106,10 @@ struct FirmwareDefinition
 {
   std::string id;
   std::string archive_name;
+  std::string description;
+  std::string game_property;
+  std::string game_value;
+  bool optional = false;
   std::vector<ROMRegionDefinition> rom_regions;
   std::vector<ROMDefinition> roms;
   std::vector<UndumpedROMDefinition> undumped_roms;
@@ -198,6 +202,7 @@ struct GameDefinition
   DisplayDefinition display;
   std::array<PortDefinition, NUM_ARCADE_CONTROLLER_PORTS> ports{};
   std::vector<ROMDefinition> roms;
+  std::vector<UndumpedROMDefinition> undumped_roms;
   std::vector<MediaDefinition> media;
   std::vector<MediaDefinition> undumped_media;
   std::vector<PersistentStorageDefinition> persistent_storage;
@@ -236,6 +241,12 @@ const ControlLayoutDefinition* GetControlLayout(std::string_view id);
 
 const FirmwareDefinition* GetFirmwareDefinition(const SystemDefinition& system, std::string_view id);
 const FirmwareDefinition* ResolveFirmwareProfile(const SystemDefinition& system);
+std::span<const FirmwareDefinition> GetDeviceFirmware();
+const FirmwareDefinition* GetDeviceFirmware(std::string_view id);
+bool GameUsesFirmware(const GameDefinition& game, const FirmwareDefinition& firmware);
+
+// The system BIOS followed by every device firmware archive the game uses.
+std::vector<const FirmwareDefinition*> GetGameFirmware(const GameDefinition& game);
 
 bool IsArchivePath(std::string_view path);
 std::string_view GetSetNameFromArchivePath(std::string_view path);

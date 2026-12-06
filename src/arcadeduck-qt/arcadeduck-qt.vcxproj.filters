@@ -40,6 +40,7 @@
     <ClCompile Include="gamesummarywidget.cpp" />
     <ClCompile Include="qttranslations.cpp" />
     <ClCompile Include="coverdownloaddialog.cpp" />
+    <ClCompile Include="datexportdialog.cpp" />
     <ClCompile Include="colorpickerbutton.cpp" />
     <ClCompile Include="pch.cpp" />
     <ClCompile Include="setupwizarddialog.cpp" />
@@ -84,6 +85,9 @@
       <Filter>moc</Filter>
     </ClCompile>
     <ClCompile Include="$(IntDir)moc_coverdownloaddialog.cpp">
+      <Filter>moc</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IntDir)moc_datexportdialog.cpp">
       <Filter>moc</Filter>
     </ClCompile>
     <ClCompile Include="$(IntDir)moc_debuggermodels.cpp">
@@ -218,6 +222,7 @@
     <QtMoc Include="gamesummarywidget.h" />
     <QtMoc Include="foldersettingswidget.h" />
     <QtMoc Include="coverdownloaddialog.h" />
+    <QtMoc Include="datexportdialog.h" />
     <QtMoc Include="colorpickerbutton.h" />
     <QtMoc Include="setupwizarddialog.h" />
     <QtMoc Include="logwindow.h" />
@@ -251,6 +256,7 @@
     <QtUi Include="controllermacrowidget.ui" />
     <QtUi Include="controllermacroeditwidget.ui" />
     <QtUi Include="coverdownloaddialog.ui" />
+    <QtUi Include="datexportdialog.ui" />
     <QtUi Include="setupwizarddialog.ui" />
     <QtUi Include="controllerledsettingsdialog.ui" />
     <QtUi Include="debuggeraddbreakpointdialog.ui" />

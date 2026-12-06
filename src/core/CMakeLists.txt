@@ -7,6 +7,8 @@ add_library(core
   achievements.h
   arcade/arcade_control_registry.cpp
   arcade/arcade_control_registry.h
+  arcade/arcade_dat_exporter.cpp
+  arcade/arcade_dat_exporter.h
   arcade/arcade_database.cpp
   arcade/arcade_database.h
   arcade/arcade_input.cpp

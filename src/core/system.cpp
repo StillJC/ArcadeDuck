@@ -5666,7 +5666,9 @@ std::string System::BuildArcadeIdentityRecord(const Arcade::BootContext& context
   }
   for (const Arcade::Database::MediaDefinition& media : game.media)
     fmt::format_to(out, "media={}:{}:{}\n", media.role, media.name, media.sha1);
-  if (context.firmware_definition)
+  // The Konami GV BIOS gained a database definition after GV save states existed. Its image is identified by
+  // bios_hash below, so leaving it out keeps those states loadable.
+  if (context.firmware_definition && context.machine_handler_id != "konami_gv")
   {
     fmt::format_to(out, "firmware={}\n", context.firmware_definition->id);
     for (const Arcade::Database::ROMDefinition& rom : context.firmware_definition->roms)

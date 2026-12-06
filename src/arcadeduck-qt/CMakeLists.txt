@@ -57,6 +57,9 @@ set(SRCS
   coverdownloaddialog.cpp
   coverdownloaddialog.h
   coverdownloaddialog.ui
+  datexportdialog.cpp
+  datexportdialog.h
+  datexportdialog.ui
   debuggeraddbreakpointdialog.ui
   debuggermodels.cpp
   debuggermodels.h

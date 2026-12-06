@@ -38,6 +38,7 @@ bool s_load_attempted = false;
 bool s_loaded = false;
 std::string s_content_fingerprint;
 std::vector<SystemDefinition> s_systems;
+std::vector<FirmwareDefinition> s_device_firmware;
 std::vector<GameDefinition> s_games;
 std::vector<ControlLayoutDefinition> s_control_layouts;
 std::unordered_map<std::string, std::vector<std::string>> s_archive_path_index;
@@ -461,7 +462,7 @@ bool ParseROMSegments(const ryml::ConstNodeRef& rom_node, ROMDefinition* rom)
   return true;
 }
 
-bool ParseFirmwareROM(const ryml::ConstNodeRef& node, const SystemDefinition& system,
+bool ParseFirmwareROM(const ryml::ConstNodeRef& node, std::string_view owner,
                       const FirmwareDefinition& firmware, ROMDefinition* rom)
 {
   std::string crc32;
@@ -476,7 +477,7 @@ bool ParseFirmwareROM(const ryml::ConstNodeRef& node, const SystemDefinition& sy
       !GetBool(node, "required", &rom->required) || !GetBool(node, "badDump", &rom->bad_dump) ||
       !GetBool(node, "wordSwap", &rom->word_swap) || !ParseROMSegments(node, rom))
   {
-    ERROR_LOG("Arcade system '{}' firmware '{}' failed parsing ROM '{}' fields.", system.id, firmware.id,
+    ERROR_LOG("Arcade system '{}' firmware '{}' failed parsing ROM '{}' fields.", owner, firmware.id,
               rom->name);
     return false;
   }
@@ -484,26 +485,26 @@ bool ParseFirmwareROM(const ryml::ConstNodeRef& node, const SystemDefinition& sy
   if (!bios_variant.empty() && !variant.empty() && !StringUtil::EqualNoCase(bios_variant, variant))
   {
     ERROR_LOG("Arcade system '{}' firmware '{}' ROM '{}' has contradictory 'biosVariant' '{}' and 'variant' '{}'.",
-              system.id, firmware.id, rom->name, bios_variant, variant);
+              owner, firmware.id, rom->name, bios_variant, variant);
     return false;
   }
   rom->bios_variant = bios_variant.empty() ? std::move(variant) : std::move(bios_variant);
 
   if (rom->size == 0)
   {
-    ERROR_LOG("Arcade system '{}' firmware '{}' ROM '{}' field 'size' must be non-zero.", system.id, firmware.id,
+    ERROR_LOG("Arcade system '{}' firmware '{}' ROM '{}' field 'size' must be non-zero.", owner, firmware.id,
               rom->name);
     return false;
   }
   if (rom->interleave == 0)
   {
-    ERROR_LOG("Arcade system '{}' firmware '{}' ROM '{}' field 'interleave' must be non-zero.", system.id,
+    ERROR_LOG("Arcade system '{}' firmware '{}' ROM '{}' field 'interleave' must be non-zero.", owner,
               firmware.id, rom->name);
     return false;
   }
   if (rom->group_size == 0)
   {
-    ERROR_LOG("Arcade system '{}' firmware '{}' ROM '{}' field 'groupSize' must be non-zero.", system.id,
+    ERROR_LOG("Arcade system '{}' firmware '{}' ROM '{}' field 'groupSize' must be non-zero.", owner,
               firmware.id, rom->name);
     return false;
   }
@@ -512,7 +513,7 @@ bool ParseFirmwareROM(const ryml::ConstNodeRef& node, const SystemDefinition& sy
   {
     if (!IsValidCRC32(crc32) || !ParseUnsigned(crc32, &rom->crc32))
     {
-      ERROR_LOG("Arcade system '{}' firmware '{}' ROM '{}' field 'crc32' has malformed value '{}'.", system.id,
+      ERROR_LOG("Arcade system '{}' firmware '{}' ROM '{}' field 'crc32' has malformed value '{}'.", owner,
                 firmware.id, rom->name, crc32);
       return false;
     }
@@ -520,7 +521,7 @@ bool ParseFirmwareROM(const ryml::ConstNodeRef& node, const SystemDefinition& sy
   }
   if (!rom->sha1.empty() && !IsValidSHA1(rom->sha1))
   {
-    ERROR_LOG("Arcade system '{}' firmware '{}' ROM '{}' field 'sha1' has malformed value '{}'.", system.id,
+    ERROR_LOG("Arcade system '{}' firmware '{}' ROM '{}' field 'sha1' has malformed value '{}'.", owner,
               firmware.id, rom->name, rom->sha1);
     return false;
   }
@@ -528,14 +529,28 @@ bool ParseFirmwareROM(const ryml::ConstNodeRef& node, const SystemDefinition& sy
   return true;
 }
 
-bool ParseFirmwareNode(const ryml::ConstNodeRef& firmware_node, SystemDefinition* system,
-                       std::string_view firmware_id, std::string_view field)
+bool ParseFirmwareNode(const ryml::ConstNodeRef& firmware_node, std::string_view owner,
+                       std::string_view firmware_id, std::string_view field,
+                       std::vector<FirmwareDefinition>* destination)
 {
   FirmwareDefinition firmware;
   firmware.id.assign(firmware_id);
   if (!GetString(firmware_node, "archive", &firmware.archive_name, true))
   {
-    ERROR_LOG("Arcade system '{}' firmware '{}' has invalid field '{}.archive'.", system->id, firmware.id, field);
+    ERROR_LOG("Arcade system '{}' firmware '{}' has invalid field '{}.archive'.", owner, firmware.id, field);
+    return false;
+  }
+  if (!GetString(firmware_node, "description", &firmware.description) ||
+      !GetString(firmware_node, "gameProperty", &firmware.game_property) ||
+      !GetString(firmware_node, "gameValue", &firmware.game_value) ||
+      !GetBool(firmware_node, "optional", &firmware.optional))
+  {
+    ERROR_LOG("Arcade system '{}' firmware '{}' has an invalid dependency field.", owner, firmware.id);
+    return false;
+  }
+  if (!firmware.game_value.empty() && firmware.game_property.empty())
+  {
+    ERROR_LOG("Arcade system '{}' firmware '{}' field 'gameValue' requires 'gameProperty'.", owner, firmware.id);
     return false;
   }
 
@@ -551,7 +566,7 @@ bool ParseFirmwareNode(const ryml::ConstNodeRef& firmware_node, SystemDefinition
           !GetUnsigned(region_node, "size", &region.size, true) ||
           !GetUnsigned(region_node, "width", &region.width, true))
       {
-        ERROR_LOG("Arcade system '{}' firmware '{}' failed parsing a '{}.romRegions' entry.", system->id,
+        ERROR_LOG("Arcade system '{}' firmware '{}' failed parsing a '{}.romRegions' entry.", owner,
                   firmware.id, field);
         return false;
       }
@@ -561,7 +576,7 @@ bool ParseFirmwareNode(const ryml::ConstNodeRef& firmware_node, SystemDefinition
       {
         if (!GetUnsigned(region_node, "eraseValue", &region.erase_value, true))
         {
-          ERROR_LOG("Arcade system '{}' firmware '{}' ROM region '{}' field 'eraseValue' is invalid.", system->id,
+          ERROR_LOG("Arcade system '{}' firmware '{}' ROM region '{}' field 'eraseValue' is invalid.", owner,
                     firmware.id, region.id);
           return false;
         }
@@ -570,20 +585,20 @@ bool ParseFirmwareNode(const ryml::ConstNodeRef& firmware_node, SystemDefinition
 
       if (region.size == 0)
       {
-        ERROR_LOG("Arcade system '{}' firmware '{}' ROM region '{}' field 'size' must be non-zero.", system->id,
+        ERROR_LOG("Arcade system '{}' firmware '{}' ROM region '{}' field 'size' must be non-zero.", owner,
                   firmware.id, region.id);
         return false;
       }
       if (region.width == 0 || (region.width % 8) != 0)
       {
         ERROR_LOG("Arcade system '{}' firmware '{}' ROM region '{}' field 'width' has invalid value {}.",
-                  system->id, firmware.id, region.id, region.width);
+                  owner, firmware.id, region.id, region.width);
         return false;
       }
       if (!IsKnownROMEndianness(region.endianness))
       {
         ERROR_LOG("Arcade system '{}' firmware '{}' ROM region '{}' field 'endianness' has unknown value '{}'.",
-                  system->id, firmware.id, region.id, region.endianness);
+                  owner, firmware.id, region.id, region.endianness);
         return false;
       }
       firmware.rom_regions.push_back(std::move(region));
@@ -597,7 +612,7 @@ bool ParseFirmwareNode(const ryml::ConstNodeRef& firmware_node, SystemDefinition
     for (const ryml::ConstNodeRef& rom_node : roms.children())
     {
       ROMDefinition rom;
-      if (!ParseFirmwareROM(rom_node, *system, firmware, &rom))
+      if (!ParseFirmwareROM(rom_node, owner, firmware, &rom))
         return false;
       firmware.roms.push_back(std::move(rom));
     }
@@ -614,13 +629,13 @@ bool ParseFirmwareNode(const ryml::ConstNodeRef& firmware_node, SystemDefinition
           !GetString(rom_node, "name", &rom.name, true) || !GetUnsigned(rom_node, "size", &rom.size, true) ||
           !GetOptionalBool(rom_node, "required", &rom.required))
       {
-        ERROR_LOG("Arcade system '{}' firmware '{}' failed parsing an 'undumpedRoms' entry '{}'.", system->id,
+        ERROR_LOG("Arcade system '{}' firmware '{}' failed parsing an 'undumpedRoms' entry '{}'.", owner,
                   firmware.id, rom.name);
         return false;
       }
       if (rom.size == 0)
       {
-        ERROR_LOG("Arcade system '{}' firmware '{}' undumped ROM '{}' field 'size' must be non-zero.", system->id,
+        ERROR_LOG("Arcade system '{}' firmware '{}' undumped ROM '{}' field 'size' must be non-zero.", owner,
                   firmware.id, rom.name);
         return false;
       }
@@ -633,12 +648,12 @@ bool ParseFirmwareNode(const ryml::ConstNodeRef& firmware_node, SystemDefinition
   });
   if (!has_usable_member)
   {
-    ERROR_LOG("Arcade system '{}' required firmware '{}' field '{}.roms' has no usable dumped members.", system->id,
+    ERROR_LOG("Arcade system '{}' required firmware '{}' field '{}.roms' has no usable dumped members.", owner,
               firmware.id, field);
     return false;
   }
 
-  system->firmware.push_back(std::move(firmware));
+  destination->push_back(std::move(firmware));
   return true;
 }
 
@@ -652,7 +667,7 @@ bool ParseSystemFirmware(const ryml::ConstNodeRef& system_node, SystemDefinition
       ERROR_LOG("Arcade system '{}' field 'bios' has no stable ID because field 'biosProfile' is empty.", system->id);
       return false;
     }
-    if (!ParseFirmwareNode(bios_node, system, system->bios_profile, "bios"))
+    if (!ParseFirmwareNode(bios_node, system->id, system->bios_profile, "bios", &system->firmware))
       return false;
   }
 
@@ -668,7 +683,7 @@ bool ParseSystemFirmware(const ryml::ConstNodeRef& system_node, SystemDefinition
         ERROR_LOG("Arcade system '{}' field 'deviceFirmware' has an entry without an id.", system->id);
         return false;
       }
-      if (!ParseFirmwareNode(firmware_node, system, firmware_id, "deviceFirmware"))
+      if (!ParseFirmwareNode(firmware_node, system->id, firmware_id, "deviceFirmware", &system->firmware))
         return false;
     }
   }
@@ -941,6 +956,28 @@ bool ParseUndumpedMedia(const ryml::ConstNodeRef& game_node, GameDefinition* gam
   return true;
 }
 
+bool ParseUndumpedROMs(const ryml::ConstNodeRef& game_node, GameDefinition* game)
+{
+  const ryml::ConstNodeRef roms = game_node.find_child("undumpedRoms");
+  if (!roms.valid() || !roms.has_children())
+    return true;
+
+  game->undumped_roms.reserve(roms.num_children());
+  for (const ryml::ConstNodeRef& rom_node : roms.children())
+  {
+    UndumpedROMDefinition rom;
+    if (!GetString(rom_node, "role", &rom.role) || !GetString(rom_node, "region", &rom.region) ||
+        !GetString(rom_node, "name", &rom.name, true) || !GetUnsigned(rom_node, "size", &rom.size, true) ||
+        !GetOptionalBool(rom_node, "required", &rom.required))
+    {
+      ERROR_LOG("Failed parsing undumped ROM manifest for arcade game '{}'.", game->id);
+      return false;
+    }
+    game->undumped_roms.push_back(std::move(rom));
+  }
+  return true;
+}
+
 bool ParsePersistentStorage(const ryml::ConstNodeRef& game_node, GameDefinition* game)
 {
   const ryml::ConstNodeRef storage = game_node.find_child("persistentStorage");
@@ -1096,7 +1133,7 @@ bool ParseGame(const ryml::ConstNodeRef& node)
       game.display.rotation = ParseDisplayRotation(rotation);
   }
 
-  if (!ParsePorts(node, &game) || !ParseROMs(node, &game) || !ParseMedia(node, &game) || !ParseUndumpedMedia(node, &game) ||
+  if (!ParsePorts(node, &game) || !ParseROMs(node, &game) || !ParseUndumpedROMs(node, &game) || !ParseMedia(node, &game) || !ParseUndumpedMedia(node, &game) ||
       !ParsePersistentStorage(node, &game))
   {
     return false;
@@ -1117,6 +1154,67 @@ bool ParseGame(const ryml::ConstNodeRef& node)
   return true;
 }
 
+bool ValidateFirmware(std::string_view owner, const FirmwareDefinition& firmware)
+{
+  bool valid = true;
+  std::unordered_set<std::string> region_ids;
+  for (const ROMRegionDefinition& region : firmware.rom_regions)
+  {
+    if (!region_ids.emplace(NormalizeKey(region.id)).second)
+    {
+      ERROR_LOG("Arcade system '{}' firmware '{}' defines duplicate ROM region id '{}' in field 'romRegions'.",
+                owner, firmware.id, region.id);
+      valid = false;
+    }
+  }
+
+  for (const ROMDefinition& rom : firmware.roms)
+  {
+    if (rom.required && (!rom.has_crc32 || rom.sha1.empty()))
+    {
+      ERROR_LOG("Arcade system '{}' firmware '{}' required ROM '{}' must provide fields 'crc32' and 'sha1'.",
+                owner, firmware.id, rom.name);
+      valid = false;
+    }
+    if (rom.region.empty())
+      continue;
+
+    const auto region = std::find_if(firmware.rom_regions.begin(), firmware.rom_regions.end(),
+                                     [&rom](const ROMRegionDefinition& candidate) {
+                                       return StringUtil::EqualNoCase(candidate.id, rom.region);
+                                     });
+    if (region == firmware.rom_regions.end())
+    {
+      ERROR_LOG("Arcade system '{}' firmware '{}' ROM '{}' field 'region' references missing ROM region '{}'.",
+                owner, firmware.id, rom.name, rom.region);
+      valid = false;
+    }
+    else if (rom.size > region->size || rom.offset > (region->size - rom.size))
+    {
+      ERROR_LOG("Arcade system '{}' firmware '{}' ROM '{}' fields 'offset'/'size' exceed ROM region '{}' size {}.",
+                owner, firmware.id, rom.name, region->id, region->size);
+      valid = false;
+    }
+  }
+
+  for (const UndumpedROMDefinition& rom : firmware.undumped_roms)
+  {
+    if (rom.region.empty())
+      continue;
+    const bool region_exists = std::any_of(firmware.rom_regions.begin(), firmware.rom_regions.end(),
+                                           [&rom](const ROMRegionDefinition& region) {
+                                             return StringUtil::EqualNoCase(region.id, rom.region);
+                                           });
+    if (!region_exists)
+    {
+      ERROR_LOG("Arcade system '{}' firmware '{}' undumped ROM '{}' field 'region' references missing ROM region '{}'.",
+                owner, firmware.id, rom.name, rom.region);
+      valid = false;
+    }
+  }
+  return valid;
+}
+
 bool ValidateDatabase()
 {
   bool valid = true;
@@ -1133,69 +1231,56 @@ bool ValidateDatabase()
         valid = false;
       }
 
-      std::unordered_set<std::string> region_ids;
-      for (const ROMRegionDefinition& region : firmware.rom_regions)
-      {
-        if (!region_ids.emplace(NormalizeKey(region.id)).second)
-        {
-          ERROR_LOG("Arcade system '{}' firmware '{}' defines duplicate ROM region id '{}' in field 'romRegions'.",
-                    system.id, firmware.id, region.id);
-          valid = false;
-        }
-      }
-
-      for (const ROMDefinition& rom : firmware.roms)
-      {
-        if (rom.required && (!rom.has_crc32 || rom.sha1.empty()))
-        {
-          ERROR_LOG("Arcade system '{}' firmware '{}' required ROM '{}' must provide fields 'crc32' and 'sha1'.",
-                    system.id, firmware.id, rom.name);
-          valid = false;
-        }
-        if (rom.region.empty())
-          continue;
-
-        const auto region = std::find_if(firmware.rom_regions.begin(), firmware.rom_regions.end(),
-                                         [&rom](const ROMRegionDefinition& candidate) {
-                                           return StringUtil::EqualNoCase(candidate.id, rom.region);
-                                         });
-        if (region == firmware.rom_regions.end())
-        {
-          ERROR_LOG("Arcade system '{}' firmware '{}' ROM '{}' field 'region' references missing ROM region '{}'.",
-                    system.id, firmware.id, rom.name, rom.region);
-          valid = false;
-        }
-        else if (rom.size > region->size || rom.offset > (region->size - rom.size))
-        {
-          ERROR_LOG("Arcade system '{}' firmware '{}' ROM '{}' fields 'offset'/'size' exceed ROM region '{}' size {}.",
-                    system.id, firmware.id, rom.name, region->id, region->size);
-          valid = false;
-        }
-      }
-
-      for (const UndumpedROMDefinition& rom : firmware.undumped_roms)
-      {
-        if (rom.region.empty())
-          continue;
-        const bool region_exists = std::any_of(firmware.rom_regions.begin(), firmware.rom_regions.end(),
-                                               [&rom](const ROMRegionDefinition& region) {
-                                                 return StringUtil::EqualNoCase(region.id, rom.region);
-                                               });
-        if (!region_exists)
-        {
-          ERROR_LOG("Arcade system '{}' firmware '{}' undumped ROM '{}' field 'region' references missing ROM region '{}'.",
-                    system.id, firmware.id, rom.name, rom.region);
-          valid = false;
-        }
-      }
+      if (!ValidateFirmware(system.id, firmware))
+        valid = false;
     }
 
-    if (!system.bios_profile.empty() && !ResolveFirmwareProfile(system))
+    // Konami GQ games carry their own BIOS ROM, as in MAME, so the profile needs no separate archive.
+    const auto has_embedded_bios = [&system](const GameDefinition& game) {
+      return game.system_id != system.id ||
+             std::any_of(game.roms.begin(), game.roms.end(), [](const ROMDefinition& rom) { return rom.role == "bios"; });
+    };
+    if (!system.bios_profile.empty() && !ResolveFirmwareProfile(system) &&
+        !std::all_of(s_games.begin(), s_games.end(), has_embedded_bios))
     {
       WARNING_LOG("Arcade system '{}' field 'biosProfile' references '{}' but no structured field 'bios' definition exists.",
                   system.id, system.bios_profile);
     }
   }
+
+  for (const FirmwareDefinition& firmware : s_device_firmware)
+  {
+    if (!ValidateFirmware("deviceFirmware", firmware))
+      valid = false;
+    if (firmware.game_property.empty())
+    {
+      ERROR_LOG("Shared device firmware '{}' must define field 'gameProperty'.", firmware.id);
+      valid = false;
+    }
+  }
+
+  std::unordered_map<std::string, std::string> firmware_archives;
+  const auto check_archive = [&firmware_archives, &valid](const FirmwareDefinition& firmware) {
+    const std::string key = GetArchiveLookupKey(firmware.archive_name);
+    const auto [iter, inserted] = firmware_archives.emplace(key, firmware.id);
+    if (!inserted)
+    {
+      ERROR_LOG("Firmware '{}' and '{}' both use archive '{}'.", iter->second, firmware.id, firmware.archive_name);
+      valid = false;
+    }
+    if (s_archive_lookup.contains(key))
+    {
+      ERROR_LOG("Firmware '{}' archive '{}' collides with a game archive.", firmware.id, firmware.archive_name);
+      valid = false;
+    }
+  };
+  for (const SystemDefinition& system : s_systems)
+  {
+    for (const FirmwareDefinition& firmware : system.firmware)
+      check_archive(firmware);
+  }
+  for (const FirmwareDefinition& firmware : s_device_firmware)
+    check_archive(firmware);
 
   for (const GameDefinition& game : s_games)
   {
@@ -1333,6 +1418,22 @@ bool LoadDatabase()
     }
   }
 
+  const ryml::ConstNodeRef device_firmware = root.find_child("deviceFirmware");
+  if (device_firmware.valid() && device_firmware.has_children())
+  {
+    for (const ryml::ConstNodeRef& node : device_firmware.children())
+    {
+      const std::string_view firmware_id = ToStringView(node.key());
+      if (firmware_id.empty() || GetDeviceFirmware(firmware_id) ||
+          !ParseFirmwareNode(node, "deviceFirmware", firmware_id, "deviceFirmware", &s_device_firmware))
+      {
+        ERROR_LOG("Failed parsing shared device firmware '{}'.", firmware_id);
+        ryml::reset_callbacks();
+        return false;
+      }
+    }
+  }
+
   if (layouts.valid() && layouts.has_children())
   {
     s_control_layouts.reserve(layouts.num_children());
@@ -1401,6 +1502,7 @@ void Unload()
 {
   s_content_fingerprint.clear();
   s_systems.clear();
+  s_device_firmware.clear();
   s_games.clear();
   s_control_layouts.clear();
   ClearArchivePathIndex();
@@ -1489,6 +1591,65 @@ const FirmwareDefinition* GetFirmwareDefinition(const SystemDefinition& system, 
 const FirmwareDefinition* ResolveFirmwareProfile(const SystemDefinition& system)
 {
   return system.bios_profile.empty() ? nullptr : GetFirmwareDefinition(system, system.bios_profile);
+}
+
+std::span<const FirmwareDefinition> GetDeviceFirmware()
+{
+  EnsureLoaded();
+  return s_device_firmware;
+}
+
+const FirmwareDefinition* GetDeviceFirmware(std::string_view id)
+{
+  for (const FirmwareDefinition& firmware : s_device_firmware)
+  {
+    if (StringUtil::EqualNoCase(firmware.id, id))
+      return &firmware;
+  }
+  return nullptr;
+}
+
+bool GameUsesFirmware(const GameDefinition& game, const FirmwareDefinition& firmware)
+{
+  if (firmware.game_property.empty())
+    return false;
+
+  const std::string_view value = firmware.game_value.empty() ? firmware.id : firmware.game_value;
+  for (const Property& property : game.properties)
+  {
+    if (property.name != firmware.game_property)
+      continue;
+
+    for (const std::string_view token : StringUtil::SplitString(property.value, ',', true))
+    {
+      if (StringUtil::EqualNoCase(StringUtil::StripWhitespace(token), value))
+        return true;
+    }
+  }
+  return false;
+}
+
+std::vector<const FirmwareDefinition*> GetGameFirmware(const GameDefinition& game)
+{
+  std::vector<const FirmwareDefinition*> result;
+  const SystemDefinition* const system = GetSystem(game.system_id);
+  if (!system)
+    return result;
+
+  const FirmwareDefinition* const bios = ResolveFirmwareProfile(*system);
+  if (bios)
+    result.push_back(bios);
+  for (const FirmwareDefinition& firmware : system->firmware)
+  {
+    if (&firmware != bios && GameUsesFirmware(game, firmware))
+      result.push_back(&firmware);
+  }
+  for (const FirmwareDefinition& firmware : s_device_firmware)
+  {
+    if (GameUsesFirmware(game, firmware))
+      result.push_back(&firmware);
+  }
+  return result;
 }
 
 bool IsArchivePath(std::string_view path)

@@ -62,6 +62,16 @@ In this example, `tekken.zip` is the physical parent archive and `tekkenac` is t
 
 Run `ArcadeDuck.exe -help` for the built-in option list. See the [Command-Line Launching guide](https://stilljc.github.io/ArcadeDuck-Site/docs/command-line/) for split/merged ROM-set details, supported hardware, and the complete option reference.
 
+## ROM Manager DAT Files
+
+**Tools > Generate DAT File...** writes DAT files for ClrMamePro, RomVault, RomCenter and other ROM managers, with BIOS and device firmware in their own sets. The same files can be written from the command line:
+
+```powershell
+ArcadeDuck.exe -exportdat "D:\DATs\ArcadeDuck-All.dat"
+```
+
+Rebuild into a new, empty folder rather than your existing collection. See the [DAT export guide](docs/dat-export.md) for every option.
+
 ## MAME Cheats
 
 ArcadeDuck supports native **MAME XML cheats**. Cheat files are not bundled with ArcadeDuck; supply your own compatible MAME-format files in the `cheats` folder beside ArcadeDuck.

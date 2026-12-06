@@ -22,6 +22,12 @@ systems:
       systemRAM: "0x200000"
       storageController: "NCR53CF96"
       storageBus: "SCSI"
+    bios:
+      archive: "konamigv.zip"
+      romRegions:
+        - { id: "maincpu:rom", size: 0x80000, width: 32, endianness: "little" }
+      roms:
+        - { role: "maincpu_rom_001", region: "maincpu:rom", name: "999a01.7e", size: 0x80000, crc32: "0xad498d2d", sha1: "02a82a2fe1fba0404517c3602324bfa64e23e478" }
 
   konami_gq:
     name: "Konami GQ"
@@ -82,24 +88,36 @@ systems:
     deviceFirmware:
       k573_dio:
         archive: "k573_dio.zip"
+        description: "Konami System 573 Digital I/O board firmware"
+        gameProperty: "subBoards"
+        optional: true
         romRegions:
           - { id: "digital_id", size: 0x8, width: 8, endianness: "native" }
         roms:
           - { role: "digital_id_001", region: "digital_id", name: "digital-id.bin", size: 0x8, crc32: "0x2b977f4d", sha1: "2b108a56653f91cb3351718c45dfcf979bc35ef1" }
       k573_kara:
         archive: "k573kara.zip"
+        description: "Konami System 573 karaoke board firmware"
+        gameProperty: "subBoards"
+        optional: true
         romRegions:
           - { id: "digital_id", size: 0x8, width: 8, endianness: "native" }
         roms:
           - { role: "digital_id_001", region: "digital_id", name: "digital-id.bin", size: 0x8, crc32: "0x2b977f4d", sha1: "2b108a56653f91cb3351718c45dfcf979bc35ef1" }
       k573_mcr:
         archive: "k573mcr.zip"
+        description: "Konami System 573 memory card reader firmware"
+        gameProperty: "subBoards"
+        optional: true
         romRegions:
           - { id: "tmpr3904", size: 0x80000, width: 8, endianness: "native" }
         roms:
           - { role: "tmpr3904_001", region: "tmpr3904", name: "885a01.bin", size: 0x80000, crc32: "0xe22d093f", sha1: "927f62f63b5caa7899392decacd12fea0e6fdbea" }
       k573_msu:
         archive: "k573msu.zip"
+        description: "Konami System 573 multisession unit firmware"
+        gameProperty: "subBoards"
+        optional: true
         romRegions:
           - { id: "tmpr3927", size: 0x80000, width: 8, endianness: "native" }
           - { id: "m48t58y", size: 0x2000, width: 8, endianness: "native" }
@@ -108,6 +126,9 @@ systems:
           - { role: "m48t58y_001", region: "m48t58y", name: "m48t58y.6t", size: 0x2000, crc32: "0x609ef020", sha1: "71b87c8b25b9613b4d4511c53d0a3a3aacf1499d" }
       k573_npu:
         archive: "k573npu.zip"
+        description: "Konami System 573 network PCB unit firmware"
+        gameProperty: "subBoards"
+        optional: true
         romRegions:
           - { id: "npu_flash", size: 0x80000, width: 16, endianness: "little" }
         roms:
@@ -315,6 +336,7 @@ systems:
       archivePolicy: "complete_non_merged"
     bios:
       archive: "coh3002t.zip"
+      description: "Taito G-Net BIOS (COH-3002T)"
       romRegions:
         - { id: "maincpu:rom", size: 0x80000, width: 32, endianness: "little" }
         - { id: "cat702_1", size: 0x8, width: 8, endianness: "native" }
@@ -348,6 +370,7 @@ systems:
       archivePolicy: "complete_non_merged"
     bios:
       archive: "coh1002t.zip"
+      description: "Taito G-Net BIOS (COH-1002T)"
       romRegions:
         - { id: "maincpu:rom", size: 0x80000, width: 32, endianness: "little" }
         - { id: "cat702_1", size: 0x8, width: 8, endianness: "native" }
@@ -541,6 +564,20 @@ systems:
       undumpedRoms:
         - { role: "upd78081_001", region: "upd78081", name: "78081g503.ic655", size: 0x2000, required: true }
   # END ARCADEDUCK UNIVERSAL SYSTEM CATALOG 20260803
+
+# Peripheral firmware shared by several systems. A game uses an entry when its gameProperty lists gameValue
+# (or the entry id); optional entries are not needed for ordinary gameplay.
+deviceFirmware:
+  namco_cyberlead_led:
+    archive: "namco_cyberlead_led.zip"
+    description: "Namco Cyber Lead LED PCB firmware"
+    gameProperty: "ioBoard"
+    gameValue: "cyberlead"
+    optional: true
+    romRegions:
+      - { id: "flash", size: 0x40000, width: 8, endianness: "native" }
+    roms:
+      - { role: "flash_001", region: "flash", name: "cl1-leda.ic5", size: 0x40000, crc32: "0x5717e05f", sha1: "61d61338e1bb414af32dbdc1e24d54c02fb9196e" }
 
 controlLayouts:
   fbaitmc_stick:
@@ -3116,6 +3153,7 @@ games:
     title: "Dance Dance Revolution 2nd Mix"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Dance"
     year: 1999
     region: "Japan"
     revision: "GN895 VER. JAA"
@@ -3163,6 +3201,7 @@ games:
     parent: "ddr2m"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Dance"
     year: 1999
     region: "Japan"
     revision: "GE885 VER. JAC"
@@ -3212,6 +3251,7 @@ games:
     parent: "ddr2m"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Dance"
     year: 1999
     region: "Japan"
     revision: "GE885 VER. JAB"
@@ -3262,6 +3302,7 @@ games:
     parent: "ddr2m"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Dance"
     year: 1999
     region: "Japan"
     revision: "GE885 VER. JAA"
@@ -3311,6 +3352,7 @@ games:
     parent: "ddr2m"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Dance"
     year: 1999
     region: "Japan"
     revision: "GE892 VER. JAA"
@@ -3360,6 +3402,7 @@ games:
     parent: "ddr2m"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Dance"
     year: 1999
     region: "Japan"
     revision: "GE896 VER. JAA"
@@ -3410,6 +3453,7 @@ games:
     parent: "ddr2m"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Dance"
     year: 1999
     region: "Japan"
     revision: "GE984 VER. JAA"
@@ -3460,6 +3504,7 @@ games:
     title: "Dance Dance Revolution 3rd Mix - Ver.Korea2"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Dance"
     year: 2000
     region: "Korea"
     revision: "GN887 VER. KBA"
@@ -3515,6 +3560,7 @@ games:
     parent: "ddr3mk"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Dance"
     year: 2000
     region: "Korea"
     revision: "GN887 VER. KAA"
@@ -3570,6 +3616,7 @@ games:
     parent: "ddr3mk"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Dance"
     year: 1999
     region: "Asia"
     revision: "GN887 VER. AAA"
@@ -3625,6 +3672,7 @@ games:
     parent: "ddr3mk"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Dance"
     year: 1999
     region: "Japan"
     revision: "GN887 VER. JAA"
@@ -3679,6 +3727,7 @@ games:
     title: "Dance Dance Revolution 3rd Mix Plus"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Dance"
     year: 2000
     region: "Japan"
     revision: "G*A22 VER. JAA"
@@ -3733,6 +3782,7 @@ games:
     title: "Dance Dance Revolution 4th Mix"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Dance"
     year: 2000
     region: "Asia"
     revision: "G*A33 VER. AAA"
@@ -3788,6 +3838,7 @@ games:
     parent: "ddr4m"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Dance"
     year: 2000
     region: "Japan"
     revision: "G*A33 VER. JAA"
@@ -3842,6 +3893,7 @@ games:
     title: "Dance Dance Revolution 4th Mix Plus"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Dance"
     year: 2000
     region: "Japan"
     revision: "G*A34 VER. JAA"
@@ -3898,6 +3950,7 @@ games:
     title: "Dance Dance Revolution 4th Mix Plus Solo"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Dance"
     year: 2000
     region: "Japan"
     revision: "G*A34 VER. JBA"
@@ -3953,6 +4006,7 @@ games:
     title: "Dance Dance Revolution 4th Mix Solo"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Dance"
     year: 2000
     region: "Asia"
     revision: "G*A33 VER. ABA"
@@ -4007,6 +4061,7 @@ games:
     parent: "ddr4ms"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Dance"
     year: 2000
     region: "Japan"
     revision: "G*A33 VER. JBA"
@@ -4060,6 +4115,7 @@ games:
     title: "Dance Dance Revolution 5th Mix"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Dance"
     year: 2001
     region: "Japan"
     revision: "G*A27 VER. JAA"
@@ -4109,6 +4165,7 @@ games:
     title: "Dance Dance Revolution Extreme"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Dance"
     year: 2002
     region: "Japan"
     revision: "G*C36 VER. JAA"
@@ -4158,6 +4215,7 @@ games:
     title: "Dance Dance Revolution Karaoke Mix"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Dance"
     year: 1999
     region: "Japan"
     revision: "GQ921 VER. JBB"
@@ -4202,6 +4260,7 @@ games:
     title: "Dance Dance Revolution Karaoke Mix 2"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Dance"
     year: 2000
     region: "Japan"
     revision: "GQ947 VER. JAA"
@@ -4246,6 +4305,7 @@ games:
     title: "DDRMAX - Dance Dance Revolution 6th Mix"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Dance"
     year: 2001
     region: "Japan"
     revision: "G*B19 VER. JAA"
@@ -4295,6 +4355,7 @@ games:
     title: "DDRMAX2 - Dance Dance Revolution 7th Mix"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Dance"
     year: 2002
     region: "Japan"
     revision: "G*B20 VER. JAA"
@@ -4344,6 +4405,7 @@ games:
     title: "Dance Dance Revolution Solo 2000"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Dance"
     year: 1999
     region: "Asia"
     revision: "GC905 VER. AAA"
@@ -4397,6 +4459,7 @@ games:
     parent: "ddrs2k"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Dance"
     year: 1999
     region: "Japan"
     revision: "GC905 VER. JAA"
@@ -4449,6 +4512,7 @@ games:
     title: "Dance Dance Revolution Solo Bass Mix"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Dance"
     year: 1999
     region: "Japan"
     revision: "GQ894 VER. JAA"
@@ -4496,6 +4560,7 @@ games:
     title: "Dance Dance Revolution USA"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Dance"
     year: 2000
     region: "USA"
     revision: "G*A44 VER. UAA"
@@ -4544,6 +4609,7 @@ games:
     title: "Dance Maniax 2nd Mix"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Dance"
     year: 2000
     region: "Japan"
     revision: "G*A39 VER. JAA"
@@ -4592,6 +4658,7 @@ games:
     title: "Dance Maniax 2nd Mix Append J-Paradise"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Dance"
     year: 2001
     region: "Japan"
     revision: "G*A38 VER. JAA"
@@ -4644,6 +4711,7 @@ games:
     title: "Dance Freaks"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Dance"
     year: 2000
     region: "Korea"
     revision: "G*874 VER. KAA"
@@ -4693,6 +4761,7 @@ games:
     parent: "dncfrks"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Dance"
     year: 2000
     region: "Japan"
     revision: "G*874 VER. JAA"
@@ -4742,6 +4811,7 @@ games:
     parent: "dncfrks"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Dance"
     year: 2000
     region: "Asia"
     revision: "G*874 VER. AAA"
@@ -4790,6 +4860,7 @@ games:
     title: "Dancing Stage Euro Mix"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Dance"
     year: 2000
     region: "Europe"
     revision: "G*936 VER. EAA"
@@ -4838,6 +4909,7 @@ games:
     title: "Dancing Stage Euro Mix 2"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Dance"
     year: 2002
     region: "Europe"
     revision: "G*C23 VER. EAA"
@@ -4888,6 +4960,7 @@ games:
     title: "Dancing Stage featuring Dreams Come True"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Dance"
     year: 1999
     region: "Japan"
     revision: "GC910 VER. JCA"
@@ -4944,6 +5017,7 @@ games:
     parent: "dsfdct"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Dance"
     year: 1999
     region: "Japan"
     revision: "GC910 VER. JAA"
@@ -4999,6 +5073,7 @@ games:
     title: "Dancing Stage Featuring Disney's Rave"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Dance"
     year: 2000
     region: "Japan"
     revision: "GCA37JAA"
@@ -5052,6 +5127,7 @@ games:
     title: "Dancing Stage featuring TRUE KiSS DESTiNATiON"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Dance"
     year: 1999
     region: "Japan"
     revision: "G*884 VER. JAA"
@@ -5100,6 +5176,7 @@ games:
     title: "Dancing Stage - Internet Ranking Ver"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Dance"
     year: 1999
     region: "Europe"
     revision: "GC845 VER. EBA"
@@ -5149,6 +5226,7 @@ games:
     parent: "dstage"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Dance"
     year: 1999
     region: "Europe"
     revision: "GN845 VER. EAA"
@@ -5196,6 +5274,7 @@ games:
     parent: "dstage"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Dance"
     year: 1999
     region: "USA"
     revision: "GN845 VER. UAA"
@@ -5243,6 +5322,7 @@ games:
     parent: "dstage"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Dance"
     year: 1998
     region: "Japan"
     revision: "GC845 VER. JBA"
@@ -5290,6 +5370,7 @@ games:
     parent: "dstage"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Dance"
     year: 1998
     region: "Japan"
     revision: "GC845 VER. JAA"
@@ -5355,6 +5436,7 @@ games:
     parent: "dstage"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Dance"
     year: 1998
     region: "Japan"
     revision: "GC845 VER. JAB"
@@ -5422,6 +5504,7 @@ games:
     parent: "dstage"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Dance"
     year: 1999
     region: "Asia"
     revision: "GN845 VER. AAA"
@@ -6609,6 +6692,7 @@ games:
     title: "Guitar Freaks 10th Mix"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Guitar"
     year: 2003
     region: "Japan"
     revision: "G*D10 VER. JAB"
@@ -6662,6 +6746,7 @@ games:
     parent: "gtfrk10m"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Guitar"
     year: 2003
     region: "Japan"
     revision: "G*D10 VER. JAA"
@@ -6713,6 +6798,7 @@ games:
     title: "Guitar Freaks 11th Mix"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Guitar"
     year: 2004
     region: "Japan"
     revision: "G*D39 VER. JAA"
@@ -6764,6 +6850,7 @@ games:
     title: "Guitar Freaks 2nd Mix Ver 1.01"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Guitar"
     year: 1999
     region: "Japan"
     revision: "GQ883 VER. JAD"
@@ -6816,6 +6903,7 @@ games:
     parent: "gtrfrk2m"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Guitar"
     year: 1999
     region: "Europe"
     revision: "GQ883 VER. EAA"
@@ -6868,6 +6956,7 @@ games:
     parent: "gtrfrk2m"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Guitar"
     year: 1999
     region: "USA"
     revision: "GQ883 VER. UAA"
@@ -6920,6 +7009,7 @@ games:
     parent: "gtrfrk2m"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Guitar"
     year: 1999
     region: "Japan"
     revision: "GQ883 VER. JAA"
@@ -6972,6 +7062,7 @@ games:
     parent: "gtrfrk2m"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Guitar"
     year: 1999
     region: "Korea"
     revision: "GQ883 VER. KAA"
@@ -7024,6 +7115,7 @@ games:
     parent: "gtrfrk2m"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Guitar"
     year: 1999
     region: "Asia"
     revision: "GQ883 VER. AAA"
@@ -7076,6 +7168,7 @@ games:
     parent: "gtrfrk2m"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Guitar"
     year: 1999
     region: "Japan"
     revision: "GE929 VER. JAA"
@@ -7129,6 +7222,7 @@ games:
     parent: "gtrfrk2m"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Guitar"
     year: 1999
     region: "Japan"
     revision: "GC929 VER. JBB"
@@ -7180,6 +7274,7 @@ games:
     title: "Guitar Freaks 3rd Mix"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Guitar"
     year: 2000
     region: "Japan"
     revision: "GE949 VER. JAC"
@@ -7239,6 +7334,7 @@ games:
     parent: "gtrfrk3m"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Guitar"
     year: 2000
     region: "Japan"
     revision: "GE949 VER. JAB"
@@ -7296,6 +7392,7 @@ games:
     parent: "gtrfrk3m"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Guitar"
     year: 2000
     revision: "949JAZ02"
     boardCode: "949JAZ02"
@@ -7344,6 +7441,7 @@ games:
     title: "Guitar Freaks 4th Mix"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Guitar"
     year: 2000
     region: "Japan"
     revision: "G*A24 VER. JAA"
@@ -7400,6 +7498,7 @@ games:
     title: "Guitar Freaks 5th Mix"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Guitar"
     year: 2001
     region: "Japan"
     revision: "G*A26 VER. JAA"
@@ -7454,6 +7553,7 @@ games:
     parent: "gtrfrk5m"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Guitar"
     year: 2001
     region: "Asia"
     revision: "G*A26 VER. AAA"
@@ -7507,6 +7607,7 @@ games:
     title: "Guitar Freaks 6th Mix"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Guitar"
     year: 2001
     region: "Japan"
     revision: "G*B06 VER. JAA"
@@ -7556,6 +7657,7 @@ games:
     title: "Guitar Freaks 7th Mix"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Guitar"
     year: 2001
     region: "Japan"
     revision: "G*B17 VER. JAA"
@@ -7609,6 +7711,7 @@ games:
     title: "Guitar Freaks 8th Mix power-up ver."
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Guitar"
     year: 2002
     region: "Japan"
     revision: "G*C08 VER. JBA"
@@ -7663,6 +7766,7 @@ games:
     parent: "gtrfrk8m"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Guitar"
     year: 2002
     region: "Japan"
     revision: "G*C08 VER. JAA"
@@ -7716,6 +7820,7 @@ games:
     title: "Guitar Freaks 9th Mix"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Guitar"
     year: 2003
     region: "Japan"
     revision: "G*C39 VER. JAA"
@@ -7765,6 +7870,7 @@ games:
     title: "Guitar Freaks Ver 1.01"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Guitar"
     year: 1999
     region: "Europe"
     revision: "GQ886 VER. EAD"
@@ -7812,6 +7918,7 @@ games:
     parent: "gtrfrks"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Guitar"
     year: 1999
     region: "USA"
     revision: "GQ886 VER. UAD"
@@ -7859,6 +7966,7 @@ games:
     parent: "gtrfrks"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Guitar"
     year: 1999
     region: "Japan"
     revision: "GQ886 VER. JAD"
@@ -7906,6 +8014,7 @@ games:
     parent: "gtrfrks"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Guitar"
     year: 1999
     region: "Asia"
     revision: "GQ886 VER. AAD"
@@ -7953,6 +8062,7 @@ games:
     parent: "gtrfrks"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Guitar"
     year: 1999
     region: "Europe"
     revision: "GQ886 VER. EAC"
@@ -8000,6 +8110,7 @@ games:
     parent: "gtrfrks"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Guitar"
     year: 1999
     region: "USA"
     revision: "GQ886 VER. UAC"
@@ -8047,6 +8158,7 @@ games:
     parent: "gtrfrks"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Guitar"
     year: 1999
     region: "Japan"
     revision: "GQ886 VER. JAC"
@@ -8094,6 +8206,7 @@ games:
     parent: "gtrfrks"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Guitar"
     year: 1999
     region: "Asia"
     revision: "GQ886 VER. AAC"
@@ -8141,6 +8254,7 @@ games:
     parent: "gtrfrks"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Guitar"
     year: 1999
     region: "Europe"
     revision: "GQ886 VER. EAA"
@@ -8188,6 +8302,7 @@ games:
     parent: "gtrfrks"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Guitar"
     year: 1999
     region: "USA"
     revision: "GQ886 VER. UAA"
@@ -8235,6 +8350,7 @@ games:
     parent: "gtrfrks"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Guitar"
     year: 1999
     region: "Japan"
     revision: "GQ886 VER. JAA"
@@ -8282,6 +8398,7 @@ games:
     parent: "gtrfrks"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Guitar"
     year: 1999
     region: "Asia"
     revision: "GQ886 VER. AAA"
@@ -9237,6 +9354,7 @@ games:
     title: "Mambo A Go-Go"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Percussion"
     year: 2001
     region: "Japan"
     revision: "GQA40 VER. JAB"
@@ -9286,6 +9404,7 @@ games:
     parent: "mamboagg"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Percussion"
     year: 2001
     region: "Rental"
     revision: "GQA40 VER. JRB, Rental"
@@ -9334,6 +9453,7 @@ games:
     title: "Martial Beat"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Action"
     year: 2002
     region: "Japan"
     revision: "G*B47 VER. JBA"
@@ -9384,6 +9504,7 @@ games:
     parent: "mrtlbeat"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Action"
     year: 2002
     region: "Japan"
     revision: "G*B47 VER. JAB"
@@ -9433,6 +9554,7 @@ games:
     title: "Percussion Freaks"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Drums"
     year: 1999
     region: "Europe"
     revision: "GQ881 VER. EAB"
@@ -9487,6 +9609,7 @@ games:
     parent: "pcnfrk"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Drums"
     year: 1999
     region: "Asia"
     revision: "GQ881 VER. AAB"
@@ -9541,6 +9664,7 @@ games:
     parent: "pcnfrk"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Drums"
     year: 1999
     region: "Korea"
     revision: "GQ881 VER. KAB"
@@ -9595,6 +9719,7 @@ games:
     parent: "pcnfrk"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Drums"
     year: 1999
     region: "USA"
     revision: "GQ881 VER. UAB"
@@ -9649,6 +9774,7 @@ games:
     parent: "pcnfrk"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Drums"
     year: 1999
     region: "Japan"
     revision: "GQ881 VER. JAD"
@@ -9703,6 +9829,7 @@ games:
     parent: "pcnfrk"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Drums"
     year: 1999
     region: "Japan"
     revision: "GQ881 VER. JAD ALT CD"
@@ -9757,6 +9884,7 @@ games:
     title: "Percussion Freaks 10th Mix"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Drums"
     year: 2004
     region: "Asia"
     revision: "G*D40 VER. AAA"
@@ -9809,6 +9937,7 @@ games:
     parent: "pcnfrk10m"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Drums"
     year: 2004
     region: "Japan"
     revision: "G*D40 VER. JAA"
@@ -9858,6 +9987,7 @@ games:
     title: "Percussion Freaks 2nd Mix"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Drums"
     year: 2000
     region: "Asia"
     revision: "GE912 VER. AAA"
@@ -9913,6 +10043,7 @@ games:
     parent: "pcnfrk2m"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Drums"
     year: 2000
     region: "Korea"
     revision: "GE912 VER. KAA"
@@ -9968,6 +10099,7 @@ games:
     parent: "pcnfrk2m"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Drums"
     year: 1999
     region: "Japan"
     revision: "GE912 VER. JAB"
@@ -10023,6 +10155,7 @@ games:
     parent: "pcnfrk2m"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Drums"
     year: 1999
     region: "Japan"
     revision: "GE912 VER. JAB"
@@ -10079,6 +10212,7 @@ games:
     title: "Percussion Freaks 3rd Mix"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Drums"
     year: 2000
     region: "Asia"
     revision: "G*A23 VER. AAA"
@@ -10134,6 +10268,7 @@ games:
     parent: "pcnfrk3m"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Drums"
     year: 2000
     region: "Korea"
     revision: "G*A23 VER. KAA"
@@ -10189,6 +10324,7 @@ games:
     parent: "pcnfrk3m"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Drums"
     year: 2000
     region: "Japan"
     revision: "G*A23 VER. JAA"
@@ -10243,6 +10379,7 @@ games:
     title: "Percussion Freaks 4th Mix"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Drums"
     year: 2001
     region: "Asia"
     revision: "G*A25 VER. AAA"
@@ -10296,6 +10433,7 @@ games:
     parent: "pcnfrk4m"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Drums"
     year: 2001
     region: "Korea"
     revision: "G*A25 VER. KAA"
@@ -10344,6 +10482,7 @@ games:
     parent: "pcnfrk4m"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Drums"
     year: 2001
     region: "Japan"
     revision: "G*A25 VER. JAA"
@@ -10396,6 +10535,7 @@ games:
     title: "Percussion Freaks 5th Mix"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Drums"
     year: 2001
     region: "Asia"
     revision: "G*B05 VER. AAA"
@@ -10444,6 +10584,7 @@ games:
     parent: "pcnfrk5m"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Drums"
     year: 2001
     region: "Korea"
     revision: "G*B05 VER. KAA"
@@ -10492,6 +10633,7 @@ games:
     parent: "pcnfrk5m"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Drums"
     year: 2001
     region: "Japan"
     revision: "G*B05 VER. JAA"
@@ -10540,6 +10682,7 @@ games:
     title: "Percussion Freaks 6th Mix"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Drums"
     year: 2001
     region: "Asia"
     revision: "G*B16 VER. AAA"
@@ -10593,6 +10736,7 @@ games:
     parent: "pcnfrk6m"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Drums"
     year: 2001
     region: "Japan"
     revision: "G*B16 VER. JAA"
@@ -10645,6 +10789,7 @@ games:
     title: "Percussion Freaks 7th Mix"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Drums"
     year: 2002
     region: "Asia"
     revision: "G*C07 VER. AAA"
@@ -10697,6 +10842,7 @@ games:
     parent: "pcnfrk7m"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Drums"
     year: 2002
     region: "Japan"
     revision: "G*C07 VER. JBA"
@@ -10750,6 +10896,7 @@ games:
     parent: "pcnfrk7m"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Drums"
     year: 2002
     region: "Japan"
     revision: "G*C07 VER. JAA"
@@ -10802,6 +10949,7 @@ games:
     title: "Percussion Freaks 8th Mix"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Drums"
     year: 2003
     region: "Asia"
     revision: "G*C38 VER. AAA"
@@ -10850,6 +10998,7 @@ games:
     parent: "pcnfrk8m"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Drums"
     year: 2003
     region: "Japan"
     revision: "G*C38 VER. JAA"
@@ -10898,6 +11047,7 @@ games:
     title: "Percussion Freaks 9th Mix"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Drums"
     year: 2003
     region: "Asia"
     revision: "G*D09 VER. AAA"
@@ -10947,6 +11097,7 @@ games:
     parent: "pcnfrk9m"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Drums"
     year: 2003
     region: "Japan"
     revision: "G*D09 VER. JAB"
@@ -10998,6 +11149,7 @@ games:
     parent: "pcnfrk9m"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Rhythm / Drums"
     year: 2003
     region: "Japan"
     revision: "G*D09 VER. JAA"
@@ -11193,6 +11345,7 @@ games:
     title: "Step Champ"
     system: "konami_system573"
     manufacturer: "Konami"
+    genre: "Party / Mini-Games"
     year: 1999
     region: "Japan"
     revision: "GQ930 VER. JA"
@@ -11435,6 +11588,7 @@ games:
     title: "beatmania IIDX"
     system: "konami_twinkle"
     manufacturer: "Konami"
+    genre: "Rhythm / DJ"
     year: 1999
     region: "Japan"
     revision: "863 JAB"
@@ -11475,6 +11629,7 @@ games:
     parent: "bmiidx"
     system: "konami_twinkle"
     manufacturer: "Konami"
+    genre: "Rhythm / DJ"
     year: 1999
     region: "Japan"
     revision: "863 JAA"
@@ -11514,6 +11669,7 @@ games:
     title: "beatmania IIDX 2nd style"
     system: "konami_twinkle"
     manufacturer: "Konami"
+    genre: "Rhythm / DJ"
     year: 1999
     region: "Japan"
     revision: "GC985 JAA"
@@ -11553,6 +11709,7 @@ games:
     title: "beatmania IIDX 3rd style"
     system: "konami_twinkle"
     manufacturer: "Konami"
+    genre: "Rhythm / DJ"
     year: 2000
     region: "Japan"
     revision: "GC992 JAC"
@@ -11593,6 +11750,7 @@ games:
     parent: "bmiidx3"
     system: "konami_twinkle"
     manufacturer: "Konami"
+    genre: "Rhythm / DJ"
     year: 2000
     region: "Japan"
     revision: "GC992 JAB"
@@ -11633,6 +11791,7 @@ games:
     parent: "bmiidx3"
     system: "konami_twinkle"
     manufacturer: "Konami"
+    genre: "Rhythm / DJ"
     year: 2000
     region: "Japan"
     revision: "GC992 JAA"
@@ -11672,6 +11831,7 @@ games:
     title: "beatmania IIDX 4th style"
     system: "konami_twinkle"
     manufacturer: "Konami"
+    genre: "Rhythm / DJ"
     year: 2000
     region: "Japan"
     revision: "GCA03 JAA"
@@ -11711,6 +11871,7 @@ games:
     title: "beatmania IIDX 5th style"
     system: "konami_twinkle"
     manufacturer: "Konami"
+    genre: "Rhythm / DJ"
     year: 2001
     region: "Japan"
     revision: "GCA17 JAA"
@@ -11750,6 +11911,7 @@ games:
     title: "beatmania IIDX 6th style"
     system: "konami_twinkle"
     manufacturer: "Konami"
+    genre: "Rhythm / DJ"
     year: 2001
     region: "USA"
     revision: "GCB4U JAB"
@@ -11790,6 +11952,7 @@ games:
     parent: "bmiidx6"
     system: "konami_twinkle"
     manufacturer: "Konami"
+    genre: "Rhythm / DJ"
     year: 2001
     region: "USA"
     revision: "GCB4U JAA"
@@ -11829,6 +11992,7 @@ games:
     title: "beatmania IIDX 7th style"
     system: "konami_twinkle"
     manufacturer: "Konami"
+    genre: "Rhythm / DJ"
     year: 2002
     region: "Japan"
     revision: "GCB44 JAB"
@@ -11869,6 +12033,7 @@ games:
     parent: "bmiidx7"
     system: "konami_twinkle"
     manufacturer: "Konami"
+    genre: "Rhythm / DJ"
     year: 2002
     region: "Japan"
     revision: "GCB44 JAA"
@@ -11908,6 +12073,7 @@ games:
     title: "beatmania IIDX 8th style"
     system: "konami_twinkle"
     manufacturer: "Konami"
+    genre: "Rhythm / DJ"
     year: 2002
     region: "Japan"
     revision: "GCC44 JAA"
@@ -11947,6 +12113,7 @@ games:
     title: "beatmania IIDX with DDR 2nd Club Version"
     system: "konami_twinkle"
     manufacturer: "Konami"
+    genre: "Rhythm / DJ"
     year: 1999
     region: "Japan"
     revision: "896 JAB"
@@ -11988,6 +12155,7 @@ games:
     parent: "bmiidxc"
     system: "konami_twinkle"
     manufacturer: "Konami"
+    genre: "Rhythm / DJ"
     year: 1999
     region: "Japan"
     revision: "896 JAA"
@@ -12028,6 +12196,7 @@ games:
     title: "beatmania IIDX Substream with DDR 2nd Club Version 2"
     system: "konami_twinkle"
     manufacturer: "Konami"
+    genre: "Rhythm / DJ"
     year: 1999
     revision: "984 A01 BM"
     boardCode: "984"
@@ -12067,6 +12236,7 @@ games:
     title: "beatmania IIDX Substream"
     system: "konami_twinkle"
     manufacturer: "Konami"
+    genre: "Rhythm / DJ"
     year: 1999
     region: "Japan"
     revision: "983 JAA"
@@ -12107,6 +12277,7 @@ games:
     parent: "bmiidxs"
     system: "konami_twinkle"
     manufacturer: "Konami"
+    genre: "Rhythm / DJ"
     year: 1999
     region: "Asia"
     revision: "983-AA JAA"
@@ -13676,6 +13847,7 @@ games:
     title: "Taiko no Tatsujin 2"
     system: "namco_system10"
     manufacturer: "Namco"
+    genre: "Rhythm / Drums"
     year: 2001
     region: "Japan"
     revision: "Japan, TK21 Ver.C"
@@ -13717,6 +13889,7 @@ games:
     title: "Taiko no Tatsujin 3"
     system: "namco_system10"
     manufacturer: "Namco"
+    genre: "Rhythm / Drums"
     year: 2002
     region: "Japan"
     revision: "Japan, TK31 Ver.A"
@@ -13758,6 +13931,7 @@ games:
     title: "Taiko no Tatsujin 4"
     system: "namco_system10"
     manufacturer: "Namco"
+    genre: "Rhythm / Drums"
     year: 2002
     region: "Japan"
     revision: "Japan, TK41 Ver.A"
@@ -13799,6 +13973,7 @@ games:
     title: "Taiko no Tatsujin 5"
     system: "namco_system10"
     manufacturer: "Namco"
+    genre: "Rhythm / Drums"
     year: 2003
     region: "Japan"
     revision: "Japan, TK51 Ver.A"
@@ -13840,6 +14015,7 @@ games:
     title: "Taiko no Tatsujin 6"
     system: "namco_system10"
     manufacturer: "Namco"
+    genre: "Rhythm / Drums"
     year: 2004
     region: "Japan"
     revision: "Japan, TK61 Ver.A"
@@ -13881,6 +14057,7 @@ games:
     title: "Taiko no Tatsujin RT: Nippon no Kokoro"
     system: "namco_system10"
     manufacturer: "Namco"
+    genre: "Rhythm / Drums"
     year: 2004
     region: "Japan"
     revision: "Japan, TKN1 Ver.A"
@@ -16915,6 +17092,7 @@ games:
     title: "Quest for Fame"
     system: "namco_system12"
     manufacturer: "Virtual Music / Namco"
+    genre: "Rhythm / Guitar"
     year: 1999
     region: "Japan"
     revision: "QF2/VER.A"
@@ -18517,6 +18695,7 @@ games:
     title: "Um Jammer Lammy NOW!"
     system: "namco_system12"
     manufacturer: "Namco"
+    genre: "Rhythm / Music"
     year: 1999
     region: "Japan"
     revision: "UL1/VER.A"
@@ -22222,6 +22401,7 @@ games:
     manufacturer: "CyberFront"
     year: 2003
     region: "Japan"
+    revision: "V2.04JA"
     hardwareProfile: "coh3002t"
     cpuClockPercent: 148
     setFormat: "non_merged"
@@ -22250,6 +22430,7 @@ games:
     manufacturer: "CyberFront"
     year: 2003
     region: "Japan"
+    revision: "V2.04JC"
     hardwareProfile: "coh3002t"
     cpuClockPercent: 148
     setFormat: "non_merged"
@@ -22496,6 +22677,7 @@ games:
     manufacturer: "Taito"
     year: 1998
     region: "Japan"
+    revision: "V2.03O"
     hardwareProfile: "coh3002t"
     cpuClockPercent: 148
     setFormat: "non_merged"
@@ -22524,6 +22706,7 @@ games:
     manufacturer: "Taito"
     year: 1998
     region: "Japan"
+    revision: "V2.03J"
     hardwareProfile: "coh3002t"
     cpuClockPercent: 148
     setFormat: "non_merged"
@@ -22825,6 +23008,7 @@ games:
     manufacturer: "Success"
     year: 2003
     region: "Japan"
+    revision: "V2.05J"
     hardwareProfile: "coh3002t"
     cpuClockPercent: 148
     setFormat: "non_merged"
@@ -22854,6 +23038,7 @@ games:
     manufacturer: "Success"
     year: 2001
     region: "Japan"
+    revision: "V2.03J"
     hardwareProfile: "coh3002t"
     cpuClockPercent: 148
     setFormat: "non_merged"
@@ -23181,6 +23366,7 @@ games:
     title: "Bust a Move 2 - Dance Tengoku Mix"
     system: "eighting_raizing_zn1"
     manufacturer: "Metro / Enix / Namco"
+    genre: "Rhythm / Dance"
     year: 1999
     region: "Japan"
     revision: "HDD Japanese ROM ver. 1999/07/17 10:00:00"
@@ -23235,6 +23421,7 @@ games:
     parent: "bam2"
     system: "eighting_raizing_zn1"
     manufacturer: "Metro / Enix / Namco"
+    genre: "Rhythm / Dance"
     year: 1999
     region: "Japan"
     revision: "CDROM Japanese ROM ver. 1999/07/17 10:00:00"

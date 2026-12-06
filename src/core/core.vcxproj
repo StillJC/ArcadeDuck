@@ -4,6 +4,7 @@
   <ItemGroup>
     <ClCompile Include="achievements.cpp" />
     <ClCompile Include="arcade\arcade_control_registry.cpp" />
+    <ClCompile Include="arcade\arcade_dat_exporter.cpp" />
     <ClCompile Include="arcade\arcade_database.cpp" />
     <ClCompile Include="arcade\arcade_input.cpp" />
     <ClCompile Include="arcade\arcade_link.cpp" />
@@ -364,6 +365,7 @@
   <ItemGroup>
     <ClInclude Include="achievements_private.h" />
     <ClInclude Include="arcade\arcade_control_registry.h" />
+    <ClInclude Include="arcade\arcade_dat_exporter.h" />
     <ClInclude Include="arcade\arcade_database.h" />
     <ClInclude Include="arcade\arcade_input.h" />
     <ClInclude Include="arcade\arcade_link.h" />
