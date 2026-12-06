@@ -7186,7 +7186,7 @@ games:
     boardCode: "GE949"
     hardwareProfile: "gtrfrk3m"
     setFormat: "non_merged"
-    status: "not_working"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     supportsSystemLink: true
