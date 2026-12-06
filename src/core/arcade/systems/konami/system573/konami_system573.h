@@ -142,6 +142,8 @@ struct SetPeripherals
   // System Link session of the cabinet link on SIO1 (database "clubLinkVersion" for the beatmania IIDX Club link,
   // "sessionLink" for the Guitar Freaks / DrumMania sessions); empty without one.
   std::string link_session;
+  // Both cabinet speakers are driven from the board's left output (database "cabinetSpeakers: left_mono").
+  bool left_mono_speakers = false;
   DiscImage install_disc;
   DiscImage multisession_disc;
 };
@@ -328,7 +330,8 @@ void MixCDAudioFrame(s16 left, s16 right, s32* output_left, s32* output_right);
 void GenerateAudioFrame(s32* left, s32* right);
 
 // Silences the main board's amplified output (SPU and CD audio) while OUT0's amplifier enable is clear. With a
-// digital I/O board fitted, the cabinet audio leaves through that board and is not affected.
+// digital I/O board fitted, the cabinet audio leaves through that board and is not affected. On sets whose cabinet
+// drives both speakers from the left output, the right output then carries the left at full level.
 void ApplyAmplifierEnable(s32* left, s32* right);
 
 // Memory cards in the GE885 reader's two ports, numbered from 0 (Player 1). The game's [ArcadeSystem573] MemoryCard1

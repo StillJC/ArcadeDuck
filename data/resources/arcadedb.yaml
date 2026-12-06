@@ -2985,6 +2985,7 @@ games:
       gameCassette: "x76f100"
       pcCard1: "flash32"
       inputProfile: "hyperbbc"
+      cabinetSpeakers: "left_mono"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND"
       mameDescription: "Anime Champ (GCA07 VER. JAA)"

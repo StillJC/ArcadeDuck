@@ -3989,6 +3989,16 @@ std::optional<SetPeripherals> LoadPeripherals(std::string_view archive_path, std
   if (game.id == "pnchmn2")
     peripherals.link_session = "punchmania2";
 
+  if (const std::string* speakers = FindGameProperty(game, "cabinetSpeakers"))
+  {
+    if (*speakers != "left_mono")
+    {
+      Error::SetStringFmt(error, "Konami System 573 set '{}' has unknown cabinetSpeakers '{}'.", game.id, *speakers);
+      return std::nullopt;
+    }
+    peripherals.left_mono_speakers = true;
+  }
+
   const auto locate_disc = [&](std::string_view role) {
     DiscImage disc;
     if (const Arcade::Database::MediaDefinition* media = Arcade::Database::GetMediaByRole(game, role))
@@ -5413,6 +5423,11 @@ void ApplyAmplifierEnable(s32* left, s32* right)
     *left = 0;
     *right = 0;
   }
+
+  // NOTE: The cabinet wiring is undocumented. Anime Champ initialises its sound driver in mono mode, which pans every
+  // voice fully left, so a cabinet built for it must feed both speakers from the left output.
+  if (s_runtime.has_value() && s_runtime->peripherals.left_mono_speakers)
+    *right = *left;
 }
 
 [[nodiscard]] static u32 ReadExpansionWindow(u32 width, u32 byte_offset)
