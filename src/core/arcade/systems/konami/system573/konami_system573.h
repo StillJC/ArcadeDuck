@@ -146,6 +146,8 @@ struct SetPeripherals
   bool left_mono_speakers = false;
   DiscImage install_disc;
   DiscImage multisession_disc;
+  // Files the game only opens on its undumped multisession disc (database "multisessionUndumpedFiles").
+  std::vector<std::string> multisession_undumped_files;
 };
 
 enum class EXP1Target : u8

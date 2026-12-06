@@ -9,7 +9,9 @@
 #include <array>
 #include <memory>
 #include <span>
+#include <string>
 #include <string_view>
+#include <vector>
 
 class CDImage;
 class TimingEvent;
@@ -29,6 +31,9 @@ public:
 
   // The disc in the unit's own drive, the source of the files the console asks for.
   void SetDisc(std::unique_ptr<CDImage> disc);
+
+  // Files of an undumped unit disc that the console only opens. Without a disc, an open of one of these completes.
+  void SetUndumpedDiscFiles(std::vector<std::string> names);
 
   void Reset();
 
@@ -133,6 +138,7 @@ private:
   u32 m_generation = 0;
 
   std::unique_ptr<CDImage> m_disc;
+  std::vector<std::string> m_undumped_disc_files;
   std::unique_ptr<TimingEvent> m_poll_event;
 };
 

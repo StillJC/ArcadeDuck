@@ -63,6 +63,7 @@
 #endif
 
 #include "fmt/format.h"
+#include "fmt/ranges.h"
 
 Log_SetChannel(KonamiSystem573);
 
@@ -4021,6 +4022,13 @@ std::optional<SetPeripherals> LoadPeripherals(std::string_view archive_path, std
   peripherals.install_disc = locate_disc("install");
   peripherals.multisession_disc = locate_disc("multisession");
 
+  // Percussion Freaks only checks at boot that this file is on the unit's disc, which was never dumped.
+  if (const std::string* files = FindGameProperty(game, "multisessionUndumpedFiles"))
+  {
+    for (const std::string_view name : StringUtil::SplitString(*files, ',', true))
+      peripherals.multisession_undumped_files.emplace_back(name);
+  }
+
   const std::string* sub_boards = FindGameProperty(game, "subBoards");
   if (!sub_boards)
     return peripherals;
@@ -4938,6 +4946,12 @@ static void InitializeExpansionBoards(RuntimeState& runtime)
           runtime.msu->SetDisc(std::move(media));
         else
           WARNING_LOG("System 573 multisession disc '{}' cannot be opened: {}", disc.name, error.GetDescription());
+      }
+      else if (!runtime.peripherals.multisession_undumped_files.empty())
+      {
+        WARNING_LOG("System 573 multisession unit has no disc; opens of {} complete without it",
+                    fmt::join(runtime.peripherals.multisession_undumped_files, ", "));
+        runtime.msu->SetUndumpedDiscFiles(runtime.peripherals.multisession_undumped_files);
       }
       // NOTE: How the unit drives CTS and DSR is unknown; keep them asserted as on an open port.
       SIO::AttachDevice(&*runtime.msu);

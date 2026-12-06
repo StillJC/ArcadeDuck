@@ -9763,7 +9763,7 @@ games:
     boardCode: "G*D40"
     hardwareProfile: "drmn10m"
     setFormat: "non_merged"
-    status: "not_working"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -9797,6 +9797,7 @@ games:
       machineConfig: "drmn10m"
       gameCassette: "zs01"
       subBoards: "k573_dio,k573_msu"
+      multisessionUndumpedFiles: "AA10.DAT"
       inputProfile: "drmn"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"
@@ -10545,7 +10546,7 @@ games:
     boardCode: "G*B16"
     hardwareProfile: "drmn4m"
     setFormat: "non_merged"
-    status: "not_working"
+    status: "working"
     minPlayers: 1
     maxPlayers: 2
     display: { orientation: "horizontal", aspectNumerator: 4, aspectDenominator: 3, screens: 1 }
@@ -10580,6 +10581,7 @@ games:
       machineConfig: "drmn4m"
       gameCassette: "zs01"
       subBoards: "k573_dio,k573_msu"
+      multisessionUndumpedFiles: "AA06.DAT"
       inputProfile: "drmn"
       stateClass: "ksys573_state"
       emulationFlags: "MACHINE_IMPERFECT_SOUND | MACHINE_NOT_WORKING"

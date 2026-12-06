@@ -266,6 +266,11 @@ void MultisessionUnit::SetDisc(std::unique_ptr<CDImage> disc)
   m_disc = std::move(disc);
 }
 
+void MultisessionUnit::SetUndumpedDiscFiles(std::vector<std::string> names)
+{
+  m_undumped_disc_files = std::move(names);
+}
+
 void MultisessionUnit::Reset()
 {
   m_poll_event->Deactivate();
@@ -610,6 +615,13 @@ u32 MultisessionUnit::OnStreamMessage(u32 node, Session& session, std::span<cons
 // NOTE: The open only completes; the file's contents are not loaded or played.
 bool MultisessionUnit::OpenFile(std::string_view path)
 {
+  if (!m_disc && std::any_of(m_undumped_disc_files.begin(), m_undumped_disc_files.end(),
+                             [path](const std::string& name) { return EqualsIgnoreCase(name, path); }))
+  {
+    VERBOSE_LOG("File '{}' of the undumped disc opened", path);
+    return true;
+  }
+
   const std::optional<u32> size = m_disc ? FindFile(*m_disc, path) : std::nullopt;
   if (!size.has_value() || *size > MAX_FILE_SIZE)
   {
