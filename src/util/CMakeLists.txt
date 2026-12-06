@@ -171,6 +171,9 @@ if(ENABLE_VULKAN OR APPLE)
   # shaderc is loaded dynamically to reduce module loads on startup.
   get_target_property(SHADERC_INCLUDE_DIR Shaderc::shaderc_shared INTERFACE_INCLUDE_DIRECTORIES)
   target_include_directories(util PUBLIC ${SHADERC_INCLUDE_DIR})
+  if(NOT SHADERC_HAS_EXTENDED_API)
+    target_compile_definitions(util PRIVATE "SHADERC_STOCK_API")
+  endif()
 endif()
 
   target_sources(util PRIVATE
@@ -258,6 +261,10 @@ else()
   target_link_libraries(util PRIVATE ${DBUS_LINK_LIBRARIES})
 
   if(LINUX)
+    target_sources(util PRIVATE
+      evdev_raw_input_source.cpp
+      evdev_raw_input_source.h
+    )
     target_link_libraries(util PRIVATE UDEV::UDEV)
   endif()
 endif()

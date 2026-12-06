@@ -161,6 +161,10 @@ scripts\deps\build-dependencies-windows-x64.bat
 
 That script defines the dependency versions, source locations, and hashes used by the project. Rebuilding the complete dependency set requires additional developer tools beyond a normal ArcadeDuck build.
 
+### Building on Linux
+
+See [docs/linux-build.md](docs/linux-build.md) for native, AppImage, Flatpak and distribution builds.
+
 ### Porting ArcadeDuck to other platforms
 
 Windows x64 is the only currently supported and validated ArcadeDuck build target, but contributions for additional platforms and frontends are welcome.

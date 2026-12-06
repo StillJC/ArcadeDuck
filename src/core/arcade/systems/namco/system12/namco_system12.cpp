@@ -428,7 +428,7 @@ static std::array<u8, EEPROM_PERSIST_SIZE> s_eeprom{};
 
 bool LoadEEPROM(RuntimeState& runtime, Error* error)
 {
-  const std::string nvram_root(Path::Combine(EmuFolders::DataRoot, "nvram"));
+  const std::string nvram_root(EmuFolders::NVRAM);
   runtime.persistence_directory = Path::Combine(nvram_root, runtime.content.set_name);
   runtime.eeprom_path = Path::Combine(runtime.persistence_directory, "at28c16");
   runtime.eeprom_dirty = false;
@@ -568,7 +568,7 @@ void SaveEEPROM(RuntimeState& runtime)
   if (!runtime.eeprom_dirty || Arcade::SaveState::IsRestoring())
     return;
 
-  const std::string nvram_root(Path::Combine(EmuFolders::DataRoot, "nvram"));
+  const std::string nvram_root(EmuFolders::NVRAM);
   if (!FileSystem::CreateDirectory(nvram_root.c_str(), false) ||
       !FileSystem::CreateDirectory(runtime.persistence_directory.c_str(), false) ||
       !FileSystem::WriteBinaryFile(runtime.eeprom_path.c_str(), s_eeprom.data(), s_eeprom.size()))
@@ -1549,7 +1549,7 @@ void SaveTechnoDrivePrintJob(std::span<const u8> job)
     return;
   }
 
-  const std::string prints_root = Path::Combine(EmuFolders::DataRoot, "prints");
+  const std::string prints_root = EmuFolders::Prints;
   const std::string prints_directory = Path::Combine(prints_root, "technodr");
   Error error;
   if (!FileSystem::CreateDirectory(prints_root.c_str(), false, &error) ||

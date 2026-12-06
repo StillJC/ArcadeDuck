@@ -16,7 +16,7 @@
 
 #include "fmt/format.h"
 #include "xxhash.h"
-#if defined(CPU_ARCH_X86) || defined(CPU_ARCH_X64)
+#if (defined(CPU_ARCH_X86) || defined(CPU_ARCH_X64)) && !defined(USE_SYSTEM_XXHASH)
 #include "xxh_x86dispatch.h"
 #endif
 

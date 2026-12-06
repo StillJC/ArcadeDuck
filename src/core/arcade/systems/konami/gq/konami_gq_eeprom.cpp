@@ -128,7 +128,7 @@ static void SetWord(State& state, u8 address, u16 value)
 
 static bool EnsurePersistenceDirectory(const State& state)
 {
-  const std::string nvram_root(Path::Combine(EmuFolders::DataRoot, "nvram"));
+  const std::string nvram_root(EmuFolders::NVRAM);
   return FileSystem::CreateDirectory(nvram_root.c_str(), false) &&
          FileSystem::CreateDirectory(state.persistence_directory.c_str(), false);
 }

@@ -74,6 +74,28 @@ to populate the verified source cache without compiling, and `-skip-download`
 to build from an already populated cache. Use `-skip-cleanup` if the build
 sources and cache need to be retained. Do not bypass source checksum failures.
 
+## Distribution builds
+
+Distributions can build against their own packages instead of the forks used
+by the dependency script:
+
+| Option | Default | Effect |
+| --- | --- | --- |
+| `ENABLE_DISCORD_PRESENCE` | `ON` | Build Discord Rich Presence (needs the discord-rpc headers) |
+| `USE_SYSTEM_LIBS` | `OFF` | Use the system fmt, xxhash and minizip instead of the copies in `dep/` |
+| `USE_PLUTOSVG` | `OFF` | Render SVG font glyphs with plutosvg (built with FreeType support) instead of lunasvg |
+
+A stock shaderc install also works: CMake detects that it lacks the fork's
+extended API and builds without it.
+
+The `[Folders]` section of the settings file accepts `NVRAM` and `Prints` to
+move those folders out of the data directory.
+
+## Lightguns and mice
+
+Lightguns and mice are read per device through evdev, the Linux counterpart
+of Windows Raw Input. The user needs read access to `/dev/input/event*`.
+
 ## Release packages
 
 Use separate source checkouts at the same full Git revision for AppImage and
