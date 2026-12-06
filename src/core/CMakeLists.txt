@@ -495,6 +495,16 @@ target_include_directories(core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
 target_link_libraries(core PUBLIC Threads::Threads common util)
 target_link_libraries(core PRIVATE xxhash imgui minizip rapidyaml rcheevos cpuinfo::cpuinfo ZLIB::ZLIB Zstd::Zstd libchdr lzma pl_mpeg libmpeg2)
 
+if(ENABLE_DISCORD_PRESENCE)
+  # discord-rpc is loaded dynamically, only the headers are needed.
+  # The DiscordRPC package doesn't export its include directory, so look next to it.
+  find_path(DISCORD_RPC_INCLUDE_DIR discord_rpc.h HINTS "${DiscordRPC_DIR}/../../../include" REQUIRED)
+  target_include_directories(core PRIVATE ${DISCORD_RPC_INCLUDE_DIR})
+  target_compile_definitions(core PUBLIC "ENABLE_DISCORD_PRESENCE=1")
+else()
+  target_compile_definitions(core PUBLIC "ENABLE_DISCORD_PRESENCE=0")
+endif()
+
 if(CPU_ARCH_X64)
   target_compile_definitions(core PUBLIC "ENABLE_RECOMPILER=1" "ENABLE_NEWREC=1" "ENABLE_MMAP_FASTMEM=1")
   target_sources(core PRIVATE ${RECOMPILER_SRCS} ${NEWREC_SOURCES}
@@ -556,7 +566,7 @@ endfunction()
 function(add_core_resources target)
   add_util_resources(${target})
 
-  if(APPLE)
+  if(APPLE AND ENABLE_DISCORD_PRESENCE)
     # Copy discord-rpc into the bundle
     get_target_property(DISCORD_RPC_LIBRARY DiscordRPC::discord-rpc IMPORTED_LOCATION_RELEASE)
     target_sources(${target} PRIVATE "${DISCORD_RPC_LIBRARY}")

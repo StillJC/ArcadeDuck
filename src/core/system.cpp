@@ -108,7 +108,10 @@ Log_SetChannel(System);
 #include <objbase.h>
 #endif
 
+// CMake builds pass ENABLE_DISCORD_PRESENCE=0/1 from the build option.
+#ifndef ENABLE_DISCORD_PRESENCE
 #define ENABLE_DISCORD_PRESENCE 1
+#endif
 #define ENABLE_GDB_SERVER 1
 #define ENABLE_SOCKET_MULTIPLEXER 1
 #include "gdb_server.h"
@@ -253,7 +256,7 @@ static void UpdateSessionTime(const std::string& prev_serial);
 
 static void SetTimerResolutionIncreased(bool enabled);
 
-#ifdef ENABLE_DISCORD_PRESENCE
+#if ENABLE_DISCORD_PRESENCE
 static void InitializeDiscordPresence();
 static void ShutdownDiscordPresence();
 static void PollDiscordPresence();
@@ -412,7 +415,7 @@ static u64 s_session_start_time = 0;
 static std::unique_ptr<SocketMultiplexer> s_socket_multiplexer;
 #endif
 
-#ifdef ENABLE_DISCORD_PRESENCE
+#if ENABLE_DISCORD_PRESENCE
 static bool s_discord_presence_active = false;
 static time_t s_discord_presence_time_epoch;
 #endif
@@ -578,7 +581,7 @@ bool System::Internal::CPUThreadInitialize(Error* error)
   if (g_settings.achievements_enabled)
     Achievements::Initialize();
 
-#ifdef ENABLE_DISCORD_PRESENCE
+#if ENABLE_DISCORD_PRESENCE
   if (g_settings.enable_discord_presence)
     InitializeDiscordPresence();
 #endif
@@ -590,7 +593,7 @@ bool System::Internal::CPUThreadInitialize(Error* error)
 void System::Internal::CPUThreadShutdown()
 {
 
-#ifdef ENABLE_DISCORD_PRESENCE
+#if ENABLE_DISCORD_PRESENCE
   ShutdownDiscordPresence();
 #endif
 
@@ -607,7 +610,7 @@ void System::Internal::IdlePollUpdate()
 {
   InputManager::PollSources();
 
-#ifdef ENABLE_DISCORD_PRESENCE
+#if ENABLE_DISCORD_PRESENCE
   PollDiscordPresence();
 #endif
 
@@ -1875,7 +1878,7 @@ bool System::BootSystem(SystemBootParameters parameters, Error* error)
 
     parameters.boot_classification = SystemBootClassification::Arcade;
     arcade_boot_context.emplace(
-      Arcade::BuildBootContext(parameters.filename, *arcade_game, *arcade_system, EmuFolders::DataRoot));
+      Arcade::BuildBootContext(parameters.filename, *arcade_game, *arcade_system, EmuFolders::NVRAM));
     Arcade::Output::SetContext(arcade_boot_context->canonical_game_id, arcade_boot_context->system_id);
 
     INFO_LOG("ArcadeDatabase.Loader candidate_archive='{}' canonical_set='{}' title='{}' system='{}' handler='{}'",
@@ -2500,7 +2503,7 @@ void System::FrameDone()
     return;
   }
 
-#ifdef ENABLE_DISCORD_PRESENCE
+#if ENABLE_DISCORD_PRESENCE
   PollDiscordPresence();
 #endif
 
@@ -4891,7 +4894,7 @@ void System::CheckForSettingsChanges(const Settings& old_settings)
 
   FullscreenUI::CheckForConfigChanges(old_settings);
 
-#ifdef ENABLE_DISCORD_PRESENCE
+#if ENABLE_DISCORD_PRESENCE
   if (g_settings.enable_discord_presence != old_settings.enable_discord_presence)
   {
     if (g_settings.enable_discord_presence)
@@ -6710,7 +6713,7 @@ void System::ReleaseSocketMultiplexer()
 #endif
 }
 
-#ifdef ENABLE_DISCORD_PRESENCE
+#if ENABLE_DISCORD_PRESENCE
 
 #include "discord_rpc.h"
 

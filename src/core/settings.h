@@ -572,6 +572,8 @@ extern std::string Shaders;
 extern std::string Textures;
 extern std::string UserResources;
 extern std::string Videos;
+extern std::string NVRAM;
+extern std::string Prints;
 
 // Assumes that AppRoot and DataRoot have been initialized.
 void SetDefaults();
