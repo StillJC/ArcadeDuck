@@ -2404,6 +2404,7 @@ void QtHost::PrintCommandLineVersion()
   std::fprintf(stderr, "  -datnochdrhythm: Excludes rhythm games that require CHDs.\n");
   std::fprintf(stderr, "  -datnochd: Excludes all games that require CHDs.\n");
   std::fprintf(stderr, "  -datsplit: Exports split sets instead of non-merged sets.\n");
+  std::fprintf(stderr, "  -datmerged: Exports merged sets instead of non-merged sets.\n");
   std::fprintf(stderr, "  -datnooptionalfirmware: Omits optional device firmware archives.\n");
   std::fprintf(stderr, "  --: Signals that no more arguments will follow and the remaining\n"
                        "    parameters make up the filename. Use when the filename contains\n"
@@ -2552,6 +2553,11 @@ bool QtHost::ParseCommandLineParametersAndInitializeConfig(QApplication& app,
       else if (CHECK_ARG("-datsplit"))
       {
         dat_options.layout = Arcade::DATExport::Layout::Split;
+        continue;
+      }
+      else if (CHECK_ARG("-datmerged"))
+      {
+        dat_options.layout = Arcade::DATExport::Layout::Merged;
         continue;
       }
       else if (CHECK_ARG("-datnooptionalfirmware"))

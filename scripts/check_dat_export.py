@@ -183,7 +183,7 @@ def expected_dat(db, options):
         selected.append(game_id)
 
     chosen = set(selected)
-    if options["split"]:
+    if options["layout"] != "nonmerged":
         i = 0
         while i < len(selected):
             parent = db.games[selected[i]].get("parent")
@@ -206,7 +206,7 @@ def expected_dat(db, options):
         entry["isbios"] = False
         sets[stem(game["archive"])] = entry
 
-    if options["split"]:
+    if options["layout"] != "nonmerged":
         for entry in sets.values():
             if not entry["cloneof"]:
                 continue
@@ -379,6 +379,10 @@ class Exporter:
         return result.returncode, result.stdout + result.stderr
 
 
+# Layout: (clrmamepro forcemerging, romcenter rommode) in the DAT header.
+LAYOUTS = {"nonmerged": ("none", "unmerged"), "split": ("split", "split"), "merged": ("full", "merged")}
+
+
 def cli_args(options, db):
     args = []
     if options["systems"] != db.system_ids():
@@ -389,15 +393,17 @@ def cli_args(options, db):
         args.append("-datnochdrhythm")
     elif options["chd"] == "none":
         args.append("-datnochd")
-    if options["split"]:
+    if options["layout"] == "split":
         args.append("-datsplit")
+    elif options["layout"] == "merged":
+        args.append("-datmerged")
     if not options["optional_firmware"]:
         args.append("-datnooptionalfirmware")
     return args
 
 
 def make_options(db, **kwargs):
-    options = {"systems": db.system_ids(), "working": False, "chd": "all", "split": False,
+    options = {"systems": db.system_ids(), "working": False, "chd": "all", "layout": "nonmerged",
                "optional_firmware": True}
     options.update(kwargs)
     return options
@@ -426,11 +432,12 @@ def main():
     matrix = []
     for working in (False, True):
         for chd in ("all", "rhythm", "none"):
-            for split in (False, True):
-                matrix.append(make_options(db, working=working, chd=chd, split=split))
+            for layout in LAYOUTS:
+                matrix.append(make_options(db, working=working, chd=chd, layout=layout))
     matrix.append(make_options(db, optional_firmware=False))
     matrix.append(make_options(db, systems=["namco_system10"]))
-    matrix.append(make_options(db, systems=["konami_system573", "namco_system12"], working=True, split=True))
+    matrix.append(make_options(db, systems=["konami_system573", "namco_system12"], working=True, layout="split"))
+    matrix.append(make_options(db, systems=["taito_gnet", "capcom_zn2"], working=True, layout="merged"))
     matrix.append(make_options(db, systems=["capcom_zn1"], chd="none", optional_firmware=False))
 
     generated = {}
@@ -440,8 +447,12 @@ def main():
         code, output = exporter.run(*cli_args(options, db), "-exportdat", str(path))
         if not f.check(code == 0 and path.exists(), f"{label}: export failed ({code}): {output.strip()}"):
             continue
-        _, sets = check_structure(f, path, label)
+        root, sets = check_structure(f, path, label)
         compare_sets(f, label, sets, expected_dat(db, options))
+        header = root.find("header")
+        if header is not None and header.find("clrmamepro") is not None and header.find("romcenter") is not None:
+            f.check((header.find("clrmamepro").get("forcemerging"), header.find("romcenter").get("rommode"))
+                    == LAYOUTS[options["layout"]], f"{label}: header merge mode does not match the layout")
         generated[index] = (options, sets, path)
 
     # Determinism: the same options give the same bytes.
@@ -458,7 +469,7 @@ def main():
             game = db.games.get(name)
             if game is None:
                 continue
-            if options["chd"] == "none" and not options["split"]:
+            if options["chd"] == "none" and options["layout"] == "nonmerged":
                 f.check(not entry["disks"], f"{label}: {name} has disks")
 
     # Cyber Lead LED firmware: one standalone set, the exact file, only when a selected game uses it.

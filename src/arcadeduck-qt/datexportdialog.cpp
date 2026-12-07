@@ -44,7 +44,8 @@ DATExportDialog::DATExportDialog(QWidget* parent) : QDialog(parent)
   connect(m_ui.clearAll, &QPushButton::clicked, this, &DATExportDialog::onClearAllClicked);
   connect(m_ui.browse, &QPushButton::clicked, this, &DATExportDialog::onBrowseClicked);
   for (QRadioButton* button : {m_ui.allGames, m_ui.workingGames, m_ui.chdAll, m_ui.chdNoRhythm, m_ui.chdNone,
-                               m_ui.nonMerged, m_ui.split, m_ui.outputCombined, m_ui.outputPerSystem, m_ui.outputBoth})
+                               m_ui.nonMerged, m_ui.split, m_ui.merged, m_ui.outputCombined, m_ui.outputPerSystem,
+                               m_ui.outputBoth})
   {
     connect(button, &QRadioButton::toggled, this, &DATExportDialog::onOptionsChanged);
   }
@@ -135,7 +136,10 @@ Arcade::DATExport::Options DATExportDialog::getOptions() const
     options.chd = Arcade::DATExport::CHDFilter::ExcludeRhythm;
   else if (m_ui.chdNone->isChecked())
     options.chd = Arcade::DATExport::CHDFilter::ExcludeAll;
-  options.layout = m_ui.split->isChecked() ? Arcade::DATExport::Layout::Split : Arcade::DATExport::Layout::NonMerged;
+  if (m_ui.split->isChecked())
+    options.layout = Arcade::DATExport::Layout::Split;
+  else if (m_ui.merged->isChecked())
+    options.layout = Arcade::DATExport::Layout::Merged;
   options.optional_firmware = m_ui.optionalFirmware->isChecked();
   return options;
 }
@@ -216,7 +220,7 @@ void DATExportDialog::updatePreview()
             .arg(stats.roms)
             .arg(stats.disks);
   if (stats.parent_dependencies > 0)
-    text += QLatin1Char(' ') + tr("%n parent set(s) added for split clones.", nullptr, static_cast<int>(stats.parent_dependencies));
+    text += QLatin1Char(' ') + tr("%n parent set(s) added for split or merged clones.", nullptr, static_cast<int>(stats.parent_dependencies));
   if (stats.standalone_clones > 0)
     text += QLatin1Char(' ') +
             tr("%n clone(s) written as standalone sets because their parent is filtered out.", nullptr,

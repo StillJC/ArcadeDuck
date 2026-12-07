@@ -37,7 +37,7 @@ Choose **Tools > Generate DAT File...**.
 - **CHD Games**: include every game, leave out rhythm and music games that
   need a CHD (most of them are large System 573 and Twinkle titles), or leave
   out every game that needs a CHD.
-- **Set Layout**: *Non-merged* (recommended) or *Split*. See
+- **Set Layout**: *Non-merged* (recommended), *Split* or *Merged*. See
   [Set layouts](#set-layouts).
 - **Include optional device firmware**: firmware for peripherals that games
   run without, such as the System 573 sub-boards and the Cyber Lead LED board.
@@ -74,6 +74,7 @@ ArcadeDuck.exe -exportdatpackage "D:\DATs\ArcadeDuck-DATs"
 | `-datnochdrhythm` | Leave out rhythm games that need a CHD. |
 | `-datnochd` | Leave out every game that needs a CHD. |
 | `-datsplit` | Split layout instead of non-merged. |
+| `-datmerged` | Merged layout instead of non-merged. |
 | `-datnooptionalfirmware` | Leave out optional device firmware. |
 
 System ids are the ones used in the database, for example `konami_gv`,
@@ -125,11 +126,22 @@ version and a fingerprint of the game database instead of a date.
   their own archives. This is how ArcadeDuck expects sets by default.
 - **Split**: a clone archive holds only the files that differ from its
   parent, and the parent must be present. ArcadeDuck looks in the parent
-  archive for the rest. When you select a clone in split mode, its parent is
-  added to the DAT even if a filter would leave it out.
+  archive for the rest.
+- **Merged**: there are no clone archives. Each clone's own files are stored
+  inside its parent's archive, as in a merged MAME collection. ArcadeDuck
+  finds them there, including files the ROM manager puts in a folder named
+  after the clone. Clone CHDs go in the parent's CHD folder.
 
-Merged sets, where clones live inside the parent archive, are not generated.
-See the README for launching clones from merged sets.
+In the split and merged layouts, a selected clone always brings its parent
+into the DAT, even if a filter would leave the parent out. Both list clones
+with `merge` attributes; the DAT header tells the ROM manager which layout to
+build. BIOS and device firmware stay in their own archives in every layout.
+
+To launch a clone from a merged parent archive, see the README.
+
+An existing collection in any layout can be the source for a rebuild: ROM
+managers find files by checksum, including clone files inside merged parent
+archives.
 
 ### ROM manager notes
 

@@ -173,6 +173,16 @@
            </widget>
           </item>
           <item>
+           <widget class="QRadioButton" name="merged">
+            <property name="text">
+             <string>Merged</string>
+            </property>
+            <property name="toolTip">
+             <string>Clones are stored inside their parent's archive, as in a merged MAME collection. Parents of selected clones are always included.</string>
+            </property>
+           </widget>
+          </item>
+          <item>
            <widget class="QCheckBox" name="optionalFirmware">
             <property name="text">
              <string>Include optional device firmware</string>
