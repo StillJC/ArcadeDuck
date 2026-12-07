@@ -34,6 +34,9 @@ public:
 
   [[nodiscard]] SerialADC& GetADC() { return m_adc; }
 
+  // Potentiometer position as of the last update: 50 at rest, 150 fully out.
+  [[nodiscard]] float GetPosition(u32 pad) const { return m_position[pad]; }
+
   bool DoState(StateWrapper& sw);
 
 private:

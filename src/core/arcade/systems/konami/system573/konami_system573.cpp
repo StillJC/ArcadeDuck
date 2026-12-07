@@ -303,6 +303,11 @@ constexpr std::array<PadMotorLines, PunchPads::NUM_PADS> PUNCH_PAD_MOTOR_LINES =
   {16, 19}, {17, 18}, {20, 23}, {22, 21}, {27, 30}, {26, 31},
 }};
 
+// MAME's output names for the pad positions, in ADC channel order.
+constexpr std::array<std::string_view, PunchPads::NUM_PADS> PUNCH_PAD_OUTPUTS = {{
+  "left top pad", "left middle pad", "left bottom pad", "right top pad", "right middle pad", "right bottom pad",
+}};
+
 constexpr u16 LATCH_ADC_CS = UINT16_C(0x0001);
 constexpr u16 LATCH_ADC_CLK = UINT16_C(0x0002);
 constexpr u16 LATCH_ADC_DI = UINT16_C(0x0020);
@@ -2616,6 +2621,8 @@ struct RuntimeState
   u8 punch_matrix_bank = 0;
   // Last published value of each cabinet output, -1 before the first.
   std::array<s8, MAX_CABINET_OUTPUTS> output_values{};
+  // Last published Punch Mania pad positions, -1 before the first.
+  std::array<s16, PunchPads::NUM_PADS> pad_output_values{};
   std::optional<MultisessionUnit> msu;
   std::optional<CabinetLink> link;
   std::optional<MartialBeatIO> martial;
@@ -2668,6 +2675,20 @@ static void PublishPunchMatrix(const RuntimeState& runtime)
 {
   const std::lock_guard lock(s_punch_matrix_mutex);
   s_punch_matrix_snapshot = runtime.punch_matrix[runtime.punch_matrix_bank];
+}
+
+// Publishes the pad positions that changed. MAME's outputs carry the position truncated to an integer.
+static void PublishPadPositions(RuntimeState& runtime)
+{
+  for (u32 pad = 0; pad < PunchPads::NUM_PADS; pad++)
+  {
+    const s16 value = static_cast<s16>(runtime.punch->GetPosition(pad));
+    if (runtime.pad_output_values[pad] == value)
+      continue;
+
+    runtime.pad_output_values[pad] = value;
+    Arcade::Output::SetValue(PUNCH_PAD_OUTPUTS[pad], value, "Konami System 573");
+  }
 }
 
 static void WritePunchMatrix(RuntimeState& runtime, u8 value)
@@ -3440,6 +3461,7 @@ bool WriteSecurityLatch(u32 width, u32 byte_offset, u32 value)
       for (u32 pad = 0; pad < PunchPads::NUM_PADS; pad++)
         punched[pad] = ArcadeInput::IsDigitalPressed(0, PUNCH_PAD_KEYS[pad]);
       s_runtime->punch->Update(punched, now);
+      PublishPadPositions(*s_runtime);
     }
     s_runtime->punch->GetADC().SetLines((latch & LATCH_ADC_CS) != 0, (latch & LATCH_ADC_CLK) != 0,
                                         (latch & LATCH_ADC_DI) != 0);
@@ -5363,9 +5385,13 @@ void Reset()
   s_runtime->punch_matrix_shift = {};
   s_runtime->punch_matrix_count = 0;
   s_runtime->punch_matrix_bank = 0;
-  if (s_runtime->punch.has_value())
-    PublishPunchMatrix(*s_runtime);
   s_runtime->output_values.fill(-1);
+  s_runtime->pad_output_values.fill(-1);
+  if (s_runtime->punch.has_value())
+  {
+    PublishPunchMatrix(*s_runtime);
+    PublishPadPositions(*s_runtime);
+  }
   if (s_runtime->msu.has_value())
     s_runtime->msu->Reset();
   if (s_runtime->link.has_value())
@@ -5797,6 +5823,7 @@ static void UpdateOutputDevices(RuntimeState& runtime)
       const PadMotorLines& motor = PUNCH_PAD_MOTOR_LINES[pad];
       runtime.punch->SetMotor(pad, static_cast<s32>(line(motor.out)) - static_cast<s32>(line(motor.in)), now);
     }
+    PublishPadPositions(runtime);
   }
 
   PublishCabinetOutputs(runtime);
@@ -6255,9 +6282,13 @@ bool DoState(StateWrapper& sw)
       r.flush_event->Deactivate();
 
     // Outputs are published again from their restored values, and inputs are sampled from the host again.
-    if (r.punch.has_value())
-      PublishPunchMatrix(r);
     r.output_values.fill(-1);
+    r.pad_output_values.fill(-1);
+    if (r.punch.has_value())
+    {
+      PublishPunchMatrix(r);
+      PublishPadPositions(r);
+    }
     r.test_pressed = false;
     r.service_pressed = false;
     r.player_pressed = {};

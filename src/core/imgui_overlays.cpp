@@ -511,9 +511,14 @@ void ImGuiManager::RenderPunchManiaOverlay()
     "left top lamp", "right top lamp", "left middle lamp", "right middle lamp", "left bottom lamp",
     "right bottom lamp",
   }};
+  static constexpr std::array<std::string_view, 6> pad_names = {{
+    "left top pad", "right top pad", "left middle pad", "right middle pad", "left bottom pad", "right bottom pad",
+  }};
   static constexpr std::array<float, 3> row_positions = {{0.503f, 0.673f, 0.841f}};
   static constexpr std::array<const char*, 6> labels = {{"UL", "UR", "ML", "MR", "LL", "LR"}};
   const u32 lamps = Arcade::Output::GetActiveMask(lamp_names);
+  std::array<s32, 6> pad_positions;
+  Arcade::Output::GetValues(pad_names, pad_positions);
   const float right = left + width;
   const float right_space = static_cast<float>(window_width) - right;
   const float base_radius = std::min(width * 0.065f, height * 0.085f);
@@ -539,27 +544,49 @@ void ImGuiManager::RenderPunchManiaOverlay()
     const bool active = (lamps & (u32(1) << i)) != 0;
     const bool right_side = (i & 1) != 0;
     const float y = top + height * row_positions[i / 2];
-    if (screen && active)
+
+    // White shows how far the pad is out, as MAME's pnchmn layout: clear at rest (50), opaque fully out (150). The
+    // lamp is drawn over it.
+    const u32 extension = static_cast<u32>(std::clamp(pad_positions[i] - 50, 0, 100) * 255 / 100);
+
+    if (screen && (active || extension != 0))
     {
       const ImVec2 center(left + width * (right_side ? 0.900f : 0.099f), y);
-      dl->AddCircleFilled(center, radius, with_opacity(rgb, 80), 32);
-      dl->AddCircle(center, radius, active_edge, 32, std::max(radius * 0.09f, 1.0f));
-      dl->AddCircle(center, radius * 1.08f, active_highlight, 32,
-                    std::max(radius * 0.035f, 1.0f));
+      if (extension != 0)
+      {
+        dl->AddCircleFilled(center, radius, with_opacity(IM_COL32(255, 255, 255, 255), extension * 80 / 255), 32);
+        dl->AddCircle(center, radius, with_opacity(IM_COL32(255, 255, 255, 255), extension), 32,
+                      std::max(radius * 0.09f, 1.0f));
+      }
+      if (active)
+      {
+        dl->AddCircleFilled(center, radius, with_opacity(rgb, 80), 32);
+        dl->AddCircle(center, radius, active_edge, 32, std::max(radius * 0.09f, 1.0f));
+        dl->AddCircle(center, radius * 1.08f, active_highlight, 32, std::max(radius * 0.035f, 1.0f));
+      }
     }
 
-    if (bezel && (active || g_settings.display_fighting_mania_show_inactive))
+    const bool framed = active || g_settings.display_fighting_mania_show_inactive;
+    if (bezel && (framed || extension != 0))
     {
       const ImVec2 center(right_side ? right + right_space * 0.5f : left * 0.5f, y);
-      const ImU32 fill = active ? with_opacity(rgb, 235) : with_opacity(IM_COL32(24, 30, 40, 255), 220);
-      const ImU32 edge = active ? active_highlight : with_opacity(IM_COL32(112, 128, 144, 255), 255);
-      dl->AddCircleFilled(center, bezel_radius, fill, 32);
-      dl->AddCircle(center, bezel_radius, edge, 32, std::max(bezel_radius * 0.08f, 1.0f));
-      ImFont* const font = ImGuiManager::GetStandardFont();
-      const float font_size = bezel_radius;
-      const ImVec2 text_size = font->CalcTextSizeA(font_size, FLT_MAX, 0.0f, labels[i]);
-      dl->AddText(font, font_size, ImVec2(center.x - text_size.x * 0.5f, center.y - text_size.y * 0.5f),
-                  active ? with_opacity(IM_COL32(16, 20, 24, 255), 255) : edge, labels[i]);
+      if (!active && framed)
+        dl->AddCircleFilled(center, bezel_radius, with_opacity(IM_COL32(24, 30, 40, 255), 220), 32);
+      if (extension != 0)
+        dl->AddCircleFilled(center, bezel_radius, with_opacity(IM_COL32(255, 255, 255, 255), extension), 32);
+      if (active)
+        dl->AddCircleFilled(center, bezel_radius, with_opacity(rgb, 235), 32);
+
+      if (framed)
+      {
+        const ImU32 edge = active ? active_highlight : with_opacity(IM_COL32(112, 128, 144, 255), 255);
+        dl->AddCircle(center, bezel_radius, edge, 32, std::max(bezel_radius * 0.08f, 1.0f));
+        ImFont* const font = ImGuiManager::GetStandardFont();
+        const float font_size = bezel_radius;
+        const ImVec2 text_size = font->CalcTextSizeA(font_size, FLT_MAX, 0.0f, labels[i]);
+        dl->AddText(font, font_size, ImVec2(center.x - text_size.x * 0.5f, center.y - text_size.y * 0.5f),
+                    (active || extension >= 128) ? with_opacity(IM_COL32(16, 20, 24, 255), 255) : edge, labels[i]);
+      }
     }
   }
 }
