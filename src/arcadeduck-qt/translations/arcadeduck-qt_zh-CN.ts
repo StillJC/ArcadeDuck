@@ -7951,6 +7951,37 @@ Scanning recursively takes more time, but will identify files in subdirectories.
         <source>Search...</source>
         <translation>搜索…</translation>
     </message>
+    <message>
+        <location filename="../gamelistwidget.ui" line="80"/>
+        <source>Game Tree</source>
+        <translation>游戏树</translation>
+    </message>
+    <message>
+        <location filename="../gamelistwidget.ui" line="83"/>
+        <source>Tree View (Parent and Clones)</source>
+        <translation>树状视图（主 ROM 和克隆）</translation>
+    </message>
+    <message>
+        <location filename="../gamelistwidget.cpp" line="144"/>
+        <location filename="../gamelistwidget.cpp" line="175"/>
+        <source>%1 (Parent not in list)</source>
+        <translation>%1（主 ROM 不在列表中）</translation>
+    </message>
+    <message>
+        <location filename="../gamelistwidget.cpp" line="167"/>
+        <source>Parent ROM is not in the game list.</source>
+        <translation>主 ROM 不在游戏列表中。</translation>
+    </message>
+    <message>
+        <location filename="../gamelistwidget.cpp" line="785"/>
+        <source>Expand All</source>
+        <translation>全部展开</translation>
+    </message>
+    <message>
+        <location filename="../gamelistwidget.cpp" line="786"/>
+        <source>Collapse All</source>
+        <translation>全部折叠</translation>
+    </message>
 </context>
 <context>
     <name>GameSummaryWidget</name>
@@ -11648,6 +11679,11 @@ MAME cheat package compatibility is planned for a future update.</source>
         <location filename="../mainwindow.ui" line="581"/>
         <source>Dump VRAM...</source>
         <translation>转储显存…</translation>
+    </message>
+    <message>
+        <location filename="../mainwindow.ui" line="762"/>
+        <source>Game &amp;Tree</source>
+        <translation>游戏树(&amp;T)</translation>
     </message>
 </context>
 <context>

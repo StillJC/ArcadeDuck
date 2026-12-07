@@ -165,6 +165,7 @@
     <addaction name="actionViewStatusBar"/>
     <addaction name="separator"/>
     <addaction name="actionViewGameList"/>
+    <addaction name="actionViewGameTree"/>
     <addaction name="actionViewGameGrid"/>
     <addaction name="separator"/>
     <addaction name="actionFullscreen"/>
@@ -751,6 +752,14 @@
    </property>
    <property name="text">
     <string>Enable GDB Server</string>
+   </property>
+  </action>
+  <action name="actionViewGameTree">
+   <property name="icon">
+    <iconset theme="list-tree-line"/>
+   </property>
+   <property name="text">
+    <string>Game &amp;Tree</string>
    </property>
   </action>
   <action name="actionViewGameGrid">

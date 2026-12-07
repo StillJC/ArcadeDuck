@@ -42,6 +42,7 @@ struct Entry
   u8 min_players = 1;
   u8 max_players = 1;
   bool has_custom_title = false;
+  bool is_virtual_arcade_clone = false;
 
   size_t GetReleaseDateString(char* buffer, size_t buffer_size) const;
 };
@@ -70,6 +71,9 @@ const Entry* GetEntryByIndex(u32 index);
 const Entry* GetEntryForPath(std::string_view path);
 const Entry* GetEntryBySerial(std::string_view serial);
 u32 GetEntryCount();
+
+// Entries omitted from the flat list, including resolvable merged clones.
+EntryList GetTreeCloneEntries();
 
 // Includes scanned G-Net clones hidden under their parent entry.
 std::string GetGNetGamePath(std::string_view serial);

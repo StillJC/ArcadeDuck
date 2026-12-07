@@ -7964,6 +7964,37 @@ Rekursives Durchsuchen benötigt mehr Zeit, erkennt allerdings auch Dateien in U
         <source>Search...</source>
         <translation>Suchen...</translation>
     </message>
+    <message>
+        <location filename="../gamelistwidget.ui" line="80"/>
+        <source>Game Tree</source>
+        <translation>Spielebaum</translation>
+    </message>
+    <message>
+        <location filename="../gamelistwidget.ui" line="83"/>
+        <source>Tree View (Parent and Clones)</source>
+        <translation>Baumansicht (Parent-ROMs und Klone)</translation>
+    </message>
+    <message>
+        <location filename="../gamelistwidget.cpp" line="144"/>
+        <location filename="../gamelistwidget.cpp" line="175"/>
+        <source>%1 (Parent not in list)</source>
+        <translation>%1 (Parent-ROM nicht in der Liste)</translation>
+    </message>
+    <message>
+        <location filename="../gamelistwidget.cpp" line="167"/>
+        <source>Parent ROM is not in the game list.</source>
+        <translation>Das Parent-ROM ist nicht in der Spieleliste.</translation>
+    </message>
+    <message>
+        <location filename="../gamelistwidget.cpp" line="785"/>
+        <source>Expand All</source>
+        <translation>Alle aufklappen</translation>
+    </message>
+    <message>
+        <location filename="../gamelistwidget.cpp" line="786"/>
+        <source>Collapse All</source>
+        <translation>Alle zuklappen</translation>
+    </message>
 </context>
 <context>
     <name>GameSummaryWidget</name>
@@ -11662,6 +11693,11 @@ Diese Aktion kann nicht rückgängig gemacht werden.</translation>
         <location filename="../interfacesettingswidget.cpp" line="27"/>
         <source>QDarkStyle</source>
         <translation>QDarkStyle</translation>
+    </message>
+    <message>
+        <location filename="../mainwindow.ui" line="762"/>
+        <source>Game &amp;Tree</source>
+        <translation>&amp;Baumansicht anzeigen</translation>
     </message>
 </context>
 <context>

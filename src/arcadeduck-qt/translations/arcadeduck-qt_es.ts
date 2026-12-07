@@ -7961,6 +7961,37 @@ Buscar recursivamente lleva más tiempo, pero identifica archivos en subdirector
         <source>Search...</source>
         <translation>Buscar...</translation>
     </message>
+    <message>
+        <location filename="../gamelistwidget.ui" line="80"/>
+        <source>Game Tree</source>
+        <translation>Árbol de juegos</translation>
+    </message>
+    <message>
+        <location filename="../gamelistwidget.ui" line="83"/>
+        <source>Tree View (Parent and Clones)</source>
+        <translation>Vista de árbol (ROM principal y clones)</translation>
+    </message>
+    <message>
+        <location filename="../gamelistwidget.cpp" line="144"/>
+        <location filename="../gamelistwidget.cpp" line="175"/>
+        <source>%1 (Parent not in list)</source>
+        <translation>%1 (ROM principal fuera de la lista)</translation>
+    </message>
+    <message>
+        <location filename="../gamelistwidget.cpp" line="167"/>
+        <source>Parent ROM is not in the game list.</source>
+        <translation>La ROM principal no está en la lista de juegos.</translation>
+    </message>
+    <message>
+        <location filename="../gamelistwidget.cpp" line="785"/>
+        <source>Expand All</source>
+        <translation>Expandir todo</translation>
+    </message>
+    <message>
+        <location filename="../gamelistwidget.cpp" line="786"/>
+        <source>Collapse All</source>
+        <translation>Contraer todo</translation>
+    </message>
 </context>
 <context>
     <name>GameSummaryWidget</name>
@@ -11659,6 +11690,11 @@ Esta acción no se puede revertir.</translation>
         <location filename="../mainwindow.cpp" line="2631"/>
         <source>Save State For Resume</source>
         <translation>Guardar estado para reanudar</translation>
+    </message>
+    <message>
+        <location filename="../mainwindow.ui" line="762"/>
+        <source>Game &amp;Tree</source>
+        <translation>Ár&amp;bol de juegos</translation>
     </message>
 </context>
 <context>

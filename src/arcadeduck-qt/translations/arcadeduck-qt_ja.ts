@@ -7956,6 +7956,37 @@ Scanning recursively takes more time, but will identify files in subdirectories.
         <source>Search...</source>
         <translation>検索...</translation>
     </message>
+    <message>
+        <location filename="../gamelistwidget.ui" line="80"/>
+        <source>Game Tree</source>
+        <translation>ゲームツリー</translation>
+    </message>
+    <message>
+        <location filename="../gamelistwidget.ui" line="83"/>
+        <source>Tree View (Parent and Clones)</source>
+        <translation>ツリービュー（親ROMとクローン）</translation>
+    </message>
+    <message>
+        <location filename="../gamelistwidget.cpp" line="144"/>
+        <location filename="../gamelistwidget.cpp" line="175"/>
+        <source>%1 (Parent not in list)</source>
+        <translation>%1（親ROMがリストにありません）</translation>
+    </message>
+    <message>
+        <location filename="../gamelistwidget.cpp" line="167"/>
+        <source>Parent ROM is not in the game list.</source>
+        <translation>親ROMがゲームリストにありません。</translation>
+    </message>
+    <message>
+        <location filename="../gamelistwidget.cpp" line="785"/>
+        <source>Expand All</source>
+        <translation>すべて展開</translation>
+    </message>
+    <message>
+        <location filename="../gamelistwidget.cpp" line="786"/>
+        <source>Collapse All</source>
+        <translation>すべて折りたたむ</translation>
+    </message>
 </context>
 <context>
     <name>GameSummaryWidget</name>
@@ -11653,6 +11684,11 @@ This action cannot be undone.</source>
         <location filename="../mainwindow.cpp" line="2631"/>
         <source>Save State For Resume</source>
         <translation>再開用にステートセーブする</translation>
+    </message>
+    <message>
+        <location filename="../mainwindow.ui" line="762"/>
+        <source>Game &amp;Tree</source>
+        <translation>ゲームツリー(&amp;T)</translation>
     </message>
 </context>
 <context>

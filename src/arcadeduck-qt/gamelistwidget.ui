@@ -69,6 +69,31 @@
         </widget>
        </item>
        <item>
+        <widget class="QToolButton" name="viewGameTree">
+         <property name="minimumSize">
+          <size>
+           <width>32</width>
+           <height>0</height>
+          </size>
+         </property>
+         <property name="text">
+          <string>Game Tree</string>
+         </property>
+         <property name="toolTip">
+          <string>Tree View (Parent and Clones)</string>
+         </property>
+         <property name="icon">
+          <iconset theme="list-tree-line"/>
+         </property>
+         <property name="checkable">
+          <bool>true</bool>
+         </property>
+         <property name="autoRaise">
+          <bool>true</bool>
+         </property>
+        </widget>
+       </item>
+       <item>
         <widget class="QToolButton" name="viewGameGrid">
          <property name="minimumSize">
           <size>

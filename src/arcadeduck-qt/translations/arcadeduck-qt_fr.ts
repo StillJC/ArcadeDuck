@@ -7965,6 +7965,37 @@ L&apos;analyse récursive prend plus de temps, mais elle permet d&apos;identifie
         <source>Search...</source>
         <translation>Rechercher...</translation>
     </message>
+    <message>
+        <location filename="../gamelistwidget.ui" line="80"/>
+        <source>Game Tree</source>
+        <translation>Arborescence des jeux</translation>
+    </message>
+    <message>
+        <location filename="../gamelistwidget.ui" line="83"/>
+        <source>Tree View (Parent and Clones)</source>
+        <translation>Vue arborescente (ROM parentes et clones)</translation>
+    </message>
+    <message>
+        <location filename="../gamelistwidget.cpp" line="144"/>
+        <location filename="../gamelistwidget.cpp" line="175"/>
+        <source>%1 (Parent not in list)</source>
+        <translation>%1 (ROM parente absente de la liste)</translation>
+    </message>
+    <message>
+        <location filename="../gamelistwidget.cpp" line="167"/>
+        <source>Parent ROM is not in the game list.</source>
+        <translation>La ROM parente ne figure pas dans la liste de jeux.</translation>
+    </message>
+    <message>
+        <location filename="../gamelistwidget.cpp" line="785"/>
+        <source>Expand All</source>
+        <translation>Tout développer</translation>
+    </message>
+    <message>
+        <location filename="../gamelistwidget.cpp" line="786"/>
+        <source>Collapse All</source>
+        <translation>Tout réduire</translation>
+    </message>
 </context>
 <context>
     <name>GameSummaryWidget</name>
@@ -11663,6 +11694,11 @@ Cette action ne peut pas être annulée.</translation>
         <location filename="../mainwindow.cpp" line="2631"/>
         <source>Save State For Resume</source>
         <translation>Save state pour reprendre</translation>
+    </message>
+    <message>
+        <location filename="../mainwindow.ui" line="762"/>
+        <source>Game &amp;Tree</source>
+        <translation>&amp;Arborescence des jeux</translation>
     </message>
 </context>
 <context>

@@ -7959,6 +7959,37 @@ Escanear o diretório desta forma demora mais tempo porém, identificará arquiv
         <source>Search...</source>
         <translation>Buscar...</translation>
     </message>
+    <message>
+        <location filename="../gamelistwidget.ui" line="80"/>
+        <source>Game Tree</source>
+        <translation>Árvore de jogos</translation>
+    </message>
+    <message>
+        <location filename="../gamelistwidget.ui" line="83"/>
+        <source>Tree View (Parent and Clones)</source>
+        <translation>Visualização em árvore (ROM principal e clones)</translation>
+    </message>
+    <message>
+        <location filename="../gamelistwidget.cpp" line="144"/>
+        <location filename="../gamelistwidget.cpp" line="175"/>
+        <source>%1 (Parent not in list)</source>
+        <translation>%1 (ROM principal fora da lista)</translation>
+    </message>
+    <message>
+        <location filename="../gamelistwidget.cpp" line="167"/>
+        <source>Parent ROM is not in the game list.</source>
+        <translation>A ROM principal não está na lista de jogos.</translation>
+    </message>
+    <message>
+        <location filename="../gamelistwidget.cpp" line="785"/>
+        <source>Expand All</source>
+        <translation>Expandir tudo</translation>
+    </message>
+    <message>
+        <location filename="../gamelistwidget.cpp" line="786"/>
+        <source>Collapse All</source>
+        <translation>Recolher tudo</translation>
+    </message>
 </context>
 <context>
     <name>GameSummaryWidget</name>
@@ -11655,6 +11686,11 @@ A compatibilidade com pacotes de cheats do MAME está planejada para uma atualiz
         <location filename="../mainwindow.cpp" line="2750"/>
         <source>%1 Files (*.%2)</source>
         <translation>%1 Arquivos (*.%2)</translation>
+    </message>
+    <message>
+        <location filename="../mainwindow.ui" line="762"/>
+        <source>Game &amp;Tree</source>
+        <translation>Jogos em modo &amp;árvore</translation>
     </message>
 </context>
 <context>

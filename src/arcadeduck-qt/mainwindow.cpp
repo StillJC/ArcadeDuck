@@ -470,6 +470,11 @@ static const Arcade::Database::GameDefinition* GetArcadeGameForEntry(const GameL
   return Arcade::Database::IdentifyGamePath(entry->path);
 }
 
+static std::string GetGameListBootID(const GameList::Entry* entry)
+{
+  return entry->is_virtual_arcade_clone ? entry->serial : std::string();
+}
+
 static bool IsCyberLeadGame(std::string_view serial)
 {
   return Arcade::JVS::NamcoCyberLead::IsCyberLeadGame(serial);
@@ -1117,7 +1122,7 @@ void MainWindow::onSystemDestroyed()
     switchToGameListView();
 
   // reload played time
-  if (m_game_list_widget->isShowingGameList())
+  if (m_game_list_widget->isShowingGameList() || m_game_list_widget->isShowingGameTree())
     m_game_list_widget->refresh(false);
 }
 
@@ -1351,14 +1356,15 @@ void MainWindow::populateGameListContextMenu(const GameList::Entry* entry, QWidg
           if (!supports_save_states)
             ShowSaveStateUnsupportedMessage(parent_window);
           else
-            startFile(entry->path, std::move(path));
+            startFile(entry->path, std::move(path), GetGameListBootID(entry));
         });
       }
 
       if (Arcade::Database::GetGame(entry->serial))
       {
-        AddArcadeSaveStateEntries(parent_window, entry->serial, load_state_menu,
-                                  [this, entry](std::string path) { startFile(entry->path, std::move(path)); });
+        AddArcadeSaveStateEntries(parent_window, entry->serial, load_state_menu, [this, entry](std::string path) {
+          startFile(entry->path, std::move(path), GetGameListBootID(entry));
+        });
         load_state_menu->setEnabled(!load_state_menu->isEmpty());
       }
     }
@@ -1596,9 +1602,9 @@ std::optional<bool> MainWindow::promptForResumeState(const std::string& save_sta
   return std::nullopt;
 }
 
-void MainWindow::startFile(std::string path, std::optional<std::string> save_path)
+void MainWindow::startFile(std::string path, std::optional<std::string> save_path, std::string arcade_game_id)
 {
-  std::shared_ptr<SystemBootParameters> params = getSystemBootParameters(std::move(path));
+  std::shared_ptr<SystemBootParameters> params = getSystemBootParameters(std::move(path), std::move(arcade_game_id));
   if (save_path.has_value())
     params->save_state = std::move(save_path.value());
 
@@ -1706,6 +1712,12 @@ void MainWindow::onViewGameGridActionTriggered()
   m_game_list_widget->showGameGrid();
 }
 
+void MainWindow::onViewGameTreeActionTriggered()
+{
+  switchToGameListView();
+  m_game_list_widget->showGameTree();
+}
+
 void MainWindow::onViewSystemDisplayTriggered()
 {
   if (m_display_created)
@@ -1774,7 +1786,7 @@ void MainWindow::onGameListSelectionChanged()
   updateResumeAction();
 }
 
-std::string MainWindow::getSelectedEntryResumeStatePath(std::string* game_path) const
+std::string MainWindow::getSelectedEntryResumeStatePath(std::string* game_path, std::string* arcade_game_id) const
 {
   if (!m_game_list_widget)
     return {};
@@ -1790,6 +1802,8 @@ std::string MainWindow::getSelectedEntryResumeStatePath(std::string* game_path) 
 
   if (game_path)
     *game_path = entry->path;
+  if (arcade_game_id)
+    *arcade_game_id = GetGameListBootID(entry);
   return path;
 }
 
@@ -1809,6 +1823,8 @@ void MainWindow::onGameListEntryActivated()
   if (!entry || s_system_valid)
     return;
 
+  const GameList::Entry selected = *entry;
+  entry = &selected;
   std::optional<std::string> save_path;
   if (!entry->serial.empty() && ArcadeGameSupportsSaveStates(GetArcadeGameForEntry(entry)))
   {
@@ -1824,17 +1840,18 @@ void MainWindow::onGameListEntryActivated()
   }
 
   // only resume if the option is enabled, and we have one for this game
-  startFile(entry->path, std::move(save_path));
+  startFile(entry->path, std::move(save_path), GetGameListBootID(entry));
 }
 
 void MainWindow::onGameListEntryContextMenuRequested(const QPoint& point)
 {
   auto lock = GameList::GetLock();
   const GameList::Entry* entry = m_game_list_widget->getSelectedEntry();
+  const std::optional<GameList::Entry> selected = entry ? std::optional<GameList::Entry>(*entry) : std::nullopt;
+  entry = selected ? &*selected : nullptr;
 
   QMenu menu;
 
-  // Hopefully this pointer doesn't disappear... it shouldn't.
   if (entry)
   {
     connect(menu.addAction(tr("Properties...")), &QAction::triggered, [entry]() {
@@ -1846,8 +1863,9 @@ void MainWindow::onGameListEntryContextMenuRequested(const QPoint& point)
       QtUtils::OpenURL(this, QUrl::fromLocalFile(fi.absolutePath()));
     });
 
-    connect(menu.addAction(tr("Set Cover Image...")), &QAction::triggered,
-            [this, entry]() { setGameListEntryCoverImage(entry); });
+    QAction* cover_action = menu.addAction(tr("Set Cover Image..."));
+    cover_action->setEnabled(!entry->is_virtual_arcade_clone);
+    connect(cover_action, &QAction::triggered, [this, entry]() { setGameListEntryCoverImage(entry); });
     connect(menu.addAction(tr("Set Bezel Image...")), &QAction::triggered,
             [this, entry]() { setGameListEntryBezelImage(entry); });
     connect(menu.addAction(tr("Clear Bezel Image")), &QAction::triggered,
@@ -1860,12 +1878,13 @@ void MainWindow::onGameListEntryContextMenuRequested(const QPoint& point)
       populateGameListContextMenu(entry, this, &menu);
       menu.addSeparator();
 
-      connect(menu.addAction(tr("Start")), &QAction::triggered,
-              [this, entry]() { g_emu_thread->bootSystem(getSystemBootParameters(entry->path)); });
+      connect(menu.addAction(tr("Start")), &QAction::triggered, [this, entry]() {
+        g_emu_thread->bootSystem(getSystemBootParameters(entry->path, GetGameListBootID(entry)));
+      });
 
       const Arcade::Database::GameDefinition* const parent_game = GetArcadeGameForEntry(entry);
       const Arcade::Database::GameDefinition* const archive_game = Arcade::Database::IdentifyGamePath(entry->path);
-      if (parent_game && archive_game && parent_game != archive_game)
+      if (!entry->is_virtual_arcade_clone && parent_game && archive_game && parent_game != archive_game)
       {
         WARNING_LOG("Arcade game-list identity mismatch for '{}': cached game '{}' differs from archive game '{}'.",
                     entry->path, parent_game->id, archive_game->id);
@@ -1956,7 +1975,8 @@ void MainWindow::onGameListEntryContextMenuRequested(const QPoint& point)
         connect(menu.addAction(tr("Start and Debug")), &QAction::triggered, [this, entry]() {
           m_open_debugger_on_start = true;
 
-          std::shared_ptr<SystemBootParameters> boot_params = getSystemBootParameters(entry->path);
+          std::shared_ptr<SystemBootParameters> boot_params =
+            getSystemBootParameters(entry->path, GetGameListBootID(entry));
           boot_params->override_start_paused = true;
           g_emu_thread->bootSystem(std::move(boot_params));
         });
@@ -1965,7 +1985,9 @@ void MainWindow::onGameListEntryContextMenuRequested(const QPoint& point)
 
     menu.addSeparator();
 
-    connect(menu.addAction(tr("Exclude From List")), &QAction::triggered,
+    QAction* exclude_action = menu.addAction(tr("Exclude From List"));
+    exclude_action->setEnabled(!entry->is_virtual_arcade_clone);
+    connect(exclude_action, &QAction::triggered,
             [this, entry]() { getSettingsWindow()->getGameListSettingsWidget()->addExcludedPath(entry->path); });
 
     connect(menu.addAction(tr("Reset Play Time")), &QAction::triggered,
@@ -2554,14 +2576,15 @@ void MainWindow::connectSignals()
     // The core validates the state after the normal boot; a refused state leaves the booted game running and
     // reports the actual reason.
     std::string game_path;
-    std::string resume_path = getSelectedEntryResumeStatePath(&game_path);
+    std::string arcade_game_id;
+    std::string resume_path = getSelectedEntryResumeStatePath(&game_path, &arcade_game_id);
     if (s_system_valid || resume_path.empty())
     {
       updateResumeAction();
       return;
     }
 
-    startFile(std::move(game_path), std::move(resume_path));
+    startFile(std::move(game_path), std::move(resume_path), std::move(arcade_game_id));
   });
   connect(m_ui.menuLoadState, &QMenu::aboutToShow, this, &MainWindow::onLoadStateMenuAboutToShow);
   connect(m_ui.menuSaveState, &QMenu::aboutToShow, this, &MainWindow::onSaveStateMenuAboutToShow);
@@ -2621,6 +2644,7 @@ void MainWindow::connectSignals()
   connect(m_ui.actionViewStatusBar, &QAction::toggled, this, &MainWindow::onViewStatusBarActionToggled);
   connect(m_ui.actionViewGameList, &QAction::triggered, this, &MainWindow::onViewGameListActionTriggered);
   connect(m_ui.actionViewGameGrid, &QAction::triggered, this, &MainWindow::onViewGameGridActionTriggered);
+  connect(m_ui.actionViewGameTree, &QAction::triggered, this, &MainWindow::onViewGameTreeActionTriggered);
   connect(m_ui.actionViewSystemDisplay, &QAction::triggered, this, &MainWindow::onViewSystemDisplayTriggered);
   connect(m_ui.actionViewGameProperties, &QAction::triggered, this, &MainWindow::onViewGamePropertiesActionTriggered);
   connect(m_ui.actionGitHubRepository, &QAction::triggered, this, &MainWindow::onGitHubRepositoryActionTriggered);

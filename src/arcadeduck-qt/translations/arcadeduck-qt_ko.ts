@@ -7951,6 +7951,37 @@ Scanning recursively takes more time, but will identify files in subdirectories.
         <source>Search...</source>
         <translation>검색...</translation>
     </message>
+    <message>
+        <location filename="../gamelistwidget.ui" line="80"/>
+        <source>Game Tree</source>
+        <translation>게임 트리</translation>
+    </message>
+    <message>
+        <location filename="../gamelistwidget.ui" line="83"/>
+        <source>Tree View (Parent and Clones)</source>
+        <translation>트리 보기 (부모 ROM 및 클론)</translation>
+    </message>
+    <message>
+        <location filename="../gamelistwidget.cpp" line="144"/>
+        <location filename="../gamelistwidget.cpp" line="175"/>
+        <source>%1 (Parent not in list)</source>
+        <translation>%1 (부모 ROM이 목록에 없음)</translation>
+    </message>
+    <message>
+        <location filename="../gamelistwidget.cpp" line="167"/>
+        <source>Parent ROM is not in the game list.</source>
+        <translation>부모 ROM이 게임 목록에 없습니다.</translation>
+    </message>
+    <message>
+        <location filename="../gamelistwidget.cpp" line="785"/>
+        <source>Expand All</source>
+        <translation>모두 펼치기</translation>
+    </message>
+    <message>
+        <location filename="../gamelistwidget.cpp" line="786"/>
+        <source>Collapse All</source>
+        <translation>모두 접기</translation>
+    </message>
 </context>
 <context>
     <name>GameSummaryWidget</name>
@@ -11648,6 +11679,11 @@ This action cannot be undone.</source>
         <location filename="../mainwindow.cpp" line="2631"/>
         <source>Save State For Resume</source>
         <translation>재개할 상태 저장</translation>
+    </message>
+    <message>
+        <location filename="../mainwindow.ui" line="762"/>
+        <source>Game &amp;Tree</source>
+        <translation>게임 트리(&amp;T)</translation>
     </message>
 </context>
 <context>
