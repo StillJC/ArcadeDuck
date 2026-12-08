@@ -162,26 +162,34 @@ bool NamcoCyberLead::InitializeLEDFlash(std::span<const u8> factory_firmware, st
     return false;
 
   // Earlier releases named the file after the chip's ROM. It is copied to MAME's name once and moved to the legacy
-  // backup folder; beside a file of MAME's name it is not used.
+  // backup folder; beside a file of MAME's name it is not used. The file that would be kept is checked first: if it is
+  // not a whole image, both files stay as they are and the LED flash is not saved, so neither can be overwritten.
   const std::string legacy_path = Path::Combine(Path::GetDirectory(m_led_flash_path), "cl1-leda.ic5");
   if (!m_led_flash_path.empty() && FileSystem::FileExists(legacy_path.c_str()))
   {
     Error error;
-    bool converted = true;
-    if (FileSystem::FileExists(m_led_flash_path.c_str()))
+    const bool has_native = FileSystem::FileExists(m_led_flash_path.c_str());
+    const std::string& kept_path = has_native ? m_led_flash_path : legacy_path;
+    const std::optional<DynamicHeapArray<u8>> kept = FileSystem::ReadBinaryFile(kept_path.c_str(), &error);
+    if (!kept.has_value() || kept->size() != LED_FIRMWARE_SIZE)
     {
-      WARNING_LOG("CyberLead LED flash '{}' is not used beside '{}'; moving it aside", legacy_path, m_led_flash_path);
+      WARNING_LOG("CyberLead LED flash '{}' is not a usable {}-byte image; '{}' and '{}' are left as they are and the "
+                  "LED flash is not saved",
+                  kept_path, LED_FIRMWARE_SIZE, legacy_path, m_led_flash_path);
+      m_led_flash_path.clear();
+      m_led_flash_file.SetPath({});
     }
     else
     {
-      const std::optional<DynamicHeapArray<u8>> legacy = FileSystem::ReadBinaryFile(legacy_path.c_str(), &error);
-      converted = legacy.has_value() &&
-                  FileSystem::WriteAtomicRenamedFile(m_led_flash_path, legacy->data(), legacy->size(), &error);
-    }
+      if (has_native)
+        WARNING_LOG("CyberLead LED flash '{}' is not used beside '{}'; moving it aside", legacy_path, m_led_flash_path);
 
-    if (!converted || !SaveState::BackupLegacyFile(legacy_path, false, &error))
-      WARNING_LOG("CyberLead LED flash '{}' could not be moved to '{}': {}", legacy_path, m_led_flash_path,
-                  error.GetDescription());
+      const bool converted =
+        has_native || FileSystem::WriteAtomicRenamedFile(m_led_flash_path, kept->data(), kept->size(), &error);
+      if (!converted || !SaveState::BackupLegacyFile(legacy_path, false, &error))
+        WARNING_LOG("CyberLead LED flash '{}' could not be moved to '{}': {}", legacy_path, m_led_flash_path,
+                    error.GetDescription());
+    }
   }
 
   if (!m_led_flash_path.empty() && FileSystem::FileExists(m_led_flash_path.c_str()))

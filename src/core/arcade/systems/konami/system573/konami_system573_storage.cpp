@@ -168,12 +168,12 @@ void ExtractFlashChip(std::span<const u8> data, size_t chip, std::span<u8> out)
 }
 
 // A save that replaces several chips writes each in full beside its file first, then lists them in the array's
-// journal, then lets each replace its chip, then removes the journal. A start that finds the journal finishes the
-// replacement, so a save that stopped part way is never read as a mix of old and new chips. The new chips are named
-// for one of two generations, '<chip>.arcadeduck-new-1' or '-2', and the journal's first line names the generation it
-// lists: a later save that finds an unfinished journal writes the other generation, so the chips the journal names are
-// never touched until a new journal replaces it. New chips the journal does not name are left over from a save that
-// changed nothing and are removed.
+// journal with a hash of their new contents, then lets each replace its chip, then removes the journal. A start that
+// finds the journal finishes the replacement, so a save that stopped part way is never read as a mix of old and new
+// chips. The new chips are named for one of two generations, '<chip>.arcadeduck-new-1' or '-2', and the journal's
+// first line names the generation it lists: a later save that finds an unfinished journal writes the other
+// generation, so the chips the journal names are never touched until a new journal replaces it. New chips the journal
+// does not name are left over from a save that changed nothing and are removed.
 static std::string GetStagedChipPath(const std::string& path, u32 generation)
 {
   return fmt::format("{}.arcadeduck-new-{}", path, generation);
@@ -184,18 +184,32 @@ static std::string GetFlashJournalPath(std::span<const std::string> paths)
   return paths.front() + ".arcadeduck-journal";
 }
 
+static std::string HashChip(std::span<const u8> chip_data)
+{
+  return Arcade::SaveState::FormatHash(Arcade::SaveState::HashBytes(chip_data));
+}
+
+// Whether the file at 'path' is a whole chip with the given hash.
+static bool FileHoldsChip(const std::string& path, std::string_view hash)
+{
+  const std::optional<DynamicHeapArray<u8>> contents = FileSystem::ReadBinaryFile(path.c_str());
+  return contents.has_value() && contents->size() == FlashMemory::CHIP_SIZE &&
+         HashChip(std::span<const u8>(contents->data(), contents->size())) == hash;
+}
+
 namespace {
 struct FlashJournal
 {
   u32 generation = 0;
   std::vector<std::string> names;
+  std::vector<std::string> hashes;
 
   bool Lists(std::string_view name) const { return std::find(names.begin(), names.end(), name) != names.end(); }
 };
 } // namespace
 
 // The unfinished save's journal, if there is one. A journal that cannot be understood is an error, since the chips it
-// would name are not known.
+// would name are not known: it must name a generation and at least one chip of the array, each once with its hash.
 static bool ReadFlashJournal(std::span<const std::string> paths, std::optional<FlashJournal>* journal, Error* error)
 {
   journal->reset();
@@ -207,18 +221,52 @@ static bool ReadFlashJournal(std::span<const std::string> paths, std::optional<F
   if (!text.has_value())
     return false;
 
-  const std::vector<std::string_view> lines = StringUtil::SplitString(*text, '\n');
-  FlashJournal& result = journal->emplace();
-  if (!lines.empty() && lines.front().starts_with("generation "))
-    result.generation = StringUtil::FromChars<u32>(lines.front().substr(11)).value_or(0);
-  if (result.generation != 1 && result.generation != 2)
-  {
-    Error::SetStringFmt(error, "System 573 flash journal '{}' is not valid.", journal_path);
+  const auto invalid = [&journal_path, error](std::string_view reason) {
+    Error::SetStringFmt(error, "System 573 flash journal '{}' is not valid: {}.", journal_path, reason);
     return false;
+  };
+
+  // Every line ends with a newline, so a journal cut short is recognised.
+  if (text->empty() || text->back() != '\n')
+    return invalid("it is incomplete");
+  std::vector<std::string_view> lines;
+  for (std::string_view rest = *text; !rest.empty();)
+  {
+    const size_t end = rest.find('\n');
+    lines.push_back(rest.substr(0, end));
+    rest.remove_prefix(end + 1);
   }
 
+  FlashJournal result;
+  if (lines.front() == "generation 1")
+    result.generation = 1;
+  else if (lines.front() == "generation 2")
+    result.generation = 2;
+  else
+    return invalid("it names no generation");
+
   for (size_t i = 1; i < lines.size(); i++)
-    result.names.emplace_back(lines[i]);
+  {
+    const size_t space = lines[i].find(' ');
+    const std::string_view name = lines[i].substr(0, space);
+    const std::string_view hash = (space == std::string_view::npos) ? std::string_view() : lines[i].substr(space + 1);
+    const auto is_name = [name](const std::string& path) { return Path::GetFileName(path) == name; };
+    if (std::none_of(paths.begin(), paths.end(), is_name))
+      return invalid(fmt::format("'{}' is not a chip of this array", lines[i]));
+    if (result.Lists(name))
+      return invalid(fmt::format("chip '{}' is listed twice", name));
+    const std::optional<std::vector<u8>> hash_bytes = StringUtil::DecodeHex(hash);
+    if (hash.size() != 32 || !hash_bytes.has_value() || hash_bytes->size() != 16)
+      return invalid(fmt::format("chip '{}' has no valid hash", name));
+
+    result.names.emplace_back(name);
+    result.hashes.emplace_back(hash);
+  }
+
+  if (result.names.empty())
+    return invalid("it lists no chips");
+
+  *journal = std::move(result);
   return true;
 }
 
@@ -236,7 +284,7 @@ static void RemoveStagedChips(std::span<const std::string> paths, const std::opt
       }
 
       Error error;
-      WARNING_LOG("Removing '{}', left by a System 573 flash save that did not start replacing chips.", staged);
+      WARNING_LOG("Removing '{}', left by a System 573 flash save that did not need it.", staged);
       if (!FileSystem::DeleteFile(staged.c_str(), &error))
         WARNING_LOG("Could not remove '{}': {}", staged, error.GetDescription());
     }
@@ -249,29 +297,50 @@ static bool CompleteFlashSave(std::span<const std::string> paths, Error* error)
   if (!ReadFlashJournal(paths, &journal, error))
     return false;
 
-  RemoveStagedChips(paths, journal);
-  if (!journal.has_value())
-    return true;
-
-  for (const std::string& path : paths)
+  if (journal.has_value())
   {
-    const std::string staged = GetStagedChipPath(path, journal->generation);
-    if (!journal->Lists(Path::GetFileName(path)) || !FileSystem::FileExists(staged.c_str()))
-      continue;
-
-    WARNING_LOG("Finishing an interrupted System 573 flash save: '{}' replaces '{}'.", staged, path);
-    Error rename_error;
-    if (!FileSystem::RenamePath(staged.c_str(), path.c_str(), &rename_error))
+    // Every listed chip is checked before any file changes. Its new contents are in its staged file, or its file
+    // already holds them because it was replaced before the save stopped; otherwise they are lost, and the array
+    // would be a mix of old and new chips.
+    std::vector<const std::string*> to_replace;
+    for (size_t i = 0; i < journal->names.size(); i++)
     {
-      Error::SetStringFmt(error,
-                          "A System 573 flash save stopped part way, and the new contents of chip '{}' in '{}' could "
-                          "not replace it: {}",
-                          path, staged, rename_error.GetDescription());
-      return false;
+      const std::string& path = *std::find_if(paths.begin(), paths.end(), [&journal, i](const std::string& p) {
+        return Path::GetFileName(p) == journal->names[i];
+      });
+      if (FileHoldsChip(GetStagedChipPath(path, journal->generation), journal->hashes[i]))
+        to_replace.push_back(&path);
+      else if (!FileHoldsChip(path, journal->hashes[i]))
+      {
+        Error::SetStringFmt(error,
+                            "A System 573 flash save stopped part way, and the new contents of chip '{}' are missing "
+                            "or damaged.",
+                            path);
+        return false;
+      }
     }
+
+    for (const std::string* path : to_replace)
+    {
+      const std::string staged = GetStagedChipPath(*path, journal->generation);
+      WARNING_LOG("Finishing an interrupted System 573 flash save: '{}' replaces '{}'.", staged, *path);
+      Error rename_error;
+      if (!FileSystem::RenamePath(staged.c_str(), path->c_str(), &rename_error))
+      {
+        Error::SetStringFmt(error,
+                            "A System 573 flash save stopped part way, and the new contents of chip '{}' in '{}' "
+                            "could not replace it: {}",
+                            *path, staged, rename_error.GetDescription());
+        return false;
+      }
+    }
+
+    if (!FileSystem::DeleteFile(GetFlashJournalPath(paths).c_str(), error))
+      return false;
   }
 
-  return FileSystem::DeleteFile(GetFlashJournalPath(paths).c_str(), error);
+  RemoveStagedChips(paths, std::nullopt);
+  return true;
 }
 
 // 'found' is set when the array has its files; without any, 'data' is the seed.
@@ -388,10 +457,12 @@ bool SaveFlashChips(std::span<const std::string> paths, std::span<const u8> data
     for (size_t i = 0; i < count; i++)
       FileSystem::DeleteFile(GetStagedChipPath(paths[selected[i]], generation).c_str());
   };
+  std::vector<std::string> hashes;
   for (size_t i = 0; i < selected.size(); i++)
   {
     const std::string staged = GetStagedChipPath(paths[selected[i]], generation);
     ExtractFlashChip(data, selected[i], chip_data);
+    hashes.push_back(HashChip(chip_data));
     std::FILE* fp = FileSystem::OpenCFile(staged.c_str(), "wb", error);
     if (!fp)
     {
@@ -417,8 +488,8 @@ bool SaveFlashChips(std::span<const std::string> paths, std::span<const u8> data
   if (journalled)
   {
     std::string journal = fmt::format("generation {}\n", generation);
-    for (const size_t chip : selected)
-      journal += fmt::format("{}\n", Path::GetFileName(paths[chip]));
+    for (size_t i = 0; i < selected.size(); i++)
+      journal += fmt::format("{} {}\n", Path::GetFileName(paths[selected[i]]), hashes[i]);
     if (!FileSystem::WriteAtomicRenamedFile(journal_path, journal.data(), journal.size(), error))
     {
       remove_staged(selected.size());

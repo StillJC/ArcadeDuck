@@ -4167,6 +4167,14 @@ static bool ConvertLegacyStorage(const LoadedStorage& storage, std::string_view 
   const bool has_timekeeper = FileSystem::StatFile(timekeeper_path.c_str(), &timekeeper_stat);
   const bool legacy_timekeeper = has_timekeeper && timekeeper_stat.Size == M48T58::LEGACY_PERSISTENT_SIZE;
 
+  // The timekeeper's size tells whether the directory was converted, so any other size leaves it untouched.
+  if (has_timekeeper && !legacy_timekeeper && timekeeper_stat.Size != M48T58::DATA_SIZE)
+  {
+    Error::SetStringFmt(error, "System 573 timekeeper image '{}' has size {}; expected {} bytes.", timekeeper_path,
+                        timekeeper_stat.Size, M48T58::DATA_SIZE);
+    return false;
+  }
+
   struct Target
   {
     std::string legacy_path;

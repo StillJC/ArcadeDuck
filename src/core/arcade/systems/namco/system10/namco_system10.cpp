@@ -1489,6 +1489,17 @@ bool LoadMemMProgramFlashPersistence(RuntimeState& runtime, Error* error)
     }
     else
     {
+      // The earlier file is only moved aside once the one that replaces it is known to be usable.
+      FILESYSTEM_STAT_DATA native_stat = {};
+      if (!FileSystem::StatFile(runtime.memm_flash_path.c_str(), &native_stat) ||
+          native_stat.Size != MEMM_PROGRAM_FLASH_SIZE)
+      {
+        Error::SetStringFmt(error,
+                            "Namco System 10 MEM(M) flash '{}' has invalid size {}; expected {} bytes. '{}' is left "
+                            "beside it.",
+                            runtime.memm_flash_path, native_stat.Size, MEMM_PROGRAM_FLASH_SIZE, legacy_path);
+        return false;
+      }
       WARNING_LOG("System 10 MEM(M) flash '{}' is not used beside '{}'; moving it aside.", legacy_path,
                   runtime.memm_flash_path);
     }
