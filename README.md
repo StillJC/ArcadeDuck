@@ -14,10 +14,10 @@
 
 <p align="center">
   <a href="https://github.com/StillJC/ArcadeDuck/releases">
-    <img alt="Stable Release" src="https://img.shields.io/badge/Stable-Not%20Released-555555?style=for-the-badge&logo=github">
+    <img alt="Stable Release" src="https://img.shields.io/github/v/release/StillJC/ArcadeDuck?style=for-the-badge&logo=github&label=Stable">
   </a>
   <a href="https://github.com/StillJC/ArcadeDuck/releases/tag/dev">
-    <img alt="Development Release" src="https://img.shields.io/badge/Dev-Pre--Release-2f81f7?style=for-the-badge&logo=github">
+    <img alt="Development Release" src="https://img.shields.io/badge/Dev-Latest%20Build-2f81f7?style=for-the-badge&logo=github">
   </a>
   <a href="https://github.com/StillJC/ArcadeDuck/actions/workflows/release-main.yml">
     <img alt="Stable Build Status" src="https://img.shields.io/github/actions/workflow/status/StillJC/ArcadeDuck/release-main.yml?branch=main&style=for-the-badge&logo=githubactions&label=Stable%20Build">
