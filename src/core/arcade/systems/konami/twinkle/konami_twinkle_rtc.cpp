@@ -17,6 +17,8 @@
 #include <array>
 #include <cstring>
 #include <ctime>
+#include <optional>
+#include <span>
 #include <string>
 
 Log_SetChannel(KonamiTwinkleRTC);
@@ -79,9 +81,14 @@ constexpr u32 SECONDS_PER_DAY = 24 * 60 * 60;
 constexpr std::array<u32, 16> PERIODIC_RATES = {0,    256,  128,  8192, 4096, 2048, 1024, 512,
                                                 256,  128,  64,   32,   16,   8,    4,    2};
 
-// The persisted chip state besides the clock itself: A, B, the three alarm registers and the user RAM.
+// The persisted chip state besides the clock itself: a version byte, A, B, the three alarm registers and the user RAM,
+// followed in the 'rtc' file by the extended RAM. This is the layout of MAME's rtc65271 NVRAM, version 0. Earlier
+// releases kept the registers as version 1 in 'rtc' and the extended RAM in 'xram'. Save states fingerprint the
+// version 1 register image.
+constexpr u8 FILE_VERSION = 0;
 constexpr u8 STATE_VERSION = 1;
 constexpr u32 STATE_SIZE = 1 + 2 + 3 + USER_RAM_SIZE;
+constexpr u32 FILE_SIZE = STATE_SIZE + XRAM_SIZE;
 
 std::array<u8, REGISTER_COUNT> s_registers = {};
 u32 s_register_index = 0;
@@ -92,13 +99,10 @@ u64 s_last_periodic_ticks = 0;
 
 std::array<u8, XRAM_SIZE> s_xram = {};
 u32 s_xram_page = 0;
-bool s_xram_dirty = false;
-std::string s_xram_path;
-Arcade::SaveState::PersistentFile s_xram_file;
 
-bool s_state_dirty = false;
-std::string s_state_path;
-Arcade::SaveState::PersistentFile s_state_file;
+bool s_dirty = false;
+std::string s_path;
+Arcade::SaveState::PersistentFile s_file;
 
 // The persisted chip state as it would be written now, for the save-state fingerprint.
 std::array<u8, STATE_SIZE> s_state_image = {};
@@ -340,38 +344,14 @@ void SetTimeFromHost()
   s_registers[REG_YEAR] = Encode(static_cast<u32>(local.tm_year % 100));
 }
 
-void LoadState()
+void LoadRegisters(const u8* p)
 {
-  // A chip that has never been set up runs its 32.768 kHz divider in 24-hour BCD mode.
-  s_registers.fill(0);
-  s_registers[REG_A] = A_DV_RUNNING;
-  s_registers[REG_B] = B_24_HOUR;
-
-  s_state_file.SetPath(s_state_path);
-  s_state_file.RecordDiskAbsent();
-  if (FileSystem::FileExists(s_state_path.c_str()))
-  {
-    const auto data = FileSystem::ReadBinaryFile(s_state_path.c_str());
-    if (data)
-      s_state_file.RecordDiskContents(data->cspan());
-    if (data && data->size() == STATE_SIZE && (*data)[0] == STATE_VERSION)
-    {
-      const u8* p = data->data() + 1;
-      s_registers[REG_A] = *p++ & static_cast<u8>(A_DV | A_RS);
-      s_registers[REG_B] = *p++;
-      s_registers[REG_ALARM_SECOND] = *p++;
-      s_registers[REG_ALARM_MINUTE] = *p++;
-      s_registers[REG_ALARM_HOUR] = *p++;
-      std::memcpy(&s_registers[REG_USER_RAM], p, USER_RAM_SIZE);
-    }
-    else
-    {
-      WARNING_LOG("[TWINKLE] ignoring unreadable RTC state '{}'", s_state_path);
-    }
-  }
-
-  s_registers[REG_D] = D_VRT;
-  SetTimeFromHost();
+  s_registers[REG_A] = *p++ & static_cast<u8>(A_DV | A_RS);
+  s_registers[REG_B] = *p++;
+  s_registers[REG_ALARM_SECOND] = *p++;
+  s_registers[REG_ALARM_MINUTE] = *p++;
+  s_registers[REG_ALARM_HOUR] = *p++;
+  std::memcpy(&s_registers[REG_USER_RAM], p, USER_RAM_SIZE);
 }
 
 void BuildStateImage()
@@ -386,18 +366,97 @@ void BuildStateImage()
   std::memcpy(p, &s_registers[REG_USER_RAM], USER_RAM_SIZE);
 }
 
+std::array<u8, FILE_SIZE> BuildFileImage()
+{
+  BuildStateImage();
+  std::array<u8, FILE_SIZE> image;
+  std::memcpy(image.data(), s_state_image.data(), STATE_SIZE);
+  image[0] = FILE_VERSION;
+  std::memcpy(image.data() + STATE_SIZE, s_xram.data(), XRAM_SIZE);
+  return image;
+}
+
 // The file is replaced atomically, so a failed write leaves the previous contents.
-bool SaveFile(const std::string& path, const void* data, size_t size)
+bool SaveFile(const std::string& path, std::span<const u8> data, Error* error)
 {
   const std::string nvram_root(EmuFolders::NVRAM);
-  Error error;
-  if (!FileSystem::CreateDirectory(nvram_root.c_str(), false, &error) ||
-      !FileSystem::CreateDirectory(std::string(Path::GetDirectory(path)).c_str(), false, &error) ||
-      !FileSystem::WriteAtomicRenamedFile(path, data, size, &error))
+  return FileSystem::CreateDirectory(nvram_root.c_str(), false, error) &&
+         FileSystem::CreateDirectory(std::string(Path::GetDirectory(path)).c_str(), false, error) &&
+         FileSystem::WriteAtomicRenamedFile(path, data.data(), data.size(), error);
+}
+
+// Loads 'rtc', converting the earlier 'rtc' and 'xram' pair when that is what the directory holds. The converted file
+// replaces 'rtc' in one write; the earlier files are kept in the legacy backup folder.
+bool LoadFile(std::string_view persistence_directory, Error* error)
+{
+  s_file.SetPath(s_path);
+  s_file.RecordDiskAbsent();
+  const std::string xram_path = Path::Combine(persistence_directory, "xram");
+  const bool has_xram = FileSystem::FileExists(xram_path.c_str());
+
+  std::optional<DynamicHeapArray<u8>> data;
+  if (FileSystem::FileExists(s_path.c_str()))
   {
-    ERROR_LOG("[TWINKLE] {}", error.GetDescription());
+    data = FileSystem::ReadBinaryFile(s_path.c_str(), error);
+    if (!data.has_value())
+      return false;
+
+    if (data->size() == FILE_SIZE && (*data)[0] == FILE_VERSION)
+    {
+      LoadRegisters(data->data() + 1);
+      std::memcpy(s_xram.data(), data->data() + STATE_SIZE, XRAM_SIZE);
+      s_file.RecordDiskContents(data->cspan());
+
+      // The combined file holds the backup RAM, so an earlier 'xram' beside it is not used.
+      Error backup_error;
+      if (has_xram)
+      {
+        WARNING_LOG("[TWINKLE] moving unused '{}' aside", xram_path);
+        if (!Arcade::SaveState::BackupLegacyFile(xram_path, false, &backup_error))
+          WARNING_LOG("[TWINKLE] could not move '{}' aside: {}", xram_path, backup_error.GetDescription());
+      }
+      return true;
+    }
+
+    if (data->size() != STATE_SIZE || (*data)[0] != STATE_VERSION)
+    {
+      Error::SetStringFmt(error, "Konami Twinkle RTC image '{}' is not a valid {} byte RTC image.", s_path, FILE_SIZE);
+      return false;
+    }
+  }
+
+  if (!data.has_value() && !has_xram)
+    return true;
+
+  if (data.has_value())
+    LoadRegisters(data->data() + 1);
+
+  if (has_xram)
+  {
+    const std::optional<DynamicHeapArray<u8>> xram = FileSystem::ReadBinaryFile(xram_path.c_str(), error);
+    if (!xram.has_value())
+      return false;
+    if (xram->size() != XRAM_SIZE)
+    {
+      Error::SetStringFmt(error, "Konami Twinkle backup RAM '{}' is not {} bytes.", xram_path, XRAM_SIZE);
+      return false;
+    }
+    std::memcpy(s_xram.data(), xram->data(), XRAM_SIZE);
+  }
+
+  const std::array<u8, FILE_SIZE> image = BuildFileImage();
+  if ((data.has_value() && !Arcade::SaveState::BackupLegacyFile(s_path, true, error)) ||
+      !SaveFile(s_path, image, error))
+  {
     return false;
   }
+  s_file.RecordDiskContents(image);
+
+  Error backup_error;
+  if (has_xram && !Arcade::SaveState::BackupLegacyFile(xram_path, false, &backup_error))
+    WARNING_LOG("[TWINKLE] could not move '{}' aside: {}", xram_path, backup_error.GetDescription());
+
+  INFO_LOG("[TWINKLE] converted the RTC and backup RAM in '{}' to the combined 'rtc' file", persistence_directory);
   return true;
 }
 
@@ -410,30 +469,20 @@ bool Initialize(std::string_view persistence_directory, Error* error)
   s_register_index = 0;
   s_xram.fill(0);
   s_xram_page = 0;
-  s_xram_dirty = false;
-  s_state_dirty = false;
-  s_xram_path = Path::Combine(persistence_directory, "xram");
-  s_state_path = Path::Combine(persistence_directory, "rtc");
+  s_dirty = false;
+  s_path = Path::Combine(persistence_directory, "rtc");
 
-  LoadState();
+  // A chip that has never been set up runs its 32.768 kHz divider in 24-hour BCD mode.
+  s_registers.fill(0);
+  s_registers[REG_A] = A_DV_RUNNING;
+  s_registers[REG_B] = B_24_HOUR;
+  if (!LoadFile(persistence_directory, error))
+    return false;
+
+  s_registers[REG_D] = D_VRT;
+  SetTimeFromHost();
   s_last_update_ticks = GetTicks();
   s_last_periodic_ticks = s_last_update_ticks;
-
-  s_xram_file.SetPath(s_xram_path);
-  s_xram_file.RecordDiskAbsent();
-  if (!FileSystem::FileExists(s_xram_path.c_str()))
-    return true;
-
-  const auto persisted = FileSystem::ReadBinaryFile(s_xram_path.c_str(), error);
-  if (persisted)
-    s_xram_file.RecordDiskContents(persisted->cspan());
-  if (!persisted || persisted->size() != s_xram.size())
-  {
-    Error::SetStringFmt(error, "Konami Twinkle backup RAM '{}' is not {} bytes.", s_xram_path, XRAM_SIZE);
-    return false;
-  }
-
-  std::memcpy(s_xram.data(), persisted->data(), s_xram.size());
   return true;
 }
 
@@ -450,27 +499,19 @@ void Reset()
 
 void Shutdown()
 {
-  if (s_xram_dirty)
-  {
-    if (SaveFile(s_xram_path, s_xram.data(), s_xram.size()))
-    {
-      s_xram_dirty = false;
-      s_xram_file.RecordDiskContents(s_xram);
-    }
-    else
-      ERROR_LOG("[TWINKLE] failed to save backup RAM to '{}'", s_xram_path);
-  }
+  if (!s_dirty)
+    return;
 
-  if (s_state_dirty)
+  const std::array<u8, FILE_SIZE> image = BuildFileImage();
+  Error error;
+  if (SaveFile(s_path, image, &error))
   {
-    BuildStateImage();
-    if (SaveFile(s_state_path, s_state_image.data(), s_state_image.size()))
-    {
-      s_state_dirty = false;
-      s_state_file.RecordDiskContents(s_state_image);
-    }
-    else
-      ERROR_LOG("[TWINKLE] failed to save RTC state to '{}'", s_state_path);
+    s_dirty = false;
+    s_file.RecordDiskContents(image);
+  }
+  else
+  {
+    ERROR_LOG("[TWINKLE] failed to save the RTC to '{}': {}", s_path, error.GetDescription());
   }
 }
 
@@ -523,7 +564,7 @@ void WriteClock(u32 address, u32 value)
       s_registers[REG_A] = data & ~A_UIP;
       if (!was_running && IsClockRunning())
         s_last_update_ticks = GetTicks();
-      s_state_dirty = true;
+      s_dirty = true;
       break;
     }
 
@@ -535,7 +576,7 @@ void WriteClock(u32 address, u32 value)
       if (!was_running && IsClockRunning())
         s_last_update_ticks = GetTicks();
       UpdateInterruptFlag();
-      s_state_dirty = true;
+      s_dirty = true;
       break;
     }
 
@@ -549,7 +590,7 @@ void WriteClock(u32 address, u32 value)
       if (s_register_index >= REG_USER_RAM || s_register_index == REG_ALARM_SECOND ||
           s_register_index == REG_ALARM_MINUTE || s_register_index == REG_ALARM_HOUR)
       {
-        s_state_dirty = true;
+        s_dirty = true;
       }
       break;
   }
@@ -572,14 +613,14 @@ void WriteXRAM(u32 address, u32 value)
   }
 
   s_xram[(s_xram_page * XRAM_PAGE_SIZE) + (address % XRAM_PAGE_SIZE)] = static_cast<u8>(value);
-  s_xram_dirty = true;
+  s_dirty = true;
 }
 
 void GetNVRAMComponents(std::vector<Arcade::SaveState::NVRAMComponent>* components)
 {
   BuildStateImage();
-  components->push_back({"xram", s_xram, &s_xram_file});
-  components->push_back({"rtc", s_state_image, &s_state_file});
+  components->push_back({"xram", s_xram, &s_file});
+  components->push_back({"rtc", s_state_image, &s_file});
 }
 
 bool DoState(StateWrapper& sw)

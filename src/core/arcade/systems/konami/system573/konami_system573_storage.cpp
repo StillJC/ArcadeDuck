@@ -7,16 +7,21 @@
 
 #include "core/arcade/systems/konami/system573/konami_system573_storage.h"
 
+#include "core/arcade/arcade_save_state.h"
+
 #include "util/state_wrapper.h"
 
 #include "common/error.h"
 #include "common/file_system.h"
 #include "common/log.h"
 #include "common/path.h"
+#include "common/string_util.h"
 
 #include <algorithm>
-#include <cstring>
+#include <cerrno>
+#include <cstdio>
 #include <ctime>
+#include <optional>
 #include <string>
 
 Log_SetChannel(KonamiSystem573Storage);
@@ -73,11 +78,6 @@ bool FromBCD(u8 value, u32* result)
 
   *result = (value >> 4) * 10 + (value & 0x0f);
   return true;
-}
-
-s64 GetHostUTCSeconds()
-{
-  return static_cast<s64>(std::time(nullptr));
 }
 
 // The host's local date and time expressed as seconds since an epoch that ignores the time zone, since the
@@ -160,6 +160,301 @@ bool SavePersistentImage(std::string_view path, std::span<const u8> data, Error*
   return FileSystem::WriteAtomicRenamedFile(path_string, data.data(), data.size(), error);
 }
 
+void ExtractFlashChip(std::span<const u8> data, size_t chip, std::span<u8> out)
+{
+  const size_t base = (chip / 2) * FlashMemory::BANK_SIZE + (chip & 1);
+  for (size_t i = 0; i < out.size(); i++)
+    out[i] = data[base + i * 2];
+}
+
+// A save that replaces several chips writes each in full beside its file first, then lists them in the array's
+// journal, then lets each replace its chip, then removes the journal. A start that finds the journal finishes the
+// replacement, so a save that stopped part way is never read as a mix of old and new chips. The new chips are named
+// for one of two generations, '<chip>.arcadeduck-new-1' or '-2', and the journal's first line names the generation it
+// lists: a later save that finds an unfinished journal writes the other generation, so the chips the journal names are
+// never touched until a new journal replaces it. New chips the journal does not name are left over from a save that
+// changed nothing and are removed.
+static std::string GetStagedChipPath(const std::string& path, u32 generation)
+{
+  return fmt::format("{}.arcadeduck-new-{}", path, generation);
+}
+
+static std::string GetFlashJournalPath(std::span<const std::string> paths)
+{
+  return paths.front() + ".arcadeduck-journal";
+}
+
+namespace {
+struct FlashJournal
+{
+  u32 generation = 0;
+  std::vector<std::string> names;
+
+  bool Lists(std::string_view name) const { return std::find(names.begin(), names.end(), name) != names.end(); }
+};
+} // namespace
+
+// The unfinished save's journal, if there is one. A journal that cannot be understood is an error, since the chips it
+// would name are not known.
+static bool ReadFlashJournal(std::span<const std::string> paths, std::optional<FlashJournal>* journal, Error* error)
+{
+  journal->reset();
+  const std::string journal_path = GetFlashJournalPath(paths);
+  if (!FileSystem::FileExists(journal_path.c_str()))
+    return true;
+
+  const std::optional<std::string> text = FileSystem::ReadFileToString(journal_path.c_str(), error);
+  if (!text.has_value())
+    return false;
+
+  const std::vector<std::string_view> lines = StringUtil::SplitString(*text, '\n');
+  FlashJournal& result = journal->emplace();
+  if (!lines.empty() && lines.front().starts_with("generation "))
+    result.generation = StringUtil::FromChars<u32>(lines.front().substr(11)).value_or(0);
+  if (result.generation != 1 && result.generation != 2)
+  {
+    Error::SetStringFmt(error, "System 573 flash journal '{}' is not valid.", journal_path);
+    return false;
+  }
+
+  for (size_t i = 1; i < lines.size(); i++)
+    result.names.emplace_back(lines[i]);
+  return true;
+}
+
+static void RemoveStagedChips(std::span<const std::string> paths, const std::optional<FlashJournal>& keep)
+{
+  for (const std::string& path : paths)
+  {
+    for (u32 generation = 1; generation <= 2; generation++)
+    {
+      const std::string staged = GetStagedChipPath(path, generation);
+      if ((keep.has_value() && keep->generation == generation && keep->Lists(Path::GetFileName(path))) ||
+          !FileSystem::FileExists(staged.c_str()))
+      {
+        continue;
+      }
+
+      Error error;
+      WARNING_LOG("Removing '{}', left by a System 573 flash save that did not start replacing chips.", staged);
+      if (!FileSystem::DeleteFile(staged.c_str(), &error))
+        WARNING_LOG("Could not remove '{}': {}", staged, error.GetDescription());
+    }
+  }
+}
+
+static bool CompleteFlashSave(std::span<const std::string> paths, Error* error)
+{
+  std::optional<FlashJournal> journal;
+  if (!ReadFlashJournal(paths, &journal, error))
+    return false;
+
+  RemoveStagedChips(paths, journal);
+  if (!journal.has_value())
+    return true;
+
+  for (const std::string& path : paths)
+  {
+    const std::string staged = GetStagedChipPath(path, journal->generation);
+    if (!journal->Lists(Path::GetFileName(path)) || !FileSystem::FileExists(staged.c_str()))
+      continue;
+
+    WARNING_LOG("Finishing an interrupted System 573 flash save: '{}' replaces '{}'.", staged, path);
+    Error rename_error;
+    if (!FileSystem::RenamePath(staged.c_str(), path.c_str(), &rename_error))
+    {
+      Error::SetStringFmt(error,
+                          "A System 573 flash save stopped part way, and the new contents of chip '{}' in '{}' could "
+                          "not replace it: {}",
+                          path, staged, rename_error.GetDescription());
+      return false;
+    }
+  }
+
+  return FileSystem::DeleteFile(GetFlashJournalPath(paths).c_str(), error);
+}
+
+// 'found' is set when the array has its files; without any, 'data' is the seed.
+static bool ReadChips(std::span<const std::string> paths, std::span<const u8> seed, std::vector<u8>* data, bool* found,
+                      Error* error)
+{
+  const size_t size = paths.size() * FlashMemory::CHIP_SIZE;
+  if (!seed.empty() && seed.size() != size)
+  {
+    Error::SetStringFmt(error, "System 573 seed image for '{}' has size {}; expected {} bytes.", paths.front(),
+                        seed.size(), size);
+    return false;
+  }
+
+  data->assign(size, UINT8_C(0xff));
+  if (!seed.empty())
+    std::copy(seed.begin(), seed.end(), data->begin());
+
+  if (!CompleteFlashSave(paths, error))
+    return false;
+
+  const auto exists = [](const std::string& path) { return FileSystem::FileExists(path.c_str()); };
+  *found = std::any_of(paths.begin(), paths.end(), exists);
+  if (!*found)
+    return true;
+
+  const auto missing = std::find_if_not(paths.begin(), paths.end(), exists);
+  if (missing != paths.end())
+  {
+    Error::SetStringFmt(error, "System 573 flash chip '{}' is missing, but other chips of its array exist.", *missing);
+    return false;
+  }
+
+  for (size_t chip = 0; chip < paths.size(); chip++)
+  {
+    const std::optional<DynamicHeapArray<u8>> contents = FileSystem::ReadBinaryFile(paths[chip].c_str(), error);
+    if (!contents.has_value())
+      return false;
+
+    if (contents->size() != FlashMemory::CHIP_SIZE)
+    {
+      Error::SetStringFmt(error, "System 573 flash chip '{}' has size {}; expected {} bytes.", paths[chip],
+                          contents->size(), FlashMemory::CHIP_SIZE);
+      return false;
+    }
+
+    const size_t base = (chip / 2) * FlashMemory::BANK_SIZE + (chip & 1);
+    for (size_t i = 0; i < FlashMemory::CHIP_SIZE; i++)
+      (*data)[base + i * 2] = (*contents)[i];
+  }
+
+  return true;
+}
+
+bool ReadFlashChips(std::span<const std::string> paths, std::span<const u8> seed, std::vector<u8>* data, Error* error)
+{
+  bool found;
+  return ReadChips(paths, seed, data, &found, error);
+}
+
+bool LoadFlashChips(std::span<const std::string> paths, std::span<const u8> seed, std::vector<u8>* data,
+                    Arcade::SaveState::PersistentFile* file, Error* error)
+{
+  bool found;
+  if (!ReadChips(paths, seed, data, &found, error))
+    return false;
+
+  file->SetPaths(std::vector<std::string>(paths.begin(), paths.end()));
+  if (!found)
+    return SaveFlashChips(paths, *data, UINT32_MAX, file, error);
+
+  std::vector<u8> chip_data(FlashMemory::CHIP_SIZE);
+  for (size_t chip = 0; chip < paths.size(); chip++)
+  {
+    ExtractFlashChip(*data, chip, chip_data);
+    file->RecordDiskContents(chip_data, chip);
+  }
+
+  return true;
+}
+
+bool SaveFlashChips(std::span<const std::string> paths, std::span<const u8> data, u32 chips,
+                    Arcade::SaveState::PersistentFile* file, Error* error)
+{
+  // After a save that stopped part way, the chips it lists hold contents that were never recorded, and its journal
+  // stays valid until this save's journal replaces it: every chip of the mask, and every chip it lists, is written.
+  std::optional<FlashJournal> pending;
+  if (!ReadFlashJournal(paths, &pending, error))
+    return false;
+  const u32 generation = pending.has_value() ? 3 - pending->generation : 1;
+
+  // Games often reprogram a chip with what it already holds; such a chip is not written again.
+  std::vector<u8> chip_data(FlashMemory::CHIP_SIZE);
+  std::vector<size_t> selected;
+  for (size_t chip = 0; chip < paths.size(); chip++)
+  {
+    const bool listed = pending.has_value() && pending->Lists(Path::GetFileName(paths[chip]));
+    if ((chips & (1u << chip)) == 0 && !listed)
+      continue;
+
+    ExtractFlashChip(data, chip, chip_data);
+    if (pending.has_value() || !file || !file->HoldsDiskContents(chip_data, chip))
+      selected.push_back(chip);
+  }
+  if (selected.empty())
+    return true;
+
+  const std::string directory(Path::GetDirectory(paths.front()));
+  if (!FileSystem::CreateDirectory(directory.c_str(), true, error))
+    return false;
+
+  // Every chip is written in full before any is replaced.
+  const auto remove_staged = [&paths, &selected, generation](size_t count) {
+    for (size_t i = 0; i < count; i++)
+      FileSystem::DeleteFile(GetStagedChipPath(paths[selected[i]], generation).c_str());
+  };
+  for (size_t i = 0; i < selected.size(); i++)
+  {
+    const std::string staged = GetStagedChipPath(paths[selected[i]], generation);
+    ExtractFlashChip(data, selected[i], chip_data);
+    std::FILE* fp = FileSystem::OpenCFile(staged.c_str(), "wb", error);
+    if (!fp)
+    {
+      remove_staged(i);
+      return false;
+    }
+
+    const bool written = std::fwrite(chip_data.data(), 1, chip_data.size(), fp) == chip_data.size() &&
+                         std::fflush(fp) == 0;
+    const int write_errno = errno;
+    if (std::fclose(fp) != 0 || !written)
+    {
+      Error::SetErrno(error, fmt::format("Failed to write '{}': ", staged), written ? errno : write_errno);
+      remove_staged(i + 1);
+      return false;
+    }
+  }
+
+  // From here a start finishes the save if it stops. One chip replaces its file in a single step and needs no journal,
+  // unless an earlier journal has to be replaced.
+  const std::string journal_path = GetFlashJournalPath(paths);
+  const bool journalled = pending.has_value() || selected.size() > 1;
+  if (journalled)
+  {
+    std::string journal = fmt::format("generation {}\n", generation);
+    for (const size_t chip : selected)
+      journal += fmt::format("{}\n", Path::GetFileName(paths[chip]));
+    if (!FileSystem::WriteAtomicRenamedFile(journal_path, journal.data(), journal.size(), error))
+    {
+      remove_staged(selected.size());
+      return false;
+    }
+
+    // The earlier generation is no longer named by any journal.
+    for (const std::string& path : paths)
+      FileSystem::DeleteFile(GetStagedChipPath(path, 3 - generation).c_str());
+  }
+
+  for (const size_t chip : selected)
+  {
+    Error rename_error;
+    if (!FileSystem::RenamePath(GetStagedChipPath(paths[chip], generation).c_str(), paths[chip].c_str(),
+                                &rename_error))
+    {
+      // The journal and the remaining new chips stay, for the next save or start to finish with.
+      Error::SetStringFmt(error, "Failed to replace '{}': {}", paths[chip], rename_error.GetDescription());
+      return false;
+    }
+
+    if (file)
+    {
+      ExtractFlashChip(data, chip, chip_data);
+      file->RecordDiskContents(chip_data, chip);
+    }
+  }
+
+  Error journal_error;
+  if (journalled && !FileSystem::DeleteFile(journal_path.c_str(), &journal_error))
+    WARNING_LOG("Could not remove '{}': {}", journal_path, journal_error.GetDescription());
+
+  return true;
+}
+
 void FormatMemoryCardImage(std::span<u8> image)
 {
   static constexpr u32 FRAME_SIZE = 128;
@@ -199,13 +494,13 @@ void FlashMemory::Assign(std::vector<u8> contents)
 {
   m_data = std::move(contents);
   m_states.assign(static_cast<size_t>(GetBankCount()) * 2, State::ReadArray);
-  m_dirty = false;
+  m_dirty_chips = 0;
 }
 
 void FlashMemory::Replace(std::vector<u8> contents)
 {
   Assign(std::move(contents));
-  m_dirty = true;
+  m_dirty_chips = UINT32_MAX;
 }
 
 void FlashMemory::Reset()
@@ -237,7 +532,7 @@ void FlashMemory::EraseRange(u32 bank, u32 lane, u32 first_address, u32 byte_cou
   for (u32 i = 0; i < byte_count; i++)
     m_data[base + (static_cast<size_t>(first_address) + i) * 2] = 0xff;
 
-  m_dirty = true;
+  m_dirty_chips |= 1u << (bank * 2 + lane);
 }
 
 void FlashMemory::WriteChip(u32 bank, u32 lane, u32 address, u8 value)
@@ -253,7 +548,7 @@ void FlashMemory::WriteChip(u32 bank, u32 lane, u32 address, u8 value)
     if (programmed != cell)
     {
       cell = programmed;
-      m_dirty = true;
+      m_dirty_chips |= 1u << (bank * 2 + lane);
     }
     state = State::ReadArray;
     return;
@@ -374,7 +669,7 @@ void M48T58::StoreClockRegisters(std::span<u8, REG_COUNT> registers, s64 seconds
   registers[7] = ToBCD(static_cast<u32>(((year % 100) + 100) % 100));
 }
 
-void M48T58::LoadClockRegisters(std::span<const u8, REG_COUNT> registers, s64 elapsed_seconds)
+void M48T58::LoadClockRegisters(std::span<const u8, REG_COUNT> registers)
 {
   u32 second, minute, hour, day, month, year;
   const bool valid = FromBCD(registers[1] & 0x7f, &second) && FromBCD(registers[2] & 0x7f, &minute) &&
@@ -398,7 +693,7 @@ void M48T58::LoadClockRegisters(std::span<const u8, REG_COUNT> registers, s64 el
   }
 
   m_stopped = false;
-  m_offset = seconds + elapsed_seconds - GetHostCalendarSeconds();
+  m_offset = seconds - GetHostCalendarSeconds();
 }
 
 bool M48T58::Initialize(std::span<const u8> persistent, std::span<const u8> seed)
@@ -411,17 +706,16 @@ bool M48T58::Initialize(std::span<const u8> persistent, std::span<const u8> seed
 
   if (!persistent.empty())
   {
-    if (persistent.size() != PERSISTENT_SIZE)
+    if (persistent.size() != DATA_SIZE && persistent.size() != LEGACY_PERSISTENT_SIZE)
       return false;
 
     std::copy_n(persistent.begin(), DATA_SIZE, m_data.begin());
 
-    u64 saved_at = 0;
-    std::memcpy(&saved_at, persistent.data() + DATA_SIZE, sizeof(saved_at));
-    // A corrupt or future save time counts as no time away; it is compared unsigned so it cannot overflow.
-    const u64 now = static_cast<u64>(std::max<s64>(0, GetHostUTCSeconds()));
-    const s64 elapsed = (saved_at < now) ? static_cast<s64>(now - saved_at) : 0;
-    LoadClockRegisters(std::span<const u8, REG_COUNT>(m_data.data() + REG_CONTROL, REG_COUNT), elapsed);
+    // A running clock kept time on the battery while the machine was off, so it continues from the host time, as
+    // MAME's does. A stopped oscillator keeps the time it was stopped at.
+    LoadClockRegisters(std::span<const u8, REG_COUNT>(m_data.data() + REG_CONTROL, REG_COUNT));
+    if (!m_stopped)
+      m_offset = 0;
   }
   else if (seed.size() == DATA_SIZE)
   {
@@ -435,15 +729,11 @@ bool M48T58::Initialize(std::span<const u8> persistent, std::span<const u8> seed
 
 std::vector<u8> M48T58::Serialize() const
 {
-  std::vector<u8> image(PERSISTENT_SIZE);
-  std::copy(m_data.begin(), m_data.end(), image.begin());
+  std::vector<u8> image(m_data.begin(), m_data.end());
 
   std::array<u8, REG_COUNT> registers{};
   StoreClockRegisters(registers, GetClockSeconds());
   std::copy(registers.begin() + 1, registers.end(), image.begin() + REG_CONTROL + 1);
-
-  const u64 saved_at = static_cast<u64>(GetHostUTCSeconds());
-  std::memcpy(image.data() + DATA_SIZE, &saved_at, sizeof(saved_at));
   return image;
 }
 
@@ -472,7 +762,7 @@ u8 M48T58::Read(u32 address) const
 
 void M48T58::CommitWrite()
 {
-  LoadClockRegisters(m_latched, 0);
+  LoadClockRegisters(m_latched);
   m_dirty = true;
 }
 

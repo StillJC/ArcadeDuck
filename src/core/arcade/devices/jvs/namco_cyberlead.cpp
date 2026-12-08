@@ -161,6 +161,29 @@ bool NamcoCyberLead::InitializeLEDFlash(std::span<const u8> factory_firmware, st
   if (factory_firmware.empty())
     return false;
 
+  // Earlier releases named the file after the chip's ROM. It is copied to MAME's name once and moved to the legacy
+  // backup folder; beside a file of MAME's name it is not used.
+  const std::string legacy_path = Path::Combine(Path::GetDirectory(m_led_flash_path), "cl1-leda.ic5");
+  if (!m_led_flash_path.empty() && FileSystem::FileExists(legacy_path.c_str()))
+  {
+    Error error;
+    bool converted = true;
+    if (FileSystem::FileExists(m_led_flash_path.c_str()))
+    {
+      WARNING_LOG("CyberLead LED flash '{}' is not used beside '{}'; moving it aside", legacy_path, m_led_flash_path);
+    }
+    else
+    {
+      const std::optional<DynamicHeapArray<u8>> legacy = FileSystem::ReadBinaryFile(legacy_path.c_str(), &error);
+      converted = legacy.has_value() &&
+                  FileSystem::WriteAtomicRenamedFile(m_led_flash_path, legacy->data(), legacy->size(), &error);
+    }
+
+    if (!converted || !SaveState::BackupLegacyFile(legacy_path, false, &error))
+      WARNING_LOG("CyberLead LED flash '{}' could not be moved to '{}': {}", legacy_path, m_led_flash_path,
+                  error.GetDescription());
+  }
+
   if (!m_led_flash_path.empty() && FileSystem::FileExists(m_led_flash_path.c_str()))
   {
     const std::optional<DynamicHeapArray<u8>> data = FileSystem::ReadBinaryFile(m_led_flash_path.c_str());

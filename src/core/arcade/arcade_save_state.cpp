@@ -194,57 +194,105 @@ bool ParseMetadata(std::span<const u8> data, Metadata* metadata, Error* error)
 
 void PersistentFile::SetPath(std::string path)
 {
-  m_path = std::move(path);
-  m_disk_known = false;
-  m_disk_present = false;
+  m_files.assign(1, Disk{std::move(path)});
 }
 
-void PersistentFile::RecordDiskContents(std::span<const u8> data)
+void PersistentFile::SetPaths(std::vector<std::string> paths)
 {
-  m_disk_hash = HashBytes(data);
-  m_disk_known = true;
-  m_disk_present = true;
+  m_files.clear();
+  for (std::string& path : paths)
+    m_files.push_back(Disk{std::move(path)});
 }
 
-void PersistentFile::RecordDiskAbsent()
+void PersistentFile::RecordDiskContents(std::span<const u8> data, size_t index)
 {
-  m_disk_known = true;
-  m_disk_present = false;
+  Disk& disk = m_files[index];
+  disk.hash = HashBytes(data);
+  disk.known = true;
+  disk.present = true;
+}
+
+void PersistentFile::RecordDiskAbsent(size_t index)
+{
+  m_files[index].known = true;
+  m_files[index].present = false;
+}
+
+bool PersistentFile::HoldsDiskContents(std::span<const u8> data, size_t index) const
+{
+  const Disk& disk = m_files[index];
+  return disk.known && disk.present && disk.hash == HashBytes(data);
 }
 
 bool PersistentFile::CheckDiskUnchanged(std::string_view component_id, Error* error) const
 {
-  if (!m_disk_known || m_path.empty())
+  if (m_files.empty() ||
+      std::any_of(m_files.begin(), m_files.end(), [](const Disk& disk) { return !disk.known || disk.path.empty(); }))
   {
     ERROR_LOG("NVRAM component '{}' has no recorded persistence state.", component_id);
     Error::SetStringFmt(error, "NVRAM component '{}' has no recorded persistence state.", component_id);
     return false;
   }
 
-  std::optional<DynamicHeapArray<u8>> data;
-  if (FileSystem::FileExists(m_path.c_str()))
+  for (const Disk& disk : m_files)
   {
-    Error read_error;
-    data = FileSystem::ReadBinaryFile(m_path.c_str(), &read_error);
-    if (!data.has_value())
+    std::optional<DynamicHeapArray<u8>> data;
+    if (FileSystem::FileExists(disk.path.c_str()))
     {
-      ERROR_LOG("NVRAM component '{}' persistence '{}' is unreadable: {}", component_id, m_path,
-                read_error.GetDescription());
-      Error::SetStringFmt(error, "NVRAM persistence for '{}' could not be read.", component_id);
+      Error read_error;
+      data = FileSystem::ReadBinaryFile(disk.path.c_str(), &read_error);
+      if (!data.has_value())
+      {
+        ERROR_LOG("NVRAM component '{}' persistence '{}' is unreadable: {}", component_id, disk.path,
+                  read_error.GetDescription());
+        Error::SetStringFmt(error, "NVRAM persistence for '{}' could not be read.", component_id);
+        return false;
+      }
+    }
+
+    if (data.has_value() != disk.present ||
+        (data.has_value() && HashBytes(std::span<const u8>(data->data(), data->size())) != disk.hash))
+    {
+      ERROR_LOG("NVRAM component '{}' persistence '{}' was changed outside ArcadeDuck ({}).", component_id, disk.path,
+                data.has_value() ? (disk.present ? "contents differ" : "file appeared") : "file removed");
+      Error::SetStringFmt(error, "NVRAM persistence for '{}' was changed outside ArcadeDuck.", component_id);
       return false;
     }
   }
 
-  if (data.has_value() != m_disk_present ||
-      (data.has_value() && HashBytes(std::span<const u8>(data->data(), data->size())) != m_disk_hash))
-  {
-    ERROR_LOG("NVRAM component '{}' persistence '{}' was changed outside ArcadeDuck ({}).", component_id, m_path,
-              data.has_value() ? (m_disk_present ? "contents differ" : "file appeared") : "file removed");
-    Error::SetStringFmt(error, "NVRAM persistence for '{}' was changed outside ArcadeDuck.", component_id);
-    return false;
-  }
-
   return true;
+}
+
+bool BackupLegacyFile(const std::string& path, bool keep, Error* error)
+{
+  const std::optional<DynamicHeapArray<u8>> data = FileSystem::ReadBinaryFile(path.c_str(), error);
+  if (!data.has_value())
+    return false;
+
+  const std::string directory = Path::Combine(Path::GetDirectory(path), "arcadeduck-legacy");
+  if (!FileSystem::CreateDirectory(directory.c_str(), false, error))
+    return false;
+
+  const std::string_view name = Path::GetFileName(path);
+  for (u32 n = 1;; n++)
+  {
+    const std::string target =
+      Path::Combine(directory, (n == 1) ? std::string(name) : fmt::format("{}.{}", name, n));
+    if (!FileSystem::FileExists(target.c_str()))
+    {
+      if (keep)
+        return FileSystem::WriteAtomicRenamedFile(target, data->data(), data->size(), error);
+
+      return FileSystem::RenamePath(path.c_str(), target.c_str(), error);
+    }
+
+    const std::optional<DynamicHeapArray<u8>> existing = FileSystem::ReadBinaryFile(target.c_str(), error);
+    if (!existing.has_value())
+      return false;
+
+    if (existing->size() == data->size() && std::memcmp(existing->data(), data->data(), data->size()) == 0)
+      return keep || FileSystem::DeleteFile(path.c_str(), error);
+  }
 }
 
 std::vector<NVRAMFingerprint> FingerprintNVRAM(std::span<const NVRAMComponent> components)

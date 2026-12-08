@@ -2368,22 +2368,18 @@ struct RuntimeState
       return;
 
     Error error;
-    const auto save = [&](FlashMemory& flash, const std::string& path, Arcade::SaveState::PersistentFile& file) {
+    const auto save = [&](FlashMemory& flash, const std::vector<std::string>& paths,
+                          Arcade::SaveState::PersistentFile& file) {
       if (!flash.IsDirty())
         return;
 
-      if (SavePersistentImage(path, flash.GetData(), &error))
-      {
+      if (SaveFlashChips(paths, flash.GetData(), flash.GetDirtyChips(), &file, &error))
         flash.ClearDirty();
-        file.RecordDiskContents(flash.GetData());
-      }
       else
-      {
-        ERROR_LOG("Failed to save System 573 storage '{}': {}", path, error.GetDescription());
-      }
+        ERROR_LOG("Failed to save System 573 flash: {}", error.GetDescription());
     };
 
-    save(internal_flash, flash_path, flash_file);
+    save(internal_flash, flash_paths, flash_file);
     for (u32 slot = 0; slot < pccard.size(); slot++)
     {
       if (pccard[slot].has_value())
@@ -2558,12 +2554,35 @@ struct RuntimeState
       messages->push_back(GetUnsavedMessage(path, copy));
     };
 
+    // Each changed chip of a flash array gets its own recovery copy, named after its file.
+    const auto recover_chips = [messages](std::string_view name, const std::vector<std::string>& paths,
+                                          const FlashMemory& flash) {
+      std::vector<u8> chip(FlashMemory::CHIP_SIZE);
+      bool saved = true;
+      for (size_t i = 0; i < paths.size(); i++)
+      {
+        if ((flash.GetDirtyChips() & (1u << i)) == 0)
+          continue;
+
+        ExtractFlashChip(flash.GetData(), i, chip);
+        const std::string copy = SaveRecoveryCopy(paths[i], Path::GetExtension(paths[i]), chip);
+        if (copy.empty())
+          saved = false;
+        else
+          WARNING_LOG("Unsaved System 573 storage '{}' written to '{}'", paths[i], copy);
+      }
+      messages->push_back(saved ? fmt::format(TRANSLATE_FS("KonamiSystem573", "{} could not be saved. Its chips were "
+                                                                              "written to files named .unsaved."),
+                                              name) :
+                                  GetUnsavedMessage(name, {}));
+    };
+
     if (internal_flash.IsDirty())
-      recover(flash_path, internal_flash.GetData());
+      recover_chips("flash", flash_paths, internal_flash);
     for (u32 slot = 0; slot < pccard.size(); slot++)
     {
       if (pccard[slot].has_value() && pccard[slot]->IsDirty())
-        recover(pccard_paths[slot], pccard[slot]->GetData());
+        recover_chips(slot == 0 ? "pccard1" : "pccard2", pccard_paths[slot], *pccard[slot]);
     }
     if (timekeeper.IsDirty())
       recover(timekeeper_path, timekeeper.Serialize());
@@ -2614,9 +2633,9 @@ struct RuntimeState
   M48T58 timekeeper;
   FlashMemory internal_flash;
   std::array<std::optional<FlashMemory>, PCCARD_SLOT_COUNT> pccard;
-  std::string flash_path;
+  std::vector<std::string> flash_paths;
   std::string timekeeper_path;
-  std::array<std::string, PCCARD_SLOT_COUNT> pccard_paths;
+  std::array<std::vector<std::string>, PCCARD_SLOT_COUNT> pccard_paths;
   std::unique_ptr<TimingEvent> flush_event;
   bool flush_pending = false;
   // The bytes each persistence file held when last read or written, for the save-state NVRAM check.
@@ -2829,13 +2848,12 @@ struct StorageROMTarget
   bool upper;
 };
 
+// The main board flash chips by bank, as MAME names them: 31x on D0-D7, 27x on D8-D15.
+constexpr std::array<std::string_view, 4> INTERNAL_LOWER = {"29f016a.31m", "29f016a.31l", "29f016a.31j", "29f016a.31h"};
+constexpr std::array<std::string_view, 4> INTERNAL_UPPER = {"29f016a.27m", "29f016a.27l", "29f016a.27j", "29f016a.27h"};
+
 [[nodiscard]] std::optional<StorageROMTarget> DecodeStorageROMRegion(std::string_view region)
 {
-  static constexpr std::array<std::string_view, 4> INTERNAL_LOWER = {
-    "29f016a.31m", "29f016a.31l", "29f016a.31j", "29f016a.31h"};
-  static constexpr std::array<std::string_view, 4> INTERNAL_UPPER = {
-    "29f016a.27m", "29f016a.27l", "29f016a.27j", "29f016a.27h"};
-
   for (u8 bank = 0; bank < 4; bank++)
   {
     if (region == INTERNAL_LOWER[bank])
@@ -2954,6 +2972,45 @@ struct StorageROMTarget
     default:
       return 0;
   }
+}
+
+// MAME's NVRAM files for the chips of a flash array, in bank order with the lower byte lane first. Each is the chip's
+// device tag with ':' replaced by '_'. The Konami dual adapter holds two 32 MiB cards, in its slots 3 and 4.
+[[nodiscard]] std::vector<std::string> GetInternalFlashChipPaths(std::string_view directory)
+{
+  std::vector<std::string> paths;
+  for (u32 bank = 0; bank < INTERNAL_LOWER.size(); bank++)
+  {
+    paths.push_back(Path::Combine(directory, INTERNAL_LOWER[bank]));
+    paths.push_back(Path::Combine(directory, INTERNAL_UPPER[bank]));
+  }
+  return paths;
+}
+
+[[nodiscard]] std::vector<std::string> GetPCCardChipPaths(std::string_view directory, u32 slot, PCCardType type)
+{
+  std::vector<std::string> cards;
+  if (type == PCCardType::KonamiDual64MB)
+  {
+    cards.push_back(fmt::format("pccard{}_konami_dual_slot3_32mb", slot + 1));
+    cards.push_back(fmt::format("pccard{}_konami_dual_slot4_32mb", slot + 1));
+  }
+  else
+  {
+    cards.push_back(fmt::format("pccard{}_{}mb", slot + 1, GetPCCardCapacityMB(type)));
+  }
+
+  const u32 banks = (GetPCCardCapacityMB(type) / static_cast<u32>(cards.size())) / 4;
+  std::vector<std::string> paths;
+  for (const std::string& card : cards)
+  {
+    for (u32 bank = 1; bank <= banks; bank++)
+    {
+      paths.push_back(Path::Combine(directory, fmt::format("{}_{}l", card, bank)));
+      paths.push_back(Path::Combine(directory, fmt::format("{}_{}u", card, bank)));
+    }
+  }
+  return paths;
 }
 
 bool ReadSecurityProperty(const Arcade::Database::GameDefinition& game, std::string_view name, bool required,
@@ -4098,6 +4155,177 @@ constexpr u32 INSTALL_HEADER_PRODUCT_SIZE = 8;
 constexpr u32 INSTALL_HEADER_VERSION_OFFSET = 10;
 constexpr u32 INSTALL_HEADER_VERSION_SIZE = 4;
 
+// Earlier releases kept each flash array as one interleaved image ('flash', 'pccard1', 'pccard2'), the timekeeper with
+// its save time appended, and the cassettes as 'cassette_game' and 'cassette_install'. Such a directory is converted to
+// MAME's files once. The timekeeper is written last, in MAME's size, so until then the conversion has not happened and
+// is made again from the earlier files, which are then moved to the legacy backup folder. Files of MAME's names that
+// do not hold exactly the converted data belong to another installation; the directory is then left as it is.
+static bool ConvertLegacyStorage(const LoadedStorage& storage, std::string_view directory, Error* error)
+{
+  const std::string timekeeper_path = Path::Combine(directory, "m48t58");
+  FILESYSTEM_STAT_DATA timekeeper_stat;
+  const bool has_timekeeper = FileSystem::StatFile(timekeeper_path.c_str(), &timekeeper_stat);
+  const bool legacy_timekeeper = has_timekeeper && timekeeper_stat.Size == M48T58::LEGACY_PERSISTENT_SIZE;
+
+  struct Target
+  {
+    std::string legacy_path;
+    std::vector<std::string> paths;
+    size_t size;
+  };
+  std::vector<Target> targets;
+  targets.push_back({Path::Combine(directory, "flash"), GetInternalFlashChipPaths(directory), INTERNAL_FLASH_SIZE});
+  const std::array<PCCardType, PCCARD_SLOT_COUNT> card_types = {storage.pccard1_type, storage.pccard2_type};
+  for (u32 slot = 0; slot < PCCARD_SLOT_COUNT; slot++)
+  {
+    std::string legacy_path = Path::Combine(directory, slot == 0 ? "pccard1" : "pccard2");
+    if (card_types[slot] == PCCardType::None)
+      targets.push_back({std::move(legacy_path), {}, 0});
+    else
+      targets.push_back({std::move(legacy_path), GetPCCardChipPaths(directory, slot, card_types[slot]),
+                         static_cast<size_t>(GetPCCardCapacityMB(card_types[slot])) << 20});
+  }
+  const std::array<const SecurityCassette*, CASSETTE_SLOT_COUNT> cassettes = {&storage.game_cassette,
+                                                                              &storage.install_cassette};
+  for (u32 slot = 0; slot < CASSETTE_SLOT_COUNT; slot++)
+  {
+    const std::string_view name = (slot == CASSETTE_GAME) ? "cassette_game" : "cassette_install";
+    if (cassettes[slot]->type == SecurityDeviceType::None)
+      targets.push_back({Path::Combine(directory, name), {}, 0});
+    else
+      targets.push_back({Path::Combine(directory, name),
+                         {Path::Combine(directory, fmt::format("{}_eeprom", name))},
+                         GetSecurityImageSize(cassettes[slot]->type)});
+  }
+
+  const auto exists = [](const std::string& path) { return FileSystem::FileExists(path.c_str()); };
+  const auto conflict = [&](const std::string& path) {
+    Error::SetStringFmt(error,
+                        "'{}' holds files of an earlier ArcadeDuck release and of MAME that do not match ('{}'). Move "
+                        "one set out of the folder.",
+                        directory, Path::GetFileName(path));
+    return false;
+  };
+  const auto move_legacy_files = [&]() {
+    for (const Target& target : targets)
+    {
+      Error backup_error;
+      if (exists(target.legacy_path) && !Arcade::SaveState::BackupLegacyFile(target.legacy_path, false, &backup_error))
+      {
+        WARNING_LOG("Could not move earlier System 573 storage '{}' aside: {}", target.legacy_path,
+                    backup_error.GetDescription());
+      }
+    }
+  };
+
+  if (!legacy_timekeeper &&
+      std::none_of(targets.begin(), targets.end(), [&](const Target& t) { return exists(t.legacy_path); }))
+  {
+    return true;
+  }
+
+  if (has_timekeeper && !legacy_timekeeper)
+  {
+    // Converted, but the earlier files were not all moved aside. Each must have been converted.
+    for (const Target& target : targets)
+    {
+      if (!exists(target.legacy_path))
+        continue;
+      if (const auto missing = std::find_if_not(target.paths.begin(), target.paths.end(), exists);
+          missing != target.paths.end())
+      {
+        return conflict(target.legacy_path);
+      }
+      WARNING_LOG("Moving converted System 573 storage '{}' aside.", target.legacy_path);
+    }
+    move_legacy_files();
+    return true;
+  }
+
+  // Everything is read and checked before anything is written.
+  std::vector<std::optional<DynamicHeapArray<u8>>> images(targets.size());
+  for (size_t i = 0; i < targets.size(); i++)
+  {
+    const Target& target = targets[i];
+    if (!exists(target.legacy_path))
+    {
+      const auto found = std::find_if(target.paths.begin(), target.paths.end(), exists);
+      if (found != target.paths.end())
+        return conflict(*found);
+      continue;
+    }
+    if (target.paths.empty())
+      continue;
+
+    images[i] = FileSystem::ReadBinaryFile(target.legacy_path.c_str(), error);
+    if (!images[i].has_value())
+      return false;
+    if (images[i]->size() != target.size)
+    {
+      Error::SetStringFmt(error, "System 573 storage '{}' has size {}; expected {} bytes.", target.legacy_path,
+                          images[i]->size(), target.size);
+      return false;
+    }
+
+    // Files from a conversion that was interrupted hold the same data, and are kept.
+    std::vector<u8> expected(target.paths.size() == 1 ? target.size : FlashMemory::CHIP_SIZE);
+    for (size_t chip = 0; chip < target.paths.size(); chip++)
+    {
+      if (!exists(target.paths[chip]))
+        continue;
+
+      if (target.paths.size() == 1)
+        std::copy_n(images[i]->data(), expected.size(), expected.begin());
+      else
+        ExtractFlashChip(images[i]->cspan(), chip, expected);
+      const std::optional<DynamicHeapArray<u8>> current = FileSystem::ReadBinaryFile(target.paths[chip].c_str(), error);
+      if (!current.has_value())
+        return false;
+      if (current->size() != expected.size() || !std::equal(expected.begin(), expected.end(), current->data()))
+        return conflict(target.paths[chip]);
+    }
+  }
+
+  M48T58 timekeeper;
+  std::optional<DynamicHeapArray<u8>> legacy_timekeeper_image;
+  if (legacy_timekeeper)
+  {
+    legacy_timekeeper_image = FileSystem::ReadBinaryFile(timekeeper_path.c_str(), error);
+    if (!legacy_timekeeper_image.has_value())
+      return false;
+  }
+  if (!timekeeper.Initialize(legacy_timekeeper ? legacy_timekeeper_image->cspan() : std::span<const u8>(),
+                             storage.timekeeper_image))
+  {
+    Error::SetStringFmt(error, "System 573 timekeeper image '{}' is not valid.", timekeeper_path);
+    return false;
+  }
+
+  for (size_t i = 0; i < targets.size(); i++)
+  {
+    if (!images[i].has_value())
+      continue;
+
+    const std::span<const u8> image = images[i]->cspan();
+    if (targets[i].paths.size() == 1 ? !SavePersistentImage(targets[i].paths.front(), image, error) :
+                                       !SaveFlashChips(targets[i].paths, image, UINT32_MAX, nullptr, error))
+    {
+      return false;
+    }
+  }
+
+  if ((legacy_timekeeper && !Arcade::SaveState::BackupLegacyFile(timekeeper_path, true, error)) ||
+      !SavePersistentImage(timekeeper_path, timekeeper.Serialize(), error))
+  {
+    return false;
+  }
+
+  move_legacy_files();
+  INFO_LOG("System 573 storage in '{}' converted to MAME's NVRAM files; the earlier files are in '{}'.", directory,
+           Path::Combine(directory, "arcadeduck-legacy"));
+  return true;
+}
+
 // Database "installKit" and "installConversion" name onboard flash bytes as a hexadecimal offset and byte string
 // ("fe6000:0000ff00"). Whether the flash holds them; empty, with the error set, if the value is unusable.
 static std::optional<bool> FlashHoldsBytes(const Arcade::Database::GameDefinition& game, std::string_view property,
@@ -4145,8 +4373,8 @@ std::optional<PendingInstall> GetPendingInstall(const Arcade::Database::GameDefi
   }
 
   std::vector<u8> image;
-  if (!ReadPersistentImage(Path::Combine(persistence_directory, "flash"), INTERNAL_FLASH_SIZE, storage.internal_flash,
-                           &image, error))
+  if (!ConvertLegacyStorage(storage, persistence_directory, error) ||
+      !ReadFlashChips(GetInternalFlashChipPaths(persistence_directory), storage.internal_flash, &image, error))
   {
     return std::nullopt;
   }
@@ -4224,9 +4452,8 @@ std::optional<PendingInstall> GetPendingInstall(const Arcade::Database::GameDefi
       return std::nullopt;
     }
 
-    if (!ReadPersistentImage(Path::Combine(persistence_directory, slot == 0 ? "pccard1" : "pccard2"),
-                             static_cast<size_t>(GetPCCardCapacityMB(type)) << 20,
-                             (slot == 0) ? storage.pccard1 : storage.pccard2, &image, error))
+    if (!ReadFlashChips(GetPCCardChipPaths(persistence_directory, slot, type),
+                        (slot == 0) ? storage.pccard1 : storage.pccard2, &image, error))
     {
       return std::nullopt;
     }
@@ -4292,14 +4519,15 @@ void DMARead(u32* words, u32 word_count)
 static bool InitializeStorage(RuntimeState& runtime, std::string_view persistence_directory, Error* error)
 {
   LoadedStorage& storage = runtime.storage;
-
-  runtime.flash_path = Path::Combine(persistence_directory, "flash");
-  const bool flash_existed = FileSystem::FileExists(runtime.flash_path.c_str());
-  std::vector<u8> contents;
-  if (!LoadPersistentImage(runtime.flash_path, INTERNAL_FLASH_SIZE, storage.internal_flash, &contents, error))
+  if (!ConvertLegacyStorage(storage, persistence_directory, error))
     return false;
-  runtime.flash_file.SetPath(runtime.flash_path);
-  runtime.flash_file.RecordDiskContents(contents);
+
+  runtime.flash_paths = GetInternalFlashChipPaths(persistence_directory);
+  const bool flash_existed = std::any_of(runtime.flash_paths.begin(), runtime.flash_paths.end(),
+                                         [](const std::string& path) { return FileSystem::FileExists(path.c_str()); });
+  std::vector<u8> contents;
+  if (!LoadFlashChips(runtime.flash_paths, storage.internal_flash, &contents, &runtime.flash_file, error))
+    return false;
   runtime.internal_flash.Assign(std::move(contents));
 
   std::array<bool, PCCARD_SLOT_COUNT> card_existed{};
@@ -4310,24 +4538,19 @@ static bool InitializeStorage(RuntimeState& runtime, std::string_view persistenc
     if (types[slot] == PCCardType::None)
       continue;
 
-    runtime.pccard_paths[slot] = Path::Combine(persistence_directory, slot == 0 ? "pccard1" : "pccard2");
-    card_existed[slot] = FileSystem::FileExists(runtime.pccard_paths[slot].c_str());
-    if (!LoadPersistentImage(runtime.pccard_paths[slot], static_cast<size_t>(GetPCCardCapacityMB(types[slot])) << 20,
-                             *seeds[slot], &contents, error))
-    {
+    runtime.pccard_paths[slot] = GetPCCardChipPaths(persistence_directory, slot, types[slot]);
+    card_existed[slot] = std::any_of(runtime.pccard_paths[slot].begin(), runtime.pccard_paths[slot].end(),
+                                     [](const std::string& path) { return FileSystem::FileExists(path.c_str()); });
+    if (!LoadFlashChips(runtime.pccard_paths[slot], *seeds[slot], &contents, &runtime.pccard_files[slot], error))
       return false;
-    }
-    runtime.pccard_files[slot].SetPath(runtime.pccard_paths[slot]);
-    runtime.pccard_files[slot].RecordDiskContents(contents);
     runtime.pccard[slot].emplace().Assign(std::move(contents));
   }
 
-  // The first run starts the clock from the host time; later runs continue it.
   runtime.timekeeper_path = Path::Combine(persistence_directory, "m48t58");
   const bool timekeeper_existed = FileSystem::FileExists(runtime.timekeeper_path.c_str());
   runtime.timekeeper.Initialize({}, storage.timekeeper_image);
-  if (!LoadPersistentImage(runtime.timekeeper_path, M48T58::PERSISTENT_SIZE, runtime.timekeeper.Serialize(),
-                           &contents, error))
+  if (!LoadPersistentImage(runtime.timekeeper_path, M48T58::DATA_SIZE, runtime.timekeeper.Serialize(), &contents,
+                           error))
   {
     return false;
   }
@@ -4350,8 +4573,8 @@ static bool InitializeStorage(RuntimeState& runtime, std::string_view persistenc
     if (source.type == SecurityDeviceType::None || source.image.empty())
       continue;
 
-    runtime.cassette_paths[slot] =
-      Path::Combine(persistence_directory, slot == CASSETTE_GAME ? "cassette_game" : "cassette_install");
+    runtime.cassette_paths[slot] = Path::Combine(
+      persistence_directory, slot == CASSETTE_GAME ? "cassette_game_eeprom" : "cassette_install_eeprom");
     const bool existed = FileSystem::FileExists(runtime.cassette_paths[slot].c_str());
     if (!LoadPersistentImage(runtime.cassette_paths[slot], GetSecurityImageSize(source.type), source.image,
                              &contents, error))

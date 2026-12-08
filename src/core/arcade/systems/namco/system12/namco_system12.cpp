@@ -3747,8 +3747,9 @@ bool Initialize(LoadedContent content, Error* error)
 
   runtime.h8_cpu = std::make_unique<h8_system_t>();
   if (runtime.cyberlead_led_enabled && !runtime.content.cyberlead_led_firmware.empty() &&
-      !runtime.h8_cyberlead.InitializeLEDFlash(std::span<const u8>(runtime.content.cyberlead_led_firmware),
-                                              Path::Combine(runtime.persistence_directory, "cl1-leda.ic5")))
+      !runtime.h8_cyberlead.InitializeLEDFlash(
+        std::span<const u8>(runtime.content.cyberlead_led_firmware),
+        Path::Combine(runtime.persistence_directory, Arcade::JVS::NamcoCyberLead::LED_FLASH_FILE_NAME)))
   {
     runtime.content.cyberlead_led_firmware.clear();
   }

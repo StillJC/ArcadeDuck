@@ -61,29 +61,44 @@ Hash GenerateSaveID();
 bool SerializeMetadata(const Metadata& metadata, std::vector<u8>* out, Error* error);
 bool ParseMetadata(std::span<const u8> data, Metadata* metadata, Error* error);
 
-/// Tracks the bytes last read from or written to one persistence file, so a file changed outside the
-/// emulator while the machine is running is detected instead of being validated against stale contents.
+/// Tracks the bytes last read from or written to the persistence files of one component, so a file changed outside
+/// the emulator while the machine is running is detected instead of being validated against stale contents.
 class PersistentFile
 {
 public:
   void SetPath(std::string path);
-  const std::string& GetPath() const { return m_path; }
+
+  /// A component stored as several files, such as one per flash chip. Each file is recorded by its index.
+  void SetPaths(std::vector<std::string> paths);
 
   /// Records the exact contents now present on disk after a successful read or write.
-  void RecordDiskContents(std::span<const u8> data);
+  void RecordDiskContents(std::span<const u8> data, size_t index = 0);
 
   /// Records that the file is known to be absent.
-  void RecordDiskAbsent();
+  void RecordDiskAbsent(size_t index = 0);
 
-  /// Fails when the file no longer holds the contents last recorded by the emulator.
+  /// Whether the contents last recorded for the file are 'data', so writing it again would change nothing.
+  bool HoldsDiskContents(std::span<const u8> data, size_t index = 0) const;
+
+  /// Fails when a file no longer holds the contents last recorded by the emulator.
   bool CheckDiskUnchanged(std::string_view component_id, Error* error) const;
 
 private:
-  std::string m_path;
-  Hash m_disk_hash = {};
-  bool m_disk_known = false;
-  bool m_disk_present = false;
+  struct Disk
+  {
+    std::string path;
+    Hash hash = {};
+    bool known = false;
+    bool present = false;
+  };
+
+  std::vector<Disk> m_files = std::vector<Disk>(1);
 };
+
+/// Moves a file of an older persistence format into the "arcadeduck-legacy" folder beside it, or copies it there when
+/// 'keep' is set because a file of the current format is about to replace it. Nothing in the folder is replaced: a file
+/// with the same contents is already backed up, and different contents get a numbered name.
+bool BackupLegacyFile(const std::string& path, bool keep, Error* error);
 
 /// One persistent NVRAM component of the running machine. Contents are the live device memory, which is the
 /// authoritative copy while the machine runs.

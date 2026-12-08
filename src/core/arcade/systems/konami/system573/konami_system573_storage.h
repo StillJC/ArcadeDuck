@@ -7,11 +7,16 @@
 
 #include <array>
 #include <span>
+#include <string>
 #include <string_view>
 #include <vector>
 
 class Error;
 class StateWrapper;
+
+namespace Arcade::SaveState {
+class PersistentFile;
+}
 
 namespace KonamiSystem573 {
 
@@ -23,6 +28,25 @@ bool LoadPersistentImage(std::string_view path, size_t size, std::span<const u8>
 bool ReadPersistentImage(std::string_view path, size_t size, std::span<const u8> seed, std::vector<u8>* data,
                          Error* error);
 bool SavePersistentImage(std::string_view path, std::span<const u8> data, Error* error);
+
+// Flash arrays are stored as MAME stores them: one file per chip, in bank order with the lower byte lane first, each
+// holding the chip's bytes in address order. 'data' is the interleaved image FlashMemory works on. An array without
+// any files starts from 'seed', or erased without one. An array with only some of its files, or a file of the wrong
+// size, is rejected, since the missing chips cannot be recreated. A save that stopped part way is finished first, or
+// the read fails.
+bool ReadFlashChips(std::span<const std::string> paths, std::span<const u8> seed, std::vector<u8>* data, Error* error);
+// As ReadFlashChips(), and creates the files of an array that has none. 'file' records every chip.
+bool LoadFlashChips(std::span<const std::string> paths, std::span<const u8> seed, std::vector<u8>* data,
+                    Arcade::SaveState::PersistentFile* file, Error* error);
+// Copies chip 'chip' (bank chip / 2, lane chip & 1) out of the interleaved image 'data'.
+void ExtractFlashChip(std::span<const u8> data, size_t chip, std::span<u8> out);
+// Writes the chips of 'data' selected by the 'chips' mask (see FlashMemory::GetDirtyChips()); bits past the last chip
+// are ignored. Every chip is written in full beside its file before any file is replaced; a failure before that leaves
+// every file as it was, and a failure while replacing them leaves a journal by which the next save or read finishes
+// the replacement. 'file', when given, records each chip replaced, and a chip it records as already holding its
+// contents is skipped.
+bool SaveFlashChips(std::span<const std::string> paths, std::span<const u8> data, u32 chips,
+                    Arcade::SaveState::PersistentFile* file, Error* error);
 
 // Formats a 128 KiB PlayStation memory card image as an empty card.
 void FormatMemoryCardImage(std::span<u8> image);
@@ -37,15 +61,17 @@ public:
   static constexpr u32 BANK_SIZE = 0x400000;
   static constexpr u32 CHIP_SIZE = 0x200000;
 
-  // 'contents' must be a whole number of banks.
+  // 'contents' must be a whole number of banks, at most 16 (32 chips).
   void Assign(std::vector<u8> contents);
   // Replaces the contents as a write would, so they are stored on the next save.
   void Replace(std::vector<u8> contents);
 
   [[nodiscard]] u32 GetBankCount() const { return static_cast<u32>(m_data.size() / BANK_SIZE); }
   [[nodiscard]] std::span<const u8> GetData() const { return m_data; }
-  [[nodiscard]] bool IsDirty() const { return m_dirty; }
-  void ClearDirty() { m_dirty = false; }
+  [[nodiscard]] bool IsDirty() const { return m_dirty_chips != 0; }
+  // One bit per chip changed since the last save, chip = bank * 2 + lane. Replace() sets every bit.
+  [[nodiscard]] u32 GetDirtyChips() const { return m_dirty_chips; }
+  void ClearDirty() { m_dirty_chips = 0; }
 
   // Returns every chip to array-read mode.
   void Reset();
@@ -79,19 +105,20 @@ private:
 
   std::vector<u8> m_data;
   std::vector<State> m_states;
-  bool m_dirty = false;
+  u32 m_dirty_chips = 0;
 };
 
 // ST M48T58: 8 KiB of battery-backed RAM whose last eight bytes are the clock registers.
 //
 // The clock keeps running on the battery while the emulator is closed, so it is derived from the host
-// clock rather than from emulated time, and the time of the last save is stored with the image.
+// clock rather than from emulated time. The saved image is the raw 8 KiB, as MAME stores it.
 class M48T58
 {
 public:
   static constexpr u32 DATA_SIZE = 0x2000;
   static constexpr u32 NVRAM_SIZE = DATA_SIZE - 8;
-  static constexpr u32 PERSISTENT_SIZE = DATA_SIZE + sizeof(u64);
+  // Earlier releases stored the host time of the save after the data. It is no longer used.
+  static constexpr u32 LEGACY_PERSISTENT_SIZE = DATA_SIZE + sizeof(u64);
 
   // 'persistent' is the saved image (see Serialize()), or empty to start from 'seed' and the host time.
   // Returns false if 'persistent' is not a valid image.
@@ -120,7 +147,7 @@ private:
   static constexpr u32 REG_COUNT = 8;
 
   [[nodiscard]] s64 GetClockSeconds() const;
-  void LoadClockRegisters(std::span<const u8, REG_COUNT> registers, s64 elapsed_seconds);
+  void LoadClockRegisters(std::span<const u8, REG_COUNT> registers);
   void StoreClockRegisters(std::span<u8, REG_COUNT> registers, s64 seconds) const;
   void CommitWrite();
 
