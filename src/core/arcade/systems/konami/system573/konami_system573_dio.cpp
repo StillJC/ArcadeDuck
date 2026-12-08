@@ -616,6 +616,12 @@ void DigitalIOBoard::GenerateAudioFrame(s32* left, s32* right, u64 now)
   }
 
   FeedDecoder();
+
+  // Once the last word of the stream has gone out, the FPGA drops streaming enable itself. An address or key written
+  // afterwards only sets up the next stream, which does not play until the program enables streaming again.
+  if ((m_fpga_control & CONTROL_STREAMING_ENABLE) && m_stream_word_bytes == 0 && m_stream_address >= m_stream_end)
+    m_fpga_control &= ~CONTROL_STREAMING_ENABLE;
+
   switch (m_decoder.GenerateFrame(left, right))
   {
     case Arcade::MAS3507D::FrameEvent::Decoded:
