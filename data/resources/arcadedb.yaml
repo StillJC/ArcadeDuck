@@ -6737,6 +6737,7 @@ games:
       machineConfig: "gtfrk10m"
       gameCassette: "zs01"
       pcCard1: "flash32"
+      installVersion: "JBB"
       installTargets: "flash,pccard1"
       subBoards: "k573_dio,k573_npu"
       inputProfile: "gtrfrks"
