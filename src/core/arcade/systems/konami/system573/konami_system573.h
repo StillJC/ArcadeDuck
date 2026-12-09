@@ -300,10 +300,11 @@ enum class PendingInstall : u8
 };
 
 // What the persistent storage in persistence_directory still needs installed before the set's revision can be
-// played. Empty on error.
+// played. installer_disc_path is the disc the set installs its software from. A PC card that holds only part of the
+// disc file its installer copies to it is moved aside, so it is installed again. Empty on error.
 std::optional<PendingInstall> GetPendingInstall(const Arcade::Database::GameDefinition& game,
                                                 const LoadedStorage& storage, std::string_view persistence_directory,
-                                                Error* error);
+                                                std::string_view installer_disc_path, Error* error);
 
 // Logs what the set provides, one line, once the content has been loaded.
 void LogSetContent(const LoadedStorage& storage, const SetPeripherals& peripherals);

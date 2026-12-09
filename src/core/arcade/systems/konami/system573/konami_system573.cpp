@@ -558,6 +558,49 @@ constexpr std::array<u8, ATAPI_INQUIRY_SIZE> ATAPI_INQUIRY_DATA = {
   'R',  '-',  '5',  '8',  '9',  ' ',  ' ',  ' ',  //
   'g',  's',  'c',  'b'};                         // revision
 
+// Reads the user data of one sector, physical_lba counted from the start of the disc. The shared reader's data-only
+// mode assumes Mode 2 Form 1 sectors: it skips a 24-byte header. System 573 discs also use Mode 1 sectors (16-byte
+// header) and cooked tracks that store only the user data, so the offset follows the track's mode and, for raw tracks,
+// the mode byte of the sector.
+[[nodiscard]] static bool ReadDiscUserSector(CDImage& media, u32 physical_lba, std::span<u8, ATAPI_SECTOR_SIZE> data)
+{
+  std::array<u8, CDImage::RAW_SECTOR_SIZE> raw;
+  if (!media.Seek(physical_lba))
+    return false;
+
+  const CDImage::TrackMode track_mode = media.GetTrackMode(static_cast<u8>(media.GetTrackNumber()));
+  if (media.Read(CDImage::ReadMode::RawSector, 1, raw.data()) != 1)
+    return false;
+
+  constexpr u32 SECTOR_MODE_OFFSET = 15;
+  constexpr u32 MODE1_DATA_OFFSET = 16;
+  constexpr u32 MODE2_FORM1_DATA_OFFSET = 24;
+  constexpr u32 MODE2_COOKED_DATA_OFFSET = 8; // after the subheader
+  u32 data_offset = MODE2_FORM1_DATA_OFFSET;
+  switch (track_mode)
+  {
+    case CDImage::TrackMode::Mode1:
+    case CDImage::TrackMode::Mode2Form1:
+      data_offset = 0;
+      break;
+
+    case CDImage::TrackMode::Mode2:
+      data_offset = MODE2_COOKED_DATA_OFFSET;
+      break;
+
+    case CDImage::TrackMode::Mode1Raw:
+    case CDImage::TrackMode::Mode2Raw:
+      data_offset = (raw[SECTOR_MODE_OFFSET] == 1) ? MODE1_DATA_OFFSET : MODE2_FORM1_DATA_OFFSET;
+      break;
+
+    default:
+      break;
+  }
+
+  std::copy_n(raw.begin() + data_offset, data.size(), data.begin());
+  return true;
+}
+
 struct ATAPIState
 {
   ATAPIState()
@@ -637,47 +680,7 @@ struct ATAPIState
     }
   }
 
-  // The shared reader's data-only mode assumes Mode 2 Form 1 sectors: it skips a 24-byte header. System 573 discs
-  // also use Mode 1 sectors (16-byte header) and cooked tracks that store only the user data, so the offset follows
-  // the track's mode and, for raw tracks, the mode byte of the sector.
-  [[nodiscard]] bool ReadUserSector(u32 physical_lba)
-  {
-    std::array<u8, CDImage::RAW_SECTOR_SIZE> raw;
-    if (!media->Seek(physical_lba))
-      return false;
-
-    const CDImage::TrackMode track_mode = media->GetTrackMode(static_cast<u8>(media->GetTrackNumber()));
-    if (media->Read(CDImage::ReadMode::RawSector, 1, raw.data()) != 1)
-      return false;
-
-    constexpr u32 SECTOR_MODE_OFFSET = 15;
-    constexpr u32 MODE1_DATA_OFFSET = 16;
-    constexpr u32 MODE2_FORM1_DATA_OFFSET = 24;
-    constexpr u32 MODE2_COOKED_DATA_OFFSET = 8; // after the subheader
-    u32 data_offset = MODE2_FORM1_DATA_OFFSET;
-    switch (track_mode)
-    {
-      case CDImage::TrackMode::Mode1:
-      case CDImage::TrackMode::Mode2Form1:
-        data_offset = 0;
-        break;
-
-      case CDImage::TrackMode::Mode2:
-        data_offset = MODE2_COOKED_DATA_OFFSET;
-        break;
-
-      case CDImage::TrackMode::Mode1Raw:
-      case CDImage::TrackMode::Mode2Raw:
-        data_offset = (raw[SECTOR_MODE_OFFSET] == 1) ? MODE1_DATA_OFFSET : MODE2_FORM1_DATA_OFFSET;
-        break;
-
-      default:
-        break;
-    }
-
-    std::copy_n(raw.begin() + data_offset, data_buffer.size(), data_buffer.begin());
-    return true;
-  }
+  [[nodiscard]] bool ReadUserSector(u32 physical_lba) { return ReadDiscUserSector(*media, physical_lba, data_buffer); }
 
   [[nodiscard]] u32 GetUserLBAOffset() const
   {
@@ -4170,9 +4173,10 @@ std::optional<SetPeripherals> LoadPeripherals(std::string_view archive_path, std
   return peripherals;
 }
 
-// Installers finish by writing a header at the start of the onboard flash: the product code in 8 bytes ("GE949"),
-// the BCD year and the version in 4 bytes ("JAC"). The second letter of the product code is the kit letter, which
-// differs between installation media and set (GC892 media install GE892), so it is not compared.
+// Installers write a header at the start of the onboard flash once the rest of it is written: the product code in 8
+// bytes ("GE949"), the BCD year and the version in 4 bytes ("JAC"). The second letter of the product code is the kit
+// letter, which differs between installation media and set (GC892 media install GE892), so it is not compared. The DDR
+// 3rdMIX installers write their PC card after the header.
 constexpr u32 INSTALL_HEADER_PRODUCT_SIZE = 8;
 constexpr u32 INSTALL_HEADER_VERSION_OFFSET = 10;
 constexpr u32 INSTALL_HEADER_VERSION_SIZE = 4;
@@ -4374,9 +4378,134 @@ static std::optional<bool> FlashHoldsBytes(const Arcade::Database::GameDefinitio
   return std::equal(bytes->begin(), bytes->end(), image.begin() + *offset);
 }
 
+// Whether the image starts with all of the file 'name' in the root directory of the disc's ISO 9660 file system; empty,
+// with the error set, if the file cannot be read. The erased (0xFF) tail after the file's last data byte is not
+// compared: the installer leaves it as it is, and the game may keep its own data there (DDR 4thMIX can store edit data
+// on the card). Everything up to that byte, erased bytes included, must match.
+static std::optional<bool> ImageHoldsDiscFile(std::span<const u8> image, std::string_view disc_path,
+                                              std::string_view name, Error* error)
+{
+  const std::unique_ptr<CDImage> disc =
+    disc_path.empty() ? nullptr : CDImage::Open(std::string(disc_path).c_str(), false, error);
+  if (!disc || disc->GetTrackCount() == 0)
+  {
+    Error::SetStringFmt(error, "System 573 installer disc '{}' could not be opened to check its file '{}'.", disc_path,
+                        name);
+    return std::nullopt;
+  }
+
+  const u32 user_lba_offset = disc->GetTrackStartPosition(1);
+  std::array<u8, ATAPI_SECTOR_SIZE> sector;
+  const auto read = [&](u32 lba) { return ReadDiscUserSector(*disc, user_lba_offset + lba, sector); };
+  const auto le32 = [&sector](u32 offset) {
+    return static_cast<u32>(sector[offset]) | (static_cast<u32>(sector[offset + 1]) << 8) |
+           (static_cast<u32>(sector[offset + 2]) << 16) | (static_cast<u32>(sector[offset + 3]) << 24);
+  };
+  const auto fail = [&](std::string_view reason) {
+    Error::SetStringFmt(error, "System 573 installer disc file '{}' could not be read from '{}': {}.", name, disc_path,
+                        reason);
+    return std::nullopt;
+  };
+  const auto on_disc = [&](u32 lba, u32 size) {
+    return (static_cast<u64>(user_lba_offset) + lba +
+            (static_cast<u64>(size) + ATAPI_SECTOR_SIZE - 1) / ATAPI_SECTOR_SIZE) <= disc->GetLBACount();
+  };
+
+  // The primary volume descriptor is sector 16; its root directory record is at offset 156.
+  constexpr u32 PVD_LBA = 16;
+  constexpr u32 PVD_ROOT_RECORD = 156;
+  constexpr u32 RECORD_LBA = 2;
+  constexpr u32 RECORD_SIZE = 10;
+  constexpr u32 RECORD_FLAGS = 25;
+  constexpr u32 RECORD_NAME_LENGTH = 32;
+  constexpr u32 RECORD_NAME = 33;
+  constexpr u8 RECORD_FLAG_DIRECTORY = 0x02;
+  if (!read(PVD_LBA) || sector[0] != 1 || std::memcmp(&sector[1], "CD001", 5) != 0)
+    return fail("no ISO 9660 volume descriptor");
+
+  const u32 root_lba = le32(PVD_ROOT_RECORD + RECORD_LBA);
+  const u32 root_size = le32(PVD_ROOT_RECORD + RECORD_SIZE);
+  if (!on_disc(root_lba, root_size))
+    return fail("its root directory lies outside the disc");
+
+  std::optional<std::pair<u32, u32>> file;
+  for (u32 lba = root_lba; lba < root_lba + (root_size + ATAPI_SECTOR_SIZE - 1) / ATAPI_SECTOR_SIZE && !file; lba++)
+  {
+    if (!read(lba))
+      return fail("its root directory could not be read");
+
+    for (u32 offset = 0; offset < ATAPI_SECTOR_SIZE && sector[offset] != 0; offset += sector[offset])
+    {
+      const u32 record_length = sector[offset];
+      const u32 name_length = (offset + RECORD_NAME < ATAPI_SECTOR_SIZE) ? sector[offset + RECORD_NAME_LENGTH] : 0;
+      if (record_length < RECORD_NAME || offset + record_length > ATAPI_SECTOR_SIZE ||
+          RECORD_NAME + name_length > record_length)
+      {
+        return fail("its root directory is damaged");
+      }
+
+      std::string_view entry(reinterpret_cast<const char*>(&sector[offset + RECORD_NAME]), name_length);
+      entry = entry.substr(0, entry.find(';'));
+      if ((sector[offset + RECORD_FLAGS] & RECORD_FLAG_DIRECTORY) == 0 && StringUtil::EqualNoCase(entry, name))
+      {
+        file.emplace(le32(offset + RECORD_LBA), le32(offset + RECORD_SIZE));
+        break;
+      }
+    }
+  }
+  if (!file.has_value())
+    return fail("it is not in the root directory");
+
+  const auto [file_lba, file_size] = *file;
+  if (file_size > image.size())
+    return fail(fmt::format("it is larger than the card ({} bytes)", image.size()));
+  if (!on_disc(file_lba, file_size))
+    return fail("it lies outside the disc");
+
+  // A difference under an erased file byte only counts once a data byte follows it.
+  bool erased_byte_differs = false;
+  for (u32 position = 0; position < file_size; position += ATAPI_SECTOR_SIZE)
+  {
+    if (!read(file_lba + position / ATAPI_SECTOR_SIZE))
+      return fail("a sector could not be read");
+
+    const u32 count = std::min<u32>(ATAPI_SECTOR_SIZE, file_size - position);
+    for (u32 i = 0; i < count; i++)
+    {
+      const u8 card_byte = image[position + i];
+      if (sector[i] == UINT8_C(0xff))
+        erased_byte_differs |= (card_byte != UINT8_C(0xff));
+      else if (erased_byte_differs || card_byte != sector[i])
+        return false;
+    }
+  }
+
+  return true;
+}
+
+// Moves the chips of a PC card that holds part of its installation into the "arcadeduck-incomplete-install" folder
+// beside them, replacing an earlier such copy: the card then starts erased, which the installer writes again.
+static bool SetAsideIncompleteCard(std::span<const std::string> paths, Error* error)
+{
+  const std::string directory = Path::Combine(Path::GetDirectory(paths.front()), "arcadeduck-incomplete-install");
+  if (!FileSystem::CreateDirectory(directory.c_str(), false, error))
+    return false;
+
+  for (const std::string& path : paths)
+  {
+    if (FileSystem::FileExists(path.c_str()) &&
+        !FileSystem::RenamePath(path.c_str(), Path::Combine(directory, Path::GetFileName(path)).c_str(), error))
+    {
+      return false;
+    }
+  }
+
+  return true;
+}
+
 std::optional<PendingInstall> GetPendingInstall(const Arcade::Database::GameDefinition& game,
                                                 const LoadedStorage& storage, std::string_view persistence_directory,
-                                                Error* error)
+                                                std::string_view installer_disc_path, Error* error)
 {
   constexpr std::string_view VERSION_SEPARATOR = " VER. ";
   const std::string_view revision = game.revision;
@@ -4400,6 +4529,19 @@ std::optional<PendingInstall> GetPendingInstall(const Arcade::Database::GameDefi
     Error::SetStringFmt(error, "Konami System 573 set '{}' has no revision to check its installation against.",
                         game.id);
     return std::nullopt;
+  }
+
+  // Database "installVersion" is the version the installer writes where it is not the revision's: the Korean DDR 3rdMIX
+  // installers write the version of the cassette, and the only dumps of those cassettes hold the Asian ones (AAA).
+  if (const std::string* install_version = FindGameProperty(game, "installVersion"))
+  {
+    if (install_version->empty() || install_version->size() > INSTALL_HEADER_VERSION_SIZE)
+    {
+      Error::SetStringFmt(error, "Konami System 573 set '{}' has an unusable installVersion '{}'.", game.id,
+                          *install_version);
+      return std::nullopt;
+    }
+    version = *install_version;
   }
 
   std::vector<u8> image;
@@ -4464,34 +4606,59 @@ std::optional<PendingInstall> GetPendingInstall(const Arcade::Database::GameDefi
     INFO_LOG("System 573 set '{}': the install kit is {}.", game.id, kit_installed ? "installed" : "not installed");
   }
 
-  // PC cards the installer writes as well (database "installTargets") must not be left erased.
+  // PC cards the installer writes as well (database "installTargets") must not be left erased. A card listed with the
+  // disc file the installer copies to it ("pccard2:CARD.DAT") must hold all of it: the header can be written before the
+  // card, and DDR 3rdMIX stops at boot with a checksum error on an incomplete card.
   const std::string* targets = FindGameProperty(game, "installTargets");
   if (!targets)
     return kit_installed ? PendingInstall::None : PendingInstall::Kit;
 
-  for (const std::string_view target : StringUtil::SplitString(*targets, ',', true))
+  for (const std::string_view entry : StringUtil::SplitString(*targets, ',', true))
   {
-    if (target == "flash")
+    const std::vector<std::string_view> fields = StringUtil::SplitString(entry, ':', false);
+    const std::string_view target = fields.front();
+    const std::string_view file = (fields.size() == 2) ? fields[1] : std::string_view();
+    if (target == "flash" && fields.size() == 1)
       continue;
 
     const u32 slot = (target == "pccard1") ? 0 : 1;
     const PCCardType type = (slot == 0) ? storage.pccard1_type : storage.pccard2_type;
-    if ((target != "pccard1" && target != "pccard2") || type == PCCardType::None)
+    if ((target != "pccard1" && target != "pccard2") || type == PCCardType::None || fields.size() > 2 ||
+        (fields.size() == 2 && file.empty()))
     {
-      Error::SetStringFmt(error, "Konami System 573 set '{}' has an unusable install target '{}'.", game.id, target);
+      Error::SetStringFmt(error, "Konami System 573 set '{}' has an unusable install target '{}'.", game.id, entry);
       return std::nullopt;
     }
 
-    if (!ReadFlashChips(GetPCCardChipPaths(persistence_directory, slot, type),
-                        (slot == 0) ? storage.pccard1 : storage.pccard2, &image, error))
-    {
+    const std::vector<std::string> card_paths = GetPCCardChipPaths(persistence_directory, slot, type);
+    if (!ReadFlashChips(card_paths, (slot == 0) ? storage.pccard1 : storage.pccard2, &image, error))
       return std::nullopt;
-    }
 
     if (std::all_of(image.begin(), image.end(), [](u8 value) { return value == UINT8_C(0xff); }))
     {
       INFO_LOG("System 573 set '{}': {} is erased.", game.id, target);
       return kit ? PendingInstall::BaseSoftware : PendingInstall::Software;
+    }
+
+    if (!file.empty())
+    {
+      const std::optional<bool> complete = ImageHoldsDiscFile(image, installer_disc_path, file, error);
+      if (!complete.has_value())
+        return std::nullopt;
+
+      INFO_LOG("System 573 set '{}': {} {} the disc's {}.", game.id, target,
+               *complete ? "holds" : "does not hold all of", file);
+      if (!*complete)
+      {
+        // The DDR 3rdMIX installer takes a card that holds most of its data for an installed one, and leaves it.
+        if (!SetAsideIncompleteCard(card_paths, error))
+          return std::nullopt;
+
+        INFO_LOG("System 573 set '{}': the incomplete {} was moved to 'arcadeduck-incomplete-install' to be "
+                 "installed again.",
+                 game.id, target);
+        return kit ? PendingInstall::BaseSoftware : PendingInstall::Software;
+      }
     }
   }
 

@@ -423,8 +423,14 @@ public:
       automatic = has_install_disc || has_install_cassette;
       if (automatic)
       {
+        const Database::MediaDefinition* const installer_media =
+          Database::GetMediaByRole(*context.game_definition, has_install_disc ? "install" : "runtime");
+        const std::string installer_disc_path =
+          installer_media ?
+            Database::GetCompanionMediaPath(context.archive_path, *context.game_definition, *installer_media) :
+            std::string();
         const std::optional<KonamiSystem573::PendingInstall> install = KonamiSystem573::GetPendingInstall(
-          *context.game_definition, *m_storage, GetContextPersistenceDirectory(context), error);
+          *context.game_definition, *m_storage, GetContextPersistenceDirectory(context), installer_disc_path, error);
         if (!install.has_value())
           return false;
 
