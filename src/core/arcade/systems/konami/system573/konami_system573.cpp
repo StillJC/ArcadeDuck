@@ -4483,11 +4483,17 @@ static std::optional<bool> ImageHoldsDiscFile(std::span<const u8> image, std::st
   return true;
 }
 
+static std::string GetIncompleteCardDirectory(std::span<const std::string> paths)
+{
+  return Path::Combine(Path::GetDirectory(paths.front()), "arcadeduck-incomplete-install");
+}
+
 // Moves the chips of a PC card that holds part of its installation into the "arcadeduck-incomplete-install" folder
-// beside them, replacing an earlier such copy: the card then starts erased, which the installer writes again.
+// beside them, replacing an earlier such copy, which held install data from the disc as well: the card then starts
+// erased, which the installer writes again. Each chip moves by renaming in the same folder, which needs no free space.
 static bool SetAsideIncompleteCard(std::span<const std::string> paths, Error* error)
 {
-  const std::string directory = Path::Combine(Path::GetDirectory(paths.front()), "arcadeduck-incomplete-install");
+  const std::string directory = GetIncompleteCardDirectory(paths);
   if (!FileSystem::CreateDirectory(directory.c_str(), false, error))
     return false;
 
@@ -4501,6 +4507,26 @@ static bool SetAsideIncompleteCard(std::span<const std::string> paths, Error* er
   }
 
   return true;
+}
+
+// Whether a set-aside of the card stopped part way (the program was closed, or a chip could not be moved): some chips
+// are in the folder and missing from the card, the others are still on the card.
+static bool IsCardPartlySetAside(std::span<const std::string> paths)
+{
+  const std::string directory = GetIncompleteCardDirectory(paths);
+  bool moved = false;
+  bool remaining = false;
+  for (const std::string& path : paths)
+  {
+    if (FileSystem::FileExists(path.c_str()))
+      remaining = true;
+    else if (FileSystem::FileExists(Path::Combine(directory, Path::GetFileName(path)).c_str()))
+      moved = true;
+    else
+      return false;
+  }
+
+  return moved && remaining;
 }
 
 std::optional<PendingInstall> GetPendingInstall(const Arcade::Database::GameDefinition& game,
@@ -4631,6 +4657,16 @@ std::optional<PendingInstall> GetPendingInstall(const Arcade::Database::GameDefi
     }
 
     const std::vector<std::string> card_paths = GetPCCardChipPaths(persistence_directory, slot, type);
+    if (!file.empty() && IsCardPartlySetAside(card_paths))
+    {
+      if (!SetAsideIncompleteCard(card_paths, error))
+        return std::nullopt;
+
+      INFO_LOG("System 573 set '{}': the rest of the incomplete {} was moved to 'arcadeduck-incomplete-install'.",
+               game.id, target);
+      return kit ? PendingInstall::BaseSoftware : PendingInstall::Software;
+    }
+
     if (!ReadFlashChips(card_paths, (slot == 0) ? storage.pccard1 : storage.pccard2, &image, error))
       return std::nullopt;
 
@@ -4642,9 +4678,16 @@ std::optional<PendingInstall> GetPendingInstall(const Arcade::Database::GameDefi
 
     if (!file.empty())
     {
-      const std::optional<bool> complete = ImageHoldsDiscFile(image, installer_disc_path, file, error);
+      // A card that cannot be compared (the disc is missing or cannot be read) is left as it is: only a difference
+      // from the disc shows it incomplete.
+      Error check_error;
+      const std::optional<bool> complete = ImageHoldsDiscFile(image, installer_disc_path, file, &check_error);
       if (!complete.has_value())
-        return std::nullopt;
+      {
+        WARNING_LOG("System 573 set '{}': {} was not checked against the disc and is used as it is: {}", game.id,
+                    target, check_error.GetDescription());
+        continue;
+      }
 
       INFO_LOG("System 573 set '{}': {} {} the disc's {}.", game.id, target,
                *complete ? "holds" : "does not hold all of", file);
