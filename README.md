@@ -38,6 +38,20 @@ ArcadeDuck is not intended to replace DuckStation as a retail PlayStation emulat
 
 > Please refer to [our website](https://stilljc.github.io/ArcadeDuck-Site/) for setup, supported hardware, compatibility, and documentation.
 
+### Linux input permissions
+
+Native mouse, trackball and lightgun input uses evdev and requires read access to the corresponding `/dev/input/event*` devices. If a device is detected but its buttons or movement cannot be bound, check your input device permissions.
+
+On distributions that grant this access through the `input` group, run the following as your normal user:
+
+```sh
+sudo usermod -aG input "$USER"
+```
+
+Log out completely and log back in (or reboot), then restart ArcadeDuck. This applies to AppImage, Flatpak and native builds. Flatpak also requires access to the devices inside its sandbox.
+
+Membership in `input` can grant access to keyboard events as well as pointing devices. If your distribution already provides appropriate access through device-specific udev rules or ACLs, no group change is necessary. Batocera installations generally do not need this step. Do not run ArcadeDuck as root.
+
 ## Command-Line Launching
 
 ArcadeDuck can launch recognized arcade ZIP archives directly from the command line. This is useful for cabinet frontends, shortcuts, scripts, and other launchers.

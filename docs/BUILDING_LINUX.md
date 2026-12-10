@@ -56,6 +56,9 @@ The executable and its resources are written to `build/bin`:
 Settings and user data are stored in `~/.local/share/arcadeduck`, or in
 `$XDG_CONFIG_HOME/arcadeduck` when that variable is set.
 
+For native mouse, trackball and lightgun input, see
+[Linux input permissions](../README.md#linux-input-permissions).
+
 ## WSL2
 
 Install Ubuntu 24.04 from PowerShell, then run the steps above inside it:

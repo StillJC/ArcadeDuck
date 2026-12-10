@@ -70,8 +70,9 @@ extended API and builds without it.
 The `[Folders]` section of the settings file accepts `NVRAM` and `Prints` to
 move those folders out of the data directory.
 
-Lightguns and mice are read per device through evdev. The user needs read
-access to `/dev/input/event*`.
+Native lightguns, mice and trackballs require host evdev permissions. See
+[Linux input permissions](../README.md#linux-input-permissions) for setup.
+Flatpak device access does not override host device permissions.
 
 ## Release packages
 

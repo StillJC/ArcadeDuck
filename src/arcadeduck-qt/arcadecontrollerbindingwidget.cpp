@@ -354,7 +354,12 @@ void ArcadeControllerBindingWidget::addPhysicalDeviceRow(QFormLayout* form, QWid
   for (const PointerDeviceInfo& info : m_dialog->getPointerDeviceList())
   {
     if (info.identifier.starts_with("RawInput:"))
+    {
       device->addItem(QString::fromStdString(info.display_name), QString::fromStdString(info.identifier));
+#ifdef __linux__
+      device->setItemData(device->count() - 1, info.permission_denied, Qt::UserRole + 1);
+#endif
+    }
   }
   QString selected_device = QString::fromStdString(m_dialog->getStringValue(section.c_str(), "PhysicalDevice", ""));
   if (IsLegacyPointerDeviceSetting(selected_device))
@@ -419,6 +424,23 @@ void ArcadeControllerBindingWidget::addPhysicalDeviceRow(QFormLayout* form, QWid
   device_layout->setContentsMargins(0, 0, 0, 0);
   device_layout->addWidget(device, 1);
   form->addRow(tr("Physical device"), device_row);
+
+#ifdef __linux__
+  QLabel* warning = new QLabel(parent);
+  warning->setTextFormat(Qt::PlainText);
+  warning->setWordWrap(true);
+  warning->setTextInteractionFlags(Qt::TextSelectableByMouse);
+  warning->setText(tr("Permission denied: ArcadeDuck cannot read this input device. On distributions using "
+                      "the input group, run the following command once in a terminal:\n\n%1\n\n"
+                      "Log out and back in (or reboot), then restart ArcadeDuck. The input group can also "
+                      "grant access to keyboard events.")
+                     .arg(QStringLiteral("sudo usermod -aG input \"$USER\"")));
+  form->addRow(warning);
+  warning->setVisible(device->currentData(Qt::UserRole + 1).toBool());
+  connect(device, &QComboBox::currentIndexChanged, warning, [device, warning](int) {
+    warning->setVisible(device->currentData(Qt::UserRole + 1).toBool());
+  });
+#endif
 }
 
 void ArcadeControllerBindingWidget::addSliderBinding(QFormLayout* layout, const std::string& key, const QString& label)

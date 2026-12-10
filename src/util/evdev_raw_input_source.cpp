@@ -142,7 +142,14 @@ std::vector<PointerDeviceInfo> EvdevRawInputSource::EnumeratePointerDevices()
 
   std::vector<PointerDeviceInfo> ret;
   for (const DeviceInfo& info : EnumerateEvdevMice(udev))
-    ret.push_back({info.identifier, info.display_name, "Linux evdev pointer", true});
+  {
+    const int fd = open(info.devnode.c_str(), O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+    const bool permission_denied = (fd < 0 && (errno == EACCES || errno == EPERM));
+    if (fd >= 0)
+      close(fd);
+
+    ret.push_back({info.identifier, info.display_name, "Linux evdev pointer", true, permission_denied});
+  }
 
   udev_unref(udev);
   return ret;
@@ -348,7 +355,11 @@ bool EvdevRawInputSource::OpenMouse(MouseState& mouse, const std::string& devnod
   const int fd = open(devnode.c_str(), O_RDONLY | O_NONBLOCK | O_CLOEXEC);
   if (fd < 0)
   {
-    WARNING_LOG("Failed to open {}: {}", devnode, errno);
+    const int error = errno;
+    if (error == EACCES || error == EPERM)
+      WARNING_LOG("Failed to open {}: permission denied ({}). Check Linux input device permissions.", devnode, error);
+    else
+      WARNING_LOG("Failed to open {}: {}", devnode, error);
     return false;
   }
 
