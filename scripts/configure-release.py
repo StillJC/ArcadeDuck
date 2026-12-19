@@ -13,7 +13,7 @@ def main():
     parser = argparse.ArgumentParser(description="Configure ArcadeDuck release metadata.")
     parser.add_argument("platform", choices=("windows", "appimage", "flatpak"))
     parser.add_argument("channel", choices=("dev", "stable", "pr"))
-    parser.add_argument("build", help="Shared CI build number (Dxxxx, Rxxxx or Pxxxx)")
+    parser.add_argument("build", help="Shared CI run number (Pxxxx for pull requests)")
     parser.add_argument("revision", help="Full Git commit hash to build")
     parser.add_argument("--github-env", type=Path)
     args = parser.parse_args()
@@ -25,9 +25,8 @@ def main():
 
     dev = args.channel == "dev"
     pr = args.channel == "pr"
-    prefix = "P" if pr else "D" if dev else "R"
-    if not re.fullmatch(prefix + r"[0-9]{4,}", args.build):
-        parser.error(f"Expected a {prefix}xxxx build number")
+    if not re.fullmatch(r"P[0-9]{4,}" if pr else r"[0-9]+", args.build):
+        parser.error("Expected a Pxxxx build number" if pr else "Expected a numeric CI run number")
 
     version_path = root / "src/scmversion/arcadeduck_version.h"
     source = version_path.read_bytes()
@@ -39,10 +38,22 @@ def main():
     if dev and not version.endswith("-dev"):
         parser.error("Development version must end in -dev")
     if args.channel == "stable" and version.endswith("-dev"):
-        version = version[:-4]
+        parser.error("Stable version must not end in -dev")
+
+    resource_version = version.removesuffix("-dev") + ".0"
+    for name, expected in (("ARCADEDUCK_WINDOWS_RESOURCE_VERSION", resource_version.replace(".", ",")),
+                           ("ARCADEDUCK_WINDOWS_RESOURCE_VERSION_DOTTED", f'"{resource_version}"')):
+        pattern = rb"^#define " + name.encode("ascii") + rb" ([^\r\n]+)\r?$"
+        values = re.findall(pattern, source, re.M)
+        if values != [expected.encode("ascii")]:
+            parser.error(f"{name} must match semantic version: {expected}")
 
     tag = "pr" if pr else "dev" if dev else "latest"
-    title = f"ArcadeDuck v{version} - {'PR' if pr else 'Dev' if dev else 'Release'} {args.build}"
+    title = f"ArcadeDuck v{version}"
+    if dev:
+        title += f"+{revision[:9]}"
+    elif pr:
+        title += f" - PR {args.build}"
     env = {
         "ARCADEDUCK_CI_BUILD": args.build,
         "ARCADEDUCK_CI_CLEAN": "1",
@@ -79,9 +90,6 @@ def main():
                   f'#define SCM_RELEASE_TAG "{tag}"\n')
         if tag_path.exists() and tag_path.read_text(encoding="ascii") != header:
             parser.error("Existing tag.h does not match requested release; use a separate checkout")
-
-    if version.encode("ascii") != match[1]:
-        version_path.write_bytes(source[:match.start(1)] + version.encode("ascii") + source[match.end(1):])
 
     if args.platform == "flatpak":
         generated = flatpak_dir / "arcadeduck-release.yaml"
