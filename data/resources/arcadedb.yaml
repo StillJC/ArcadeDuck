@@ -1406,10 +1406,10 @@ controlLayouts:
       - { key: "Down", displayName: "Down", kind: "button" }
       - { key: "Left", displayName: "Left", kind: "button" }
       - { key: "Right", displayName: "Right", kind: "button" }
-      - { key: "Button1", displayName: "Button 1 — Kick / Action / Confirm", kind: "button" }
-      - { key: "Button2", displayName: "Button 2 — Unverified Input", kind: "button" }
-      - { key: "Button3", displayName: "Button 3 — Unverified Input", kind: "button" }
-      - { key: "Button4", displayName: "Button 4 — Unverified Input", kind: "button" }
+      - { key: "Button1", displayName: "Button 1 — Long Kick / Tackle", kind: "button" }
+      - { key: "Button2", displayName: "Button 2 — Long Kick", kind: "button" }
+      - { key: "Button3", displayName: "Button 3 — Shoot / Tackle / Header", kind: "button" }
+      - { key: "Button4", displayName: "Button 4 — Short Pass", kind: "button" }
 
   pointblank2:
     displayName: "Point Blank 2 / Gunbarl"
@@ -1781,8 +1781,9 @@ controlLayouts:
       - { key: "Down", displayName: "Down", kind: "button" }
       - { key: "Left", displayName: "Left", kind: "button" }
       - { key: "Right", displayName: "Right", kind: "button" }
-      - { key: "Button1", displayName: "Button 1 — Shoot / Defensive Sliding Action", kind: "button" }
-      - { key: "Button2", displayName: "Button 2 — Pass / Defensive Challenge", kind: "button" }
+      - { key: "Button1", displayName: "Button 1 — Kick / Tackle", kind: "button" }
+      - { key: "Button2", displayName: "Button 2 — Aerial Kick", kind: "button" }
+      - { key: "Button3", displayName: "Button 3 — Combination Play", kind: "button" }
 
   oneononegov:
     displayName: "1 on 1 Government"
