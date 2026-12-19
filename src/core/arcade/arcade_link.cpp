@@ -13,6 +13,7 @@
 #include <array>
 #include <atomic>
 #include <chrono>
+#include <condition_variable>
 #include <cstring>
 #include <deque>
 #include <mutex>
@@ -73,7 +74,11 @@ public:
 
   ~NetworkTransport() override
   {
-    m_stop_requested.store(true, std::memory_order_release);
+    {
+      std::lock_guard<std::mutex> lock(m_queue_mutex);
+      m_stop_requested.store(true, std::memory_order_release);
+    }
+    m_tx_cv.notify_one();
     if (m_thread.joinable())
       m_thread.join();
   }
@@ -99,6 +104,8 @@ public:
       return;
     }
     m_tx_queue.push_back(Message{cabinet, std::vector<u8>(message.begin(), message.end())});
+    if (m_session == "punchmania2")
+      m_tx_cv.notify_one();
   }
 
   bool Receive(u8* cabinet, std::vector<u8>* message) override
@@ -146,6 +153,7 @@ private:
   std::atomic<u32> m_connected_mask{0};
 
   std::mutex m_queue_mutex;
+  std::condition_variable m_tx_cv;
   std::deque<Message> m_tx_queue;
   std::deque<Message> m_rx_queue;
   bool m_overflow_logged = false;
@@ -238,8 +246,20 @@ void NetworkTransport::ThreadMain()
   {
     UpdateConnection(*multiplexer);
     DrainOutgoing();
-    if (!multiplexer->PollEventsWithTimeout(POLL_INTERVAL_MS))
+    if (m_session == "punchmania2")
+    {
+      if (!multiplexer->PollEventsWithTimeout(0))
+      {
+        std::unique_lock<std::mutex> lock(m_queue_mutex);
+        m_tx_cv.wait_for(lock, std::chrono::microseconds(250), [this]() {
+          return !m_tx_queue.empty() || m_stop_requested.load(std::memory_order_acquire);
+        });
+      }
+    }
+    else if (!multiplexer->PollEventsWithTimeout(POLL_INTERVAL_MS))
+    {
       std::this_thread::sleep_for(std::chrono::milliseconds(POLL_INTERVAL_MS));
+    }
   }
 
   multiplexer->CloseAll();

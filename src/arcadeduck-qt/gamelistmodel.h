@@ -43,6 +43,8 @@ public:
     Column_Count
   };
 
+  static constexpr int PathRole = Qt::UserRole;
+
   static std::optional<Column> getColumnIdForName(std::string_view name);
   static const char* getColumnName(Column col);
 
@@ -52,6 +54,7 @@ public:
   int rowCount(const QModelIndex& parent = QModelIndex()) const override;
   int columnCount(const QModelIndex& parent = QModelIndex()) const override;
   QVariant data(const QModelIndex& index, int role = Qt::DisplayRole) const override;
+  QVariant data(const QModelIndex& index, int role, const GameList::Entry* ge) const;
   QVariant headerData(int section, Qt::Orientation orientation, int role = Qt::DisplayRole) const override;
 
   ALWAYS_INLINE const QString& getColumnDisplayName(int column) { return m_column_display_names[column]; }
@@ -86,7 +89,6 @@ Q_SIGNALS:
   void coverScaleChanged();
 
 private:
-  QVariant data(const QModelIndex& index, int role, const GameList::Entry* ge) const;
 
   void loadCommonImages();
   void loadThemeSpecificImages();

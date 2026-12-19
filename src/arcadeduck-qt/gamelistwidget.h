@@ -10,6 +10,7 @@
 
 #include "core/game_list.h"
 
+#include <QtCore/QSet>
 #include <QtWidgets/QListView>
 #include <QtWidgets/QTableView>
 
@@ -18,6 +19,9 @@ Q_DECLARE_METATYPE(const GameList::Entry*);
 class GameListModel;
 class GameListSortModel;
 class GameListRefreshThread;
+class GameListTreeModel;
+class GameListTreeSortModel;
+class QTreeView;
 
 class GameListGridListView : public QListView
 {
@@ -54,6 +58,7 @@ public:
 
   bool isShowingGameList() const;
   bool isShowingGameGrid() const;
+  bool isShowingGameTree() const;
   bool isShowingGridCoverTitles() const;
   bool isShowingGameIcons() const;
 
@@ -86,6 +91,7 @@ private Q_SLOTS:
 public Q_SLOTS:
   void showGameList();
   void showGameGrid();
+  void showGameTree();
   void setShowCoverTitles(bool enabled);
   void setShowGameIcons(bool enabled);
   void gridZoomIn();
@@ -104,6 +110,12 @@ private:
   void saveTableViewColumnSortSettings();
   void listZoom(float delta);
   void updateToolbar();
+  void restoreView();
+  void syncTreeColumns();
+  void restoreTreeExpansion();
+  void saveTreeExpansion();
+  void setTreeExpanded(bool expanded);
+  void switchView(QAbstractItemView* view);
 
   Ui::GameListWidget m_ui;
 
@@ -111,6 +123,12 @@ private:
   GameListSortModel* m_sort_model = nullptr;
   QTableView* m_table_view = nullptr;
   GameListGridListView* m_list_view = nullptr;
+  GameListTreeModel* m_tree_model = nullptr;
+  GameListTreeSortModel* m_tree_sort_model = nullptr;
+  QTreeView* m_tree_view = nullptr;
+  QSet<QString> m_expanded_tree_sets;
+  bool m_restoring_tree_expansion = false;
+  bool m_syncing_tree_columns = false;
 
   QWidget* m_empty_widget = nullptr;
   Ui::EmptyGameListWidget m_empty_ui;

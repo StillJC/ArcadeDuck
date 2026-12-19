@@ -25,6 +25,7 @@
 #include "core/cpu_code_cache.h"
 #include "core/cpu_core.h"
 #include "core/gpu.h"
+#include "core/host.h"
 #include "core/settings.h"
 #include "core/system.h"
 #include "core/interrupt_controller.h"
@@ -9273,6 +9274,28 @@ void GetNVRAMComponents(std::vector<Arcade::SaveState::NVRAMComponent>* componen
   }
 }
 
+// The G-Net board has no state section and the GR2 link's remote session is not stored; both are only consistent with
+// a save state while they stay detached, as they do with System Link off. Once attached, they keep state from that
+// session until the next reset.
+static bool CheckLinkBoardsDetached(Error* error)
+{
+  if (TaitoGNetComm::IsActive() || TecmoGR2Link::IsLinkAttached())
+  {
+    Error::SetStringView(error, TRANSLATE_SV("System", "Save states are not available while System Link is enabled "
+                                                       "for this game. Turn System Link off in the game's properties "
+                                                       "to save or load."));
+    return false;
+  }
+  if (TaitoGNetComm::WasActive() || TecmoGR2Link::WasLinkAttached())
+  {
+    Error::SetStringView(error, TRANSLATE_SV("System", "System Link was active earlier in this session. Restart the "
+                                                       "game to save or load."));
+    return false;
+  }
+
+  return true;
+}
+
 bool CanSaveState(Error* error)
 {
   if (s_runtime.has_value() && s_runtime->board_type == BoardType::TaitoGNet && s_runtime->gnet_zoom_flash_dirty)
@@ -9281,7 +9304,12 @@ bool CanSaveState(Error* error)
     return false;
   }
 
-  return true;
+  return CheckLinkBoardsDetached(error);
+}
+
+bool CanLoadState(Error* error)
+{
+  return CheckLinkBoardsDetached(error);
 }
 
 static bool DoEventActivation(StateWrapper& sw, TimingEvent* event, TickCount reschedule_ticks)
@@ -9504,7 +9532,8 @@ static bool DoBustAMove2State(StateWrapper& sw, RuntimeState& r)
 
 bool DoState(StateWrapper& sw)
 {
-  if (!s_runtime.has_value())
+  // Also enforced here for saves that skip the readiness checks, such as diagnostic states.
+  if (!s_runtime.has_value() || !CheckLinkBoardsDetached(nullptr))
     return false;
 
   RuntimeState& r = *s_runtime;
@@ -9519,7 +9548,7 @@ bool DoState(StateWrapper& sw)
   const bool other = (r.board_type == BoardType::VideoSystemZN1 || r.board_type == BoardType::AtlusZN1 ||
                       r.board_type == BoardType::EightingRaizingZN1 || r.board_type == BoardType::BustAMove2ZN1 ||
                       r.board_type == BoardType::TimeWarnerZN1 || r.board_type == BoardType::AcclaimZN1 ||
-                      (r.board_type == BoardType::TecmoTPS && !r.tecmo_gr2_link_enabled));
+                      r.board_type == BoardType::TecmoTPS);
   if (!capcom && !taito && !other)
     return false;
 
@@ -9595,7 +9624,11 @@ bool DoState(StateWrapper& sw)
     sw.Do(&cbaj_sound);
     if (cbaj_sound != r.tecmo_cbaj_sound_enabled)
       return false;
-    return (!cbaj_sound || TecmoCBAJSound::DoState(sw)) && !sw.HasError();
+
+    // The GR2 link board is fitted by the set, so its section needs no presence flag; it keeps the other Tecmo
+    // states unchanged.
+    return (!cbaj_sound || TecmoCBAJSound::DoState(sw)) && (!r.tecmo_gr2_link_enabled || TecmoGR2Link::DoState(sw)) &&
+           !sw.HasError();
   }
 
   // FM1208S FRAM writes complete immediately; its contents are matched by fingerprint, not stored.

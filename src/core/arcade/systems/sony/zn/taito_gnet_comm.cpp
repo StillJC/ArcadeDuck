@@ -72,6 +72,8 @@ struct PendingFrame
 struct State
 {
   bool supported = false;
+  // The board has been attached since the last reset, so its state is no longer the idle one.
+  bool was_active = false;
   bool bootstrapped = false;
   bool irq_pending = false;
   u16 control = 0;
@@ -710,8 +712,14 @@ void Shutdown()
 void ProcessFrame()
 {
   if (!IsActive())
+  {
+    // System Link was turned off: close the virtual cable so peer frames no longer reach DPRAM or IRQ10.
+    if (s_state.transport_enabled)
+      ResetTransportConfiguration();
     return;
+  }
 
+  s_state.was_active = true;
   ServiceTransport();
 
   // A peer may have produced another frame while its previous shared-RAM slot
@@ -728,10 +736,17 @@ bool IsActive()
   return s_state.supported && g_settings.system_link_enabled;
 }
 
+bool WasActive()
+{
+  return s_state.was_active;
+}
+
 bool HandlesEXP1Access(u32 width, u32 offset)
 {
   if (!IsActive() || (width != 1 && width != 2 && width != 4))
     return false;
+
+  s_state.was_active = true;
 
   if (offset == SYNC_OFFSET && width <= 2)
     return true;

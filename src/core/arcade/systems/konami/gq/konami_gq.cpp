@@ -4,7 +4,6 @@
 #include "core/arcade/systems/konami/gq/konami_gq.h"
 #include "core/arcade/arcade_database.h"
 #include "core/arcade/arcade_rom_loader.h"
-#include "core/arcade/arcade_input.h"
 #include "core/arcade/arcade_output.h"
 #include "core/arcade/systems/konami/gq/konami_gq_eeprom.h"
 #include "core/arcade/systems/konami/gq/konami_gq_hdd.h"
@@ -448,12 +447,6 @@ u32 ReadGQInput(u32 size, u32 offset)
   }
 
   return ExtractGQInputRegisterValue(value, size, offset, register_offset);
-}
-
-void ProcessGQFrame()
-{
-  if (s_gq_runtime && s_gq_runtime->active)
-    ArcadeInput::Update();
 }
 
 void ResetGQArcadeInputs()

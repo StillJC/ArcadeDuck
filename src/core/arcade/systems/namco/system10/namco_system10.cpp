@@ -1175,7 +1175,7 @@ void CreateMGEXIOBoard(RuntimeState& runtime)
 
   // The battery-backed first 32 KiB of the board RAM are kept with the set's NVRAM.
   runtime.mgexio_backup_path =
-    Path::Combine(Path::Combine(Path::Combine(EmuFolders::DataRoot, "nvram"), runtime.set_name), "mgexio_ram");
+    Path::Combine(Path::Combine(EmuFolders::NVRAM, runtime.set_name), "mgexio_ram");
   const std::span<u8> backup = runtime.mgexio->GetBackupRAM();
   runtime.mgexio_backup_file.SetPath(runtime.mgexio_backup_path);
   runtime.mgexio_backup_file.RecordDiskAbsent();
@@ -1248,8 +1248,8 @@ void CreateExpansionBoard(RuntimeState& runtime)
   if (runtime.cyberlead_led_enabled)
   {
     // The LED PCB keeps the data games program into it with the set's NVRAM.
-    const std::string flash_path =
-      Path::Combine(Path::Combine(Path::Combine(EmuFolders::DataRoot, "nvram"), runtime.set_name), "cl1-leda.ic5");
+    const std::string flash_path = Path::Combine(Path::Combine(EmuFolders::NVRAM, runtime.set_name),
+                                                 Arcade::JVS::NamcoCyberLead::LED_FLASH_FILE_NAME);
     const std::vector<u8> factory_firmware = Arcade::JVS::NamcoCyberLead::LoadFactoryLEDFirmware();
     runtime.cyberlead.InitializeLEDFlash(std::span<const u8>(factory_firmware), flash_path);
     Arcade::JVS::NamcoCyberLead::SetActive(&runtime.cyberlead);
@@ -1444,14 +1444,70 @@ bool WriteMemMFlashArrayWord(RuntimeState& runtime, u32 word_address, u16 value)
   return true;
 }
 
+// MAME's 'nand' file holds the 28F640J5 as 16-bit words with the high byte first; the flash is kept in memory as
+// the CPU reads it, low byte first.
+std::vector<u8> SwapMemMFlashWords(std::span<const u8> data)
+{
+  std::vector<u8> swapped(data.size());
+  for (size_t i = 0; i + 1 < data.size(); i += 2)
+  {
+    swapped[i] = data[i + 1];
+    swapped[i + 1] = data[i];
+  }
+  return swapped;
+}
+
 bool LoadMemMProgramFlashPersistence(RuntimeState& runtime, Error* error)
 {
-  const std::string nvram_root(Path::Combine(EmuFolders::DataRoot, "nvram"));
+  const std::string nvram_root(EmuFolders::NVRAM);
   runtime.memm_persistence_directory = Path::Combine(nvram_root, runtime.set_name);
-  runtime.memm_flash_path = Path::Combine(runtime.memm_persistence_directory, "28f640j5");
+  runtime.memm_flash_path = Path::Combine(runtime.memm_persistence_directory, "nand");
   runtime.memm_flash_dirty = false;
   runtime.memm_flash_file.SetPath(runtime.memm_flash_path);
   runtime.memm_flash_file.RecordDiskAbsent();
+
+  // Earlier releases kept the flash low byte first in '28f640j5'. It is converted once and moved to the legacy backup
+  // folder; beside a 'nand' file it is not used.
+  const std::string legacy_path = Path::Combine(runtime.memm_persistence_directory, "28f640j5");
+  if (FileSystem::FileExists(legacy_path.c_str()))
+  {
+    if (!FileSystem::FileExists(runtime.memm_flash_path.c_str()))
+    {
+      const std::optional<DynamicHeapArray<u8>> legacy = FileSystem::ReadBinaryFile(legacy_path.c_str(), error);
+      if (!legacy.has_value())
+        return false;
+      if (legacy->size() != MEMM_PROGRAM_FLASH_SIZE)
+      {
+        Error::SetStringFmt(error, "Namco System 10 MEM(M) flash '{}' has invalid size {}; expected {} bytes.",
+                            legacy_path, legacy->size(), MEMM_PROGRAM_FLASH_SIZE);
+        return false;
+      }
+      const std::vector<u8> converted = SwapMemMFlashWords(legacy->cspan());
+      if (!FileSystem::WriteAtomicRenamedFile(runtime.memm_flash_path, converted.data(), converted.size(), error))
+        return false;
+      INFO_LOG("System 10 MEM(M) flash '{}' converted to '{}'.", legacy_path, runtime.memm_flash_path);
+    }
+    else
+    {
+      // The earlier file is only moved aside once the one that replaces it is known to be usable.
+      FILESYSTEM_STAT_DATA native_stat = {};
+      if (!FileSystem::StatFile(runtime.memm_flash_path.c_str(), &native_stat) ||
+          native_stat.Size != MEMM_PROGRAM_FLASH_SIZE)
+      {
+        Error::SetStringFmt(error,
+                            "Namco System 10 MEM(M) flash '{}' has invalid size {}; expected {} bytes. '{}' is left "
+                            "beside it.",
+                            runtime.memm_flash_path, native_stat.Size, MEMM_PROGRAM_FLASH_SIZE, legacy_path);
+        return false;
+      }
+      WARNING_LOG("System 10 MEM(M) flash '{}' is not used beside '{}'; moving it aside.", legacy_path,
+                  runtime.memm_flash_path);
+    }
+
+    Error backup_error;
+    if (!Arcade::SaveState::BackupLegacyFile(legacy_path, false, &backup_error))
+      WARNING_LOG("Could not move '{}' aside: {}", legacy_path, backup_error.GetDescription());
+  }
 
   if (!FileSystem::FileExists(runtime.memm_flash_path.c_str()))
     return true;
@@ -1468,7 +1524,7 @@ bool LoadMemMProgramFlashPersistence(RuntimeState& runtime, Error* error)
     return false;
   }
 
-  std::copy(data->begin(), data->end(), runtime.memm_program_flash.begin());
+  runtime.memm_program_flash = SwapMemMFlashWords(data->cspan());
   runtime.memm_flash_file.RecordDiskContents(data->cspan());
   VERBOSE_LOG("System 10 MEM(M) flash loaded canonical_set='{}' path='{}'.",
               runtime.set_name, runtime.memm_flash_path);
@@ -1480,19 +1536,19 @@ void SaveMemMProgramFlashPersistence(RuntimeState& runtime)
   if (!runtime.memm_flash_dirty || Arcade::SaveState::IsRestoring())
     return;
 
-  const std::string nvram_root(Path::Combine(EmuFolders::DataRoot, "nvram"));
+  const std::string nvram_root(EmuFolders::NVRAM);
+  const std::vector<u8> image = SwapMemMFlashWords(runtime.memm_program_flash);
   Error error;
   if (!FileSystem::CreateDirectory(nvram_root.c_str(), false, &error) ||
       !FileSystem::CreateDirectory(runtime.memm_persistence_directory.c_str(), false, &error) ||
-      !FileSystem::WriteAtomicRenamedFile(runtime.memm_flash_path, runtime.memm_program_flash.data(),
-                                          runtime.memm_program_flash.size(), &error))
+      !FileSystem::WriteAtomicRenamedFile(runtime.memm_flash_path, image.data(), image.size(), &error))
   {
     ERROR_LOG("System 10 MEM(M) flash save failed canonical_set='{}' path='{}': {}",
               runtime.set_name, runtime.memm_flash_path, error.GetDescription());
     return;
   }
 
-  runtime.memm_flash_file.RecordDiskContents(runtime.memm_program_flash);
+  runtime.memm_flash_file.RecordDiskContents(image);
   runtime.memm_flash_dirty = false;
   VERBOSE_LOG("System 10 MEM(M) flash saved canonical_set='{}' path='{}'.",
               runtime.set_name, runtime.memm_flash_path);
@@ -1500,7 +1556,7 @@ void SaveMemMProgramFlashPersistence(RuntimeState& runtime)
 
 bool LoadMemNPersistence(RuntimeState& runtime, Error* error)
 {
-  const std::string nvram_root(Path::Combine(EmuFolders::DataRoot, "nvram"));
+  const std::string nvram_root(EmuFolders::NVRAM);
   const std::string persistence_directory = Path::Combine(nvram_root, runtime.set_name);
 
   runtime.nand_ids.clear();
@@ -1549,7 +1605,7 @@ void SaveMemNPersistence(RuntimeState& runtime)
   if (!has_dirty_nand || Arcade::SaveState::IsRestoring())
     return;
 
-  const std::string nvram_root(Path::Combine(EmuFolders::DataRoot, "nvram"));
+  const std::string nvram_root(EmuFolders::NVRAM);
   const std::string persistence_directory = Path::Combine(nvram_root, runtime.set_name);
   if (!FileSystem::CreateDirectory(nvram_root.c_str(), false) ||
       !FileSystem::CreateDirectory(persistence_directory.c_str(), false))
@@ -2127,8 +2183,6 @@ bool ReadMemMRange(RuntimeState& runtime, u32 width, u32 offset, u32* value)
         word = UINT16_C(0xffff);
       }
 
-      const u16 source_word = word;
-
       if (runtime.type1_enabled)
       {
         const u16 cipher = word;
@@ -2333,14 +2387,6 @@ u8 ReadProgramByte(const RuntimeState& runtime, u32 offset)
 }
 
 MemNRawNAND* GetSelectedNAND(RuntimeState& runtime)
-{
-  if (runtime.nand_device >= runtime.nands.size())
-    return nullptr;
-
-  return &runtime.nands[runtime.nand_device];
-}
-
-const MemNRawNAND* GetSelectedNAND(const RuntimeState& runtime)
 {
   if (runtime.nand_device >= runtime.nands.size())
     return nullptr;

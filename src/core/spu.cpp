@@ -12,6 +12,8 @@
 #include "interrupt_controller.h"
 #include "core/arcade/systems/konami/gv/konami_gv_cdrom.h"
 #include "core/arcade/systems/konami/gq/konami_gq_sound_cpu.h"
+#include "core/arcade/systems/konami/twinkle/konami_twinkle_sound.h"
+#include "core/arcade/systems/konami/system573/konami_system573.h"
 #include "core/arcade/systems/namco/system11/namco_system11.h"
 #include "core/arcade/systems/namco/system10/namco_system10.h"
 #include "core/arcade/systems/namco/system12/namco_system12.h"
@@ -576,6 +578,18 @@ void SPU::CreateOutputStream()
   s_state.audio_stream =
     AudioStream::CreateStream(g_settings.audio_backend, SAMPLE_RATE, g_settings.audio_stream_parameters,
                               g_settings.audio_driver.c_str(), g_settings.audio_output_device.c_str(), &error);
+  if (!s_state.audio_stream && g_settings.audio_backend == AudioBackend::WASAPIExclusive)
+  {
+    // Exclusive output depends on the device and on nothing else using it. Keep the game audible when it is refused.
+    WARNING_LOG("WASAPI Exclusive output is unavailable: {}. Using the default output.", error.GetDescription());
+    Host::AddOSDMessage(fmt::format(TRANSLATE_FS("SPU", "WASAPI Exclusive audio is unavailable: {}. Using the default "
+                                                        "audio output."),
+                                    error.GetDescription()),
+                        Host::OSD_WARNING_DURATION);
+    s_state.audio_stream =
+      AudioStream::CreateStream(AudioStream::DEFAULT_BACKEND, SAMPLE_RATE, g_settings.audio_stream_parameters, "",
+                                g_settings.audio_output_device.c_str(), &error);
+  }
   if (!s_state.audio_stream)
   {
     Host::ReportErrorAsync(
@@ -2537,6 +2551,7 @@ void SPU::Execute(void* param, TickCount ticks, TickCount ticks_late)
     s_state.audio_output_muted ? s_state.null_audio_stream.get() : s_state.audio_stream.get();
 
   const bool gv_audio_active = (KonamiGVCDROM::GetLBACount() != 0);
+  const bool system573_active = KonamiSystem573::IsActive();
   const GVMixProfile gv_mix_profile =
     gv_audio_active ? GetGVMixProfile(System::GetGameSerial()) : GVMixProfile{1, 1, 1, 1};
 
@@ -2609,8 +2624,16 @@ void SPU::Execute(void* param, TickCount ticks, TickCount ticks_late)
       s32 external_cdda_mix_right = 0;
       if (!g_settings.cdrom_mute_cd_audio)
       {
-        KonamiGVCDROM::MixAudioFrame(external_cdda_left, external_cdda_right, &external_cdda_mix_left,
-                                     &external_cdda_mix_right);
+        if (system573_active)
+        {
+          KonamiSystem573::MixCDAudioFrame(external_cdda_left, external_cdda_right, &external_cdda_mix_left,
+                                           &external_cdda_mix_right);
+        }
+        else
+        {
+          KonamiGVCDROM::MixAudioFrame(external_cdda_left, external_cdda_right, &external_cdda_mix_left,
+                                       &external_cdda_mix_right);
+        }
       }
 
 
@@ -2661,6 +2684,18 @@ void SPU::Execute(void* param, TickCount ticks, TickCount ticks_late)
       output_left += gq_left;
       output_right += gq_right;
 
+      s32 twinkle_left = 0;
+      s32 twinkle_right = 0;
+      KonamiTwinkleSound::GenerateAudioFrame(&twinkle_left, &twinkle_right);
+      output_left += twinkle_left;
+      output_right += twinkle_right;
+
+      s32 system573_left = 0;
+      s32 system573_right = 0;
+      KonamiSystem573::GenerateAudioFrame(&system573_left, &system573_right);
+      output_left += system573_left;
+      output_right += system573_right;
+
       s32 system11_left = 0;
       s32 system11_right = 0;
       NamcoSystem11::GenerateAudioFrame(&system11_left, &system11_right);
@@ -2683,6 +2718,9 @@ void SPU::Execute(void* param, TickCount ticks, TickCount ticks_late)
       SonyZN::GenerateAudioFrame(&sony_zn_left, &sony_zn_right);
       output_left += sony_zn_left;
       output_right += sony_zn_right;
+
+      if (system573_active)
+        KonamiSystem573::ApplyAmplifierEnable(&output_left, &output_right);
 
       *(output_frame++) = static_cast<s16>(Clamp16(output_left));
       *(output_frame++) = static_cast<s16>(Clamp16(output_right));

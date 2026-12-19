@@ -428,7 +428,7 @@ static std::array<u8, EEPROM_PERSIST_SIZE> s_eeprom{};
 
 bool LoadEEPROM(RuntimeState& runtime, Error* error)
 {
-  const std::string nvram_root(Path::Combine(EmuFolders::DataRoot, "nvram"));
+  const std::string nvram_root(EmuFolders::NVRAM);
   runtime.persistence_directory = Path::Combine(nvram_root, runtime.content.set_name);
   runtime.eeprom_path = Path::Combine(runtime.persistence_directory, "at28c16");
   runtime.eeprom_dirty = false;
@@ -568,7 +568,7 @@ void SaveEEPROM(RuntimeState& runtime)
   if (!runtime.eeprom_dirty || Arcade::SaveState::IsRestoring())
     return;
 
-  const std::string nvram_root(Path::Combine(EmuFolders::DataRoot, "nvram"));
+  const std::string nvram_root(EmuFolders::NVRAM);
   if (!FileSystem::CreateDirectory(nvram_root.c_str(), false) ||
       !FileSystem::CreateDirectory(runtime.persistence_directory.c_str(), false) ||
       !FileSystem::WriteBinaryFile(runtime.eeprom_path.c_str(), s_eeprom.data(), s_eeprom.size()))
@@ -1549,7 +1549,7 @@ void SaveTechnoDrivePrintJob(std::span<const u8> job)
     return;
   }
 
-  const std::string prints_root = Path::Combine(EmuFolders::DataRoot, "prints");
+  const std::string prints_root = EmuFolders::Prints;
   const std::string prints_directory = Path::Combine(prints_root, "technodr");
   Error error;
   if (!FileSystem::CreateDirectory(prints_root.c_str(), false, &error) ||
@@ -3747,8 +3747,9 @@ bool Initialize(LoadedContent content, Error* error)
 
   runtime.h8_cpu = std::make_unique<h8_system_t>();
   if (runtime.cyberlead_led_enabled && !runtime.content.cyberlead_led_firmware.empty() &&
-      !runtime.h8_cyberlead.InitializeLEDFlash(std::span<const u8>(runtime.content.cyberlead_led_firmware),
-                                              Path::Combine(runtime.persistence_directory, "cl1-leda.ic5")))
+      !runtime.h8_cyberlead.InitializeLEDFlash(
+        std::span<const u8>(runtime.content.cyberlead_led_firmware),
+        Path::Combine(runtime.persistence_directory, Arcade::JVS::NamcoCyberLead::LED_FLASH_FILE_NAME)))
   {
     runtime.content.cyberlead_led_firmware.clear();
   }
@@ -4471,18 +4472,35 @@ void DMARead(u32* destination, u32 word_count)
   DMA::SetRequest(DMA::Channel::PIO, false);
 }
 
-bool SupportsSaveStates(const Arcade::Database::GameDefinition& game)
+// The HSC board's state is saved only while it runs unlinked. Its transport is created at boot and stays for the
+// session, so turning System Link off takes effect once the game is restarted.
+static bool CheckLinkBoardDetached(Error* error)
 {
-  LoadedContent content;
-  const std::string* machine_config = FindGameProperty(game, "machineConfig");
-  const std::string* state_class = FindGameProperty(game, "stateClass");
-  content.machine_config = machine_config ? *machine_config : game.hardware_profile;
-  content.state_class = state_class ? *state_class : std::string();
-  return !HasLinkBoard(content);
+  if (!s_runtime.has_value() || !s_runtime->hsc)
+    return true;
+
+  if (g_settings.system_link_enabled)
+  {
+    Error::SetStringView(error, TRANSLATE_SV("System", "Save states are not available while System Link is enabled "
+                                                       "for this game. Turn System Link off in the game's properties "
+                                                       "to save or load."));
+    return false;
+  }
+  if (s_runtime->hsc->IsLinked())
+  {
+    Error::SetStringView(error, TRANSLATE_SV("System", "System Link was active earlier in this session. Restart the "
+                                                       "game to save or load."));
+    return false;
+  }
+
+  return true;
 }
 
 bool CanSaveState(Error* error)
 {
+  if (!CheckLinkBoardDetached(error))
+    return false;
+
   if (s_runtime.has_value() && !s_runtime->h8_cyberlead.IsLEDSaveReady())
   {
     Error::SetStringView(error, TRANSLATE_SV("System", "The Cyber Lead LED board is still initializing or programming "
@@ -4491,6 +4509,11 @@ bool CanSaveState(Error* error)
   }
 
   return true;
+}
+
+bool CanLoadState(Error* error)
+{
+  return CheckLinkBoardDetached(error);
 }
 
 bool IsSaveReadinessPending(std::string* message)
@@ -4526,8 +4549,7 @@ void GetNVRAMComponents(std::vector<Arcade::SaveState::NVRAMComponent>* componen
 // stored. Host configuration (content, callbacks, JVS chain wiring) and diagnostic counters are excluded.
 bool DoState(StateWrapper& sw)
 {
-  if (!s_runtime.has_value() || !s_runtime->h8_cpu || !s_runtime->h8_timing_event || s_runtime->hsc ||
-      !sw.DoMarker("S12Board"))
+  if (!s_runtime.has_value() || !s_runtime->h8_cpu || !s_runtime->h8_timing_event || !sw.DoMarker("S12Board"))
   {
     return false;
   }
@@ -4634,6 +4656,10 @@ bool DoState(StateWrapper& sw)
     if (!r.cdxa_timing_event || !r.cdxa->DoState(sw))
       return false;
   }
+
+  // The HSC board is fitted by the set, so its section needs no presence flag and other states keep their layout.
+  if (r.hsc && !r.hsc->DoState(sw))
+    return false;
 
   return !sw.HasError();
 }

@@ -163,6 +163,11 @@ struct Settings
   u16 display_aspect_ratio_custom_numerator = 0;
   u16 display_aspect_ratio_custom_denominator = 0;
   std::string display_bezel_path;
+  u8 display_fighting_mania_overlay = 2;
+  u8 display_fighting_mania_overlay_color = 0;
+  u8 display_fighting_mania_overlay_opacity = 85;
+  u8 display_fighting_mania_overlay_size = 100;
+  bool display_fighting_mania_show_inactive = true;
   s16 display_active_start_offset = 0;
   s16 display_active_end_offset = 0;
   s8 display_line_start_offset = 0;
@@ -227,6 +232,11 @@ struct Settings
   // Namco System 11 physical DIP SW2 bank.
   bool arcade_namco_system11_dip_test : 1 = false;
   bool arcade_namco_system11_dip_freeze : 1 = false;
+
+  u8 arcade_punch_matrix_mode = 0;
+  u8 arcade_punch_matrix_size = 2;
+  std::string arcade_punch_matrix_monitor;
+  bool arcade_punch_matrix_borderless_fullscreen : 1 = false;
 
   // Namco System 12 Cyber Lead LED panel: mode 0 off, 1 above game, 2 below game,
   // 3 separate window; size 1 small, 2 medium, 3 large; color 0-8 selects the presentation tint.
@@ -562,6 +572,8 @@ extern std::string Shaders;
 extern std::string Textures;
 extern std::string UserResources;
 extern std::string Videos;
+extern std::string NVRAM;
+extern std::string Prints;
 
 // Assumes that AppRoot and DataRoot have been initialized.
 void SetDefaults();

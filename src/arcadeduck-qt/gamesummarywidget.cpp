@@ -43,6 +43,9 @@ QString GetControllerDescription(const Arcade::ArcadePortProfile& port)
     case Arcade::ArcadeControllerType::Tokimeki:
       description = QStringLiteral("Tokimeki");
       break;
+    case Arcade::ArcadeControllerType::Turntable:
+      description = QStringLiteral("beatmania IIDX Controls");
+      break;
     case Arcade::ArcadeControllerType::None:
     default:
       return {};

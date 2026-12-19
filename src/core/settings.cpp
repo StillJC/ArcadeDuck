@@ -177,6 +177,11 @@ void Settings::Load(SettingsInterface& si, SettingsInterface& controller_si)
   arcade_namco_system11_dip_freeze =
     si.GetBoolValue("ArcadeMachine", "NamcoSystem11DIPFreeze", false);
 
+  arcade_punch_matrix_mode = static_cast<u8>(std::clamp(si.GetIntValue("ArcadeMachine", "PunchMatrixMode", 0), 0, 3));
+  arcade_punch_matrix_size = static_cast<u8>(std::clamp(si.GetIntValue("ArcadeMachine", "PunchMatrixSize", 2), 1, 3));
+  arcade_punch_matrix_monitor = si.GetStringValue("ArcadeMachine", "PunchMatrixMonitor", "");
+  arcade_punch_matrix_borderless_fullscreen = si.GetBoolValue("ArcadeMachine", "PunchMatrixBorderlessFullscreen", false);
+
   arcade_namco_system12_cyber_lead_led_hardware_enabled =
     si.GetBoolValue("ArcadeMachine", "NamcoSystem12CyberLeadLEDHardwareEnabled", false);
 
@@ -348,6 +353,15 @@ void Settings::Load(SettingsInterface& si, SettingsInterface& controller_si)
   display_force_4_3_for_24bit = si.GetBoolValue("Display", "Force4_3For24Bit", false);
   display_bezel_enabled = si.GetBoolValue("Display", "BezelEnabled", false);
   display_bezel_path = si.GetStringValue("Display", "BezelPath", "");
+  display_fighting_mania_overlay =
+    static_cast<u8>(std::clamp(si.GetIntValue("Display", "FightingManiaOverlay", 2), 0, 3));
+  display_fighting_mania_overlay_color =
+    static_cast<u8>(std::clamp(si.GetIntValue("Display", "FightingManiaOverlayColor", 0), 0, 3));
+  display_fighting_mania_overlay_opacity =
+    static_cast<u8>(std::clamp(si.GetIntValue("Display", "FightingManiaOverlayOpacity", 85), 10, 100));
+  display_fighting_mania_overlay_size =
+    static_cast<u8>(std::clamp(si.GetIntValue("Display", "FightingManiaOverlaySize", 100), 50, 150));
+  display_fighting_mania_show_inactive = si.GetBoolValue("Display", "FightingManiaShowInactive", true);
   display_active_start_offset = static_cast<s16>(si.GetIntValue("Display", "ActiveStartOffset", 0));
   display_active_end_offset = static_cast<s16>(si.GetIntValue("Display", "ActiveEndOffset", 0));
   display_line_start_offset = static_cast<s8>(si.GetIntValue("Display", "LineStartOffset", 0));
@@ -534,6 +548,11 @@ void Settings::Save(SettingsInterface& si, bool ignore_base) const
     si.SetBoolValue("ArcadeMachine", "NamcoSystem11DIPFreeze",
                     arcade_namco_system11_dip_freeze);
 
+    si.SetIntValue("ArcadeMachine", "PunchMatrixMode", arcade_punch_matrix_mode);
+    si.SetIntValue("ArcadeMachine", "PunchMatrixSize", arcade_punch_matrix_size);
+    si.SetStringValue("ArcadeMachine", "PunchMatrixMonitor", arcade_punch_matrix_monitor.c_str());
+    si.SetBoolValue("ArcadeMachine", "PunchMatrixBorderlessFullscreen", arcade_punch_matrix_borderless_fullscreen);
+
     si.SetBoolValue("ArcadeMachine", "NamcoSystem12CyberLeadLEDHardwareEnabled",
                     arcade_namco_system12_cyber_lead_led_hardware_enabled);
     si.DeleteValue("ArcadeMachine", "NamcoCyberLeadCabinet");
@@ -633,6 +652,11 @@ void Settings::Save(SettingsInterface& si, bool ignore_base) const
   si.SetBoolValue("Display", "Force4_3For24Bit", display_force_4_3_for_24bit);
   si.SetBoolValue("Display", "BezelEnabled", display_bezel_enabled);
   si.SetStringValue("Display", "BezelPath", display_bezel_path.c_str());
+  si.SetIntValue("Display", "FightingManiaOverlay", display_fighting_mania_overlay);
+  si.SetIntValue("Display", "FightingManiaOverlayColor", display_fighting_mania_overlay_color);
+  si.SetIntValue("Display", "FightingManiaOverlayOpacity", display_fighting_mania_overlay_opacity);
+  si.SetIntValue("Display", "FightingManiaOverlaySize", display_fighting_mania_overlay_size);
+  si.SetBoolValue("Display", "FightingManiaShowInactive", display_fighting_mania_show_inactive);
   si.SetStringValue("Display", "AspectRatio", GetDisplayAspectRatioName(display_aspect_ratio));
   si.SetStringValue("Display", "Alignment", GetDisplayAlignmentName(display_alignment));
   si.SetStringValue("Display", "Rotation", GetDisplayRotationName(display_rotation));
@@ -1794,6 +1818,8 @@ std::string EmuFolders::Shaders;
 std::string EmuFolders::Textures;
 std::string EmuFolders::UserResources;
 std::string EmuFolders::Videos;
+std::string EmuFolders::NVRAM;
+std::string EmuFolders::Prints;
 
 void EmuFolders::SetDefaults()
 {
@@ -1813,6 +1839,8 @@ void EmuFolders::SetDefaults()
   Textures = Path::Combine(DataRoot, "textures");
   UserResources = Path::Combine(DataRoot, "resources");
   Videos = Path::Combine(DataRoot, "videos");
+  NVRAM = Path::Combine(DataRoot, "nvram");
+  Prints = Path::Combine(DataRoot, "prints");
 }
 
 static std::string LoadPathFromSettings(SettingsInterface& si, const std::string& root, const char* section,
@@ -1845,6 +1873,8 @@ void EmuFolders::LoadConfig(SettingsInterface& si)
   Textures = LoadPathFromSettings(si, DataRoot, "Folders", "Textures", "textures");
   UserResources = LoadPathFromSettings(si, DataRoot, "Folders", "UserResources", "resources");
   Videos = LoadPathFromSettings(si, DataRoot, "Folders", "Videos", "videos");
+  NVRAM = LoadPathFromSettings(si, DataRoot, "Folders", "NVRAM", "nvram");
+  Prints = LoadPathFromSettings(si, DataRoot, "Folders", "Prints", "prints");
 
   DEV_LOG("BIOS Directory: {}", Bios);
   DEV_LOG("Cache Directory: {}", Cache);
@@ -1863,6 +1893,8 @@ void EmuFolders::LoadConfig(SettingsInterface& si)
   DEV_LOG("Textures Directory: {}", Textures);
   DEV_LOG("User Resources Directory: {}", UserResources);
   DEV_LOG("Videos Directory: {}", Videos);
+  DEV_LOG("NVRAM Directory: {}", NVRAM);
+  DEV_LOG("Prints Directory: {}", Prints);
 }
 
 void EmuFolders::Save(SettingsInterface& si)
@@ -1884,6 +1916,8 @@ void EmuFolders::Save(SettingsInterface& si)
   si.SetStringValue("Folders", "Textures", Path::MakeRelative(Textures, DataRoot).c_str());
   si.SetStringValue("Folders", "UserResources", Path::MakeRelative(UserResources, DataRoot).c_str());
   si.SetStringValue("Folders", "Videos", Path::MakeRelative(Videos, DataRoot).c_str());
+  si.SetStringValue("Folders", "NVRAM", Path::MakeRelative(NVRAM, DataRoot).c_str());
+  si.SetStringValue("Folders", "Prints", Path::MakeRelative(Prints, DataRoot).c_str());
 }
 
 void EmuFolders::Update()

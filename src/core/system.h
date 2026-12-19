@@ -258,6 +258,8 @@ GlobalTicks GetGlobalTickCounter();
 u32 GetFrameNumber();
 u32 GetInternalFrameNumber();
 void IncrementInternalFrameNumber();
+/// Called at most once per refresh, when the scanned-out frame is one the game presented.
+void IncrementGuestFrameNumber();
 void FrameDone();
 
 /// End-of-frame host work: message pump, input poll and execution exit. Runs at a resumable CPU boundary.

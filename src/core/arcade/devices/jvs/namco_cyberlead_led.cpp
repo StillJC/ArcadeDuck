@@ -627,6 +627,13 @@ struct NamcoCyberLeadLEDDevice::Impl
     candidate.scroll_y = candidate.start_address >> 5;
     candidate.valid = true;
 
+    // Experimental: present both SED1351F layers while the display is enabled.
+    const u32 second_start =
+      ((static_cast<u32>(display_control[9]) << 8) | display_control[8]) & 0x1FFFU;
+    const bool combine_layers = (display_control[1] & 0x80U) != 0 && second_start != candidate.start_address;
+    const u32 second_scroll_x = ((second_start & 0x1FU) * 4U) + scroll;
+    const u32 second_scroll_y = second_start >> 5;
+
     static constexpr u32 ROW_BYTES = 16U * sizeof(u16);
     static constexpr u32 ROW_COUNT = DISPLAY_RAM_SIZE / ROW_BYTES;
     static_assert(ROW_COUNT != 0);
@@ -652,7 +659,17 @@ struct NamcoCyberLeadLEDDevice::Impl
           static_cast<u16>(display_ram[byte_index + 1]);
 
         const u32 shift = ((~p) & 7U) * 2U;
-        const u8 intensity = static_cast<u8>((source_word >> shift) & 3U);
+        u8 intensity = static_cast<u8>((source_word >> shift) & 3U);
+        if (combine_layers)
+        {
+          const u32 second_p = (second_scroll_x + source_x) & 127U;
+          const u32 second_row = (second_scroll_y + source_y) % ROW_COUNT;
+          const u32 second_index = (second_row * ROW_BYTES) + ((second_p >> 3) * 2U);
+          const u16 second_word =
+            static_cast<u16>(static_cast<u16>(display_ram[second_index]) << 8) |
+            static_cast<u16>(display_ram[second_index + 1]);
+          intensity |= static_cast<u8>((second_word >> (((~second_p) & 7U) * 2U)) & 3U);
+        }
 
         // MAME marks the LED screen ROT180. Store the public 96x16 frame in
         // physical cabinet orientation so the frontend does not need board-

@@ -16,6 +16,7 @@
 #include "host.h"
 #include "interrupt_controller.h"
 #include "core/arcade/systems/konami/konami.h"
+#include "core/arcade/systems/konami/system573/konami_system573.h"
 #include "core/arcade/systems/konami/gq/konami_gq_eeprom.h"
 #include "core/arcade/systems/konami/gq/konami_gq_k056800.h"
 #include "core/arcade/systems/konami/gq/konami_gq_pcm.h"
@@ -23,6 +24,7 @@
 #include "core/arcade/systems/konami/gq/konami_gq_scsi.h"
 #include "core/arcade/systems/konami/gv/konami_gv_scsi.h"
 #include "core/arcade/systems/namco/system10/namco_system10.h"
+#include "core/arcade/systems/konami/twinkle/konami_twinkle.h"
 #include "core/arcade/systems/namco/system11/namco_system11.h"
 #include "core/arcade/systems/namco/system12/namco_system12.h"
 #include "core/arcade/systems/sony/zn/sony_zn.h"
@@ -1346,6 +1348,11 @@ u32 Bus::EXP1ReadHandler(VirtualMemoryAddress address)
     const u32 width = u32(1) << static_cast<u32>(size);
     return NamcoSystem12::ReadEXP1(width, offset);
   }
+  if (KonamiSystem573::IsActive())
+  {
+    const u32 width = u32(1) << static_cast<u32>(size);
+    return KonamiSystem573::ReadEXP1(width, offset);
+  }
   if (Konami::IsGQActive())
   {
     const u32 width = u32(1) << static_cast<u32>(size);
@@ -1438,6 +1445,8 @@ u32 Bus::EXP1ReadHandler(VirtualMemoryAddress address)
       return UINT32_C(0xFFFFFFFF);
     }
   }
+  if (KonamiTwinkle::IsActive())
+    return KonamiTwinkle::ReadEXP1(u32(1) << static_cast<u32>(size), offset);
   u32 value;
   if (s_exp1_rom.empty())
   {
@@ -1531,6 +1540,14 @@ void Bus::EXP1WriteHandler(VirtualMemoryAddress address, u32 value)
       // generic EXP1 warning path; no write-side state is required here.
       return;
     }
+  }
+
+  if (KonamiSystem573::IsActive())
+  {
+    const u32 offset = address & EXP1_MASK;
+    const u32 width = u32(1) << static_cast<u32>(size);
+    if (KonamiSystem573::WriteEXP1(width, offset, value))
+      return;
   }
 
   if (Konami::IsGQActive())
@@ -1652,6 +1669,11 @@ void Bus::EXP1WriteHandler(VirtualMemoryAddress address, u32 value)
       return;
     }
   }
+  if (KonamiTwinkle::IsActive())
+  {
+    KonamiTwinkle::WriteEXP1(u32(1) << static_cast<u32>(size), address & EXP1_MASK, value);
+    return;
+  }
   WARNING_LOG("EXP1 write: 0x{:08X} <- 0x{:08X}", address, value);
 }
 
@@ -1692,10 +1714,13 @@ template<MemoryAccessSize size>
 void Bus::EXP2WriteHandler(VirtualMemoryAddress address, u32 value)
 {
   const u32 offset = address & EXP2_MASK;
-  if (Konami::IsGQActive() && (offset == 0x30 || offset == 0x32))
+  if ((Konami::IsGQActive() || KonamiSystem573::IsActive()) && (offset == 0x30 || offset == 0x32))
   {
     // Konami GQ BIOS serial-interface control traffic. The previous fallback only
     // warned and discarded these values, so accepting them as no-ops is behavior-neutral.
+    // System 573 software writes the same two registers, the development board console's interrupt controls
+    // (pcsx-redux ATCONS_IRQ and ATCONS_IRQ2). Nothing on the 573 decodes them: MAME maps no device there and the
+    // System573_MiSTer core leaves EXP2 writes unhandled. They are discarded, as before.
     return;
   }
   if (offset == 0x23 || offset == 0x80)

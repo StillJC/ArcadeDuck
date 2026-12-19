@@ -194,57 +194,105 @@ bool ParseMetadata(std::span<const u8> data, Metadata* metadata, Error* error)
 
 void PersistentFile::SetPath(std::string path)
 {
-  m_path = std::move(path);
-  m_disk_known = false;
-  m_disk_present = false;
+  m_files.assign(1, Disk{std::move(path)});
 }
 
-void PersistentFile::RecordDiskContents(std::span<const u8> data)
+void PersistentFile::SetPaths(std::vector<std::string> paths)
 {
-  m_disk_hash = HashBytes(data);
-  m_disk_known = true;
-  m_disk_present = true;
+  m_files.clear();
+  for (std::string& path : paths)
+    m_files.push_back(Disk{std::move(path)});
 }
 
-void PersistentFile::RecordDiskAbsent()
+void PersistentFile::RecordDiskContents(std::span<const u8> data, size_t index)
 {
-  m_disk_known = true;
-  m_disk_present = false;
+  Disk& disk = m_files[index];
+  disk.hash = HashBytes(data);
+  disk.known = true;
+  disk.present = true;
+}
+
+void PersistentFile::RecordDiskAbsent(size_t index)
+{
+  m_files[index].known = true;
+  m_files[index].present = false;
+}
+
+bool PersistentFile::HoldsDiskContents(std::span<const u8> data, size_t index) const
+{
+  const Disk& disk = m_files[index];
+  return disk.known && disk.present && disk.hash == HashBytes(data);
 }
 
 bool PersistentFile::CheckDiskUnchanged(std::string_view component_id, Error* error) const
 {
-  if (!m_disk_known || m_path.empty())
+  if (m_files.empty() ||
+      std::any_of(m_files.begin(), m_files.end(), [](const Disk& disk) { return !disk.known || disk.path.empty(); }))
   {
     ERROR_LOG("NVRAM component '{}' has no recorded persistence state.", component_id);
     Error::SetStringFmt(error, "NVRAM component '{}' has no recorded persistence state.", component_id);
     return false;
   }
 
-  std::optional<DynamicHeapArray<u8>> data;
-  if (FileSystem::FileExists(m_path.c_str()))
+  for (const Disk& disk : m_files)
   {
-    Error read_error;
-    data = FileSystem::ReadBinaryFile(m_path.c_str(), &read_error);
-    if (!data.has_value())
+    std::optional<DynamicHeapArray<u8>> data;
+    if (FileSystem::FileExists(disk.path.c_str()))
     {
-      ERROR_LOG("NVRAM component '{}' persistence '{}' is unreadable: {}", component_id, m_path,
-                read_error.GetDescription());
-      Error::SetStringFmt(error, "NVRAM persistence for '{}' could not be read.", component_id);
+      Error read_error;
+      data = FileSystem::ReadBinaryFile(disk.path.c_str(), &read_error);
+      if (!data.has_value())
+      {
+        ERROR_LOG("NVRAM component '{}' persistence '{}' is unreadable: {}", component_id, disk.path,
+                  read_error.GetDescription());
+        Error::SetStringFmt(error, "NVRAM persistence for '{}' could not be read.", component_id);
+        return false;
+      }
+    }
+
+    if (data.has_value() != disk.present ||
+        (data.has_value() && HashBytes(std::span<const u8>(data->data(), data->size())) != disk.hash))
+    {
+      ERROR_LOG("NVRAM component '{}' persistence '{}' was changed outside ArcadeDuck ({}).", component_id, disk.path,
+                data.has_value() ? (disk.present ? "contents differ" : "file appeared") : "file removed");
+      Error::SetStringFmt(error, "NVRAM persistence for '{}' was changed outside ArcadeDuck.", component_id);
       return false;
     }
   }
 
-  if (data.has_value() != m_disk_present ||
-      (data.has_value() && HashBytes(std::span<const u8>(data->data(), data->size())) != m_disk_hash))
-  {
-    ERROR_LOG("NVRAM component '{}' persistence '{}' was changed outside ArcadeDuck ({}).", component_id, m_path,
-              data.has_value() ? (m_disk_present ? "contents differ" : "file appeared") : "file removed");
-    Error::SetStringFmt(error, "NVRAM persistence for '{}' was changed outside ArcadeDuck.", component_id);
-    return false;
-  }
-
   return true;
+}
+
+bool BackupLegacyFile(const std::string& path, bool keep, Error* error)
+{
+  const std::optional<DynamicHeapArray<u8>> data = FileSystem::ReadBinaryFile(path.c_str(), error);
+  if (!data.has_value())
+    return false;
+
+  const std::string directory = Path::Combine(Path::GetDirectory(path), "arcadeduck-legacy");
+  if (!FileSystem::CreateDirectory(directory.c_str(), false, error))
+    return false;
+
+  const std::string_view name = Path::GetFileName(path);
+  for (u32 n = 1;; n++)
+  {
+    const std::string target =
+      Path::Combine(directory, (n == 1) ? std::string(name) : fmt::format("{}.{}", name, n));
+    if (!FileSystem::FileExists(target.c_str()))
+    {
+      if (keep)
+        return FileSystem::WriteAtomicRenamedFile(target, data->data(), data->size(), error);
+
+      return FileSystem::RenamePath(path.c_str(), target.c_str(), error);
+    }
+
+    const std::optional<DynamicHeapArray<u8>> existing = FileSystem::ReadBinaryFile(target.c_str(), error);
+    if (!existing.has_value())
+      return false;
+
+    if (existing->size() == data->size() && std::memcmp(existing->data(), data->data(), data->size()) == 0)
+      return keep || FileSystem::DeleteFile(path.c_str(), error);
+  }
 }
 
 std::vector<NVRAMFingerprint> FingerprintNVRAM(std::span<const NVRAMComponent> components)
@@ -256,9 +304,10 @@ std::vector<NVRAMFingerprint> FingerprintNVRAM(std::span<const NVRAMComponent> c
   return out;
 }
 
-bool CompareNVRAM(std::span<const NVRAMComponent> components, std::span<const NVRAMFingerprint> saved, Error* error)
+std::vector<NVRAMMismatch> FindNVRAMMismatches(std::span<const NVRAMComponent> components,
+                                               std::span<const NVRAMFingerprint> saved)
 {
-  bool matches = true;
+  std::vector<NVRAMMismatch> mismatches;
   for (const NVRAMComponent& c : components)
   {
     const auto it =
@@ -266,14 +315,14 @@ bool CompareNVRAM(std::span<const NVRAMComponent> components, std::span<const NV
     if (it == saved.end())
     {
       ERROR_LOG("NVRAM mismatch: component '{}' is present now but not in the save.", c.id);
-      matches = false;
+      mismatches.push_back({std::string(c.id), NVRAMMismatch::Kind::AddedNow});
       continue;
     }
 
     if (it->size != c.contents.size())
     {
       ERROR_LOG("NVRAM mismatch: component '{}' size {} in save, {} now.", c.id, it->size, c.contents.size());
-      matches = false;
+      mismatches.push_back({std::string(c.id), NVRAMMismatch::Kind::Contents});
       continue;
     }
 
@@ -282,7 +331,7 @@ bool CompareNVRAM(std::span<const NVRAMComponent> components, std::span<const NV
     {
       ERROR_LOG("NVRAM mismatch: component '{}' contents differ (save {} current {}).", c.id,
                 FormatHash(it->hash).substr(0, 16), FormatHash(current).substr(0, 16));
-      matches = false;
+      mismatches.push_back({std::string(c.id), NVRAMMismatch::Kind::Contents});
     }
   }
 
@@ -291,14 +340,11 @@ bool CompareNVRAM(std::span<const NVRAMComponent> components, std::span<const NV
     if (std::none_of(components.begin(), components.end(), [&fp](const NVRAMComponent& c) { return c.id == fp.id; }))
     {
       ERROR_LOG("NVRAM mismatch: component '{}' is in the save but not present now.", fp.id);
-      matches = false;
+      mismatches.push_back({fp.id, NVRAMMismatch::Kind::MissingNow});
     }
   }
 
-  if (!matches)
-    Error::SetStringView(error, "NVRAM contents differ from the save state.");
-
-  return matches;
+  return mismatches;
 }
 
 bool IsRestoring()
@@ -486,12 +532,21 @@ bool RewriteSlot(const char* path, s32 slot, std::string_view label, Error* erro
     return false;
   }
 
-  // Closing commits the rename; confirm the file at the path is the one just written.
-  out.reset();
+  // Committing replaces the save only when the new file is complete; confirm the file at the path is the one just
+  // written.
+  Error commit_error;
+  if (!FileSystem::CommitAtomicRenamedFile(out, &commit_error))
+  {
+    Error::SetStringFmt(error, "Failed to write '{}'. The save there is unchanged. ({})", Path::GetFileName(path),
+                        commit_error.GetDescription());
+    return false;
+  }
+
+  // The file has been replaced at this point, so a file that does not read back is reported as such.
   Metadata written;
   if (!ReadFileMetadata(path, &written, nullptr) || written.save_id != metadata.save_id)
   {
-    Error::SetStringFmt(error, "Failed to write '{}'. The save there is unchanged.", Path::GetFileName(path));
+    Error::SetStringFmt(error, "'{}' was rewritten but does not read back as the same save.", Path::GetFileName(path));
     return false;
   }
 

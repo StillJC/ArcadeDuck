@@ -55,8 +55,8 @@ body:
   attributes:
     label: Software and hardware information
     description: |
-      Specify your Windows version, CPU, GPU, and graphics driver version.
-    placeholder: Windows 11, Ryzen 7 5800X3D, GeForce RTX 4070, driver 000.00
+      Specify your operating system and version (Windows or Linux distribution), CPU, GPU, and graphics driver version.
+    placeholder: Windows 11 or Ubuntu 24.04, Ryzen 7 5800X3D, GeForce RTX 4070, driver version
   validations:
     required: true
 

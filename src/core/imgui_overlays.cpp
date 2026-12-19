@@ -8,6 +8,7 @@
 #include "core/arcade/arcade_database.h"
 #include "core/arcade/devices/jvs/namco_cyberlead.h"
 #include "core/arcade/arcade_output.h"
+#include "core/arcade/systems/konami/system573/konami_system573.h"
 #include "cdrom.h"
 #include "cpu_core_private.h"
 #include "dma.h"
@@ -46,10 +47,12 @@
 #include <array>
 #include <atomic>
 #include <chrono>
+#include <cfloat>
 #include <cmath>
 #include <deque>
 #include <mutex>
 #include <span>
+#include <string_view>
 #include <vector>
 
 Log_SetChannel(ImGuiManager);
@@ -429,6 +432,41 @@ static void DrawCyberLeadLEDAttached(float scale)
   }
 }
 
+static void DrawPunchMatrixAttached()
+{
+  const u8 mode = g_settings.arcade_punch_matrix_mode;
+  if ((mode != 1 && mode != 2) || !g_gpu || !KonamiSystem573::IsPunchMatrixGame(System::GetGameSerial()))
+    return;
+
+  const auto matrix = KonamiSystem573::GetPunchMatrixSnapshot();
+  if (!matrix)
+    return;
+
+  const ImVec2 display = ImGui::GetIO().DisplaySize;
+  GSVector4i panel_rect;
+  if (!g_gpu->CalculateCyberLeadLEDAttachedRect(static_cast<s32>(display.x), static_cast<s32>(display.y),
+                                               !g_settings.debugging.show_vram, true, &panel_rect, true))
+    return;
+
+  const float pitch = std::min(panel_rect.width() / 64.0f, panel_rect.height() / 16.0f);
+  const float x = panel_rect.x + (panel_rect.width() - pitch * 64.0f) * 0.5f;
+  const float y = panel_rect.y + (panel_rect.height() - pitch * 16.0f) * 0.5f;
+  static constexpr std::array<ImU32, 4> colors = {{
+    IM_COL32(28, 22, 18, 255), IM_COL32(255, 40, 24, 255),
+    IM_COL32(32, 230, 48, 255), IM_COL32(255, 140, 20, 255),
+  }};
+  ImDrawList* const dl = ImGui::GetBackgroundDrawList();
+  dl->AddRectFilled(ImVec2(x, y), ImVec2(x + pitch * 64.0f, y + pitch * 16.0f), IM_COL32(12, 12, 12, 255));
+  for (u32 row = 0; row < 16; row++)
+  {
+    for (u32 col = 0; col < 64; col++)
+    {
+      dl->AddCircleFilled(ImVec2(x + (col + 0.5f) * pitch, y + (row + 0.5f) * pitch),
+                          pitch * 0.36f, colors[(*matrix)[row * 64 + col] & 3], 6);
+    }
+  }
+}
+
 void ImGuiManager::RenderCabinetOverlays()
 {
   if (System::GetState() == System::State::Shutdown)
@@ -436,6 +474,121 @@ void ImGuiManager::RenderCabinetOverlays()
 
   UpdateCyberLeadLEDSnapshot();
   DrawCyberLeadLEDAttached(ImGuiManager::GetGlobalScale());
+  DrawPunchMatrixAttached();
+}
+
+void ImGuiManager::RenderPunchManiaOverlay()
+{
+  // 0: off, 1: bezel, 2: game image, 3: both.
+  const u8 mode = g_settings.display_fighting_mania_overlay;
+  if (mode == 0 || !System::IsValid() || !g_gpu || g_settings.debugging.show_vram ||
+      g_settings.display_rotation != DisplayRotation::Normal)
+  {
+    return;
+  }
+
+  const std::string& serial = System::GetGameSerial();
+  if (!KonamiSystem573::IsPunchMatrixGame(serial))
+  {
+    return;
+  }
+
+  const s32 window_width = g_gpu_device->GetWindowWidth();
+  const s32 window_height = g_gpu_device->GetWindowHeight();
+  if (window_width <= 0 || window_height <= 0)
+    return;
+
+  GSVector4i display_rect, draw_rect;
+  g_gpu->CalculatePresentationDrawRect(window_width, window_height, true, true, &display_rect, &draw_rect);
+  const float left = static_cast<float>(draw_rect.x);
+  const float top = static_cast<float>(draw_rect.y);
+  const float width = static_cast<float>(draw_rect.width());
+  const float height = static_cast<float>(draw_rect.height());
+  if (width <= 0.0f || height <= 0.0f)
+    return;
+
+  static constexpr std::array<std::string_view, 6> lamp_names = {{
+    "left top lamp", "right top lamp", "left middle lamp", "right middle lamp", "left bottom lamp",
+    "right bottom lamp",
+  }};
+  static constexpr std::array<std::string_view, 6> pad_names = {{
+    "left top pad", "right top pad", "left middle pad", "right middle pad", "left bottom pad", "right bottom pad",
+  }};
+  static constexpr std::array<float, 3> row_positions = {{0.503f, 0.673f, 0.841f}};
+  static constexpr std::array<const char*, 6> labels = {{"UL", "UR", "ML", "MR", "LL", "LR"}};
+  const u32 lamps = Arcade::Output::GetActiveMask(lamp_names);
+  std::array<s32, 6> pad_positions;
+  Arcade::Output::GetValues(pad_names, pad_positions);
+  const float right = left + width;
+  const float right_space = static_cast<float>(window_width) - right;
+  const float base_radius = std::min(width * 0.065f, height * 0.085f);
+  const float radius = base_radius * (static_cast<float>(g_settings.display_fighting_mania_overlay_size) / 100.0f);
+  const float bezel_radius = std::min(radius, std::min(left, right_space) * 0.42f);
+  const bool bezel = (mode & 1) != 0 && bezel_radius >= base_radius * 0.35f;
+  const bool screen = (mode & 2) != 0 || !bezel;
+
+  static constexpr std::array<ImU32, 4> colors = {{
+    IM_COL32(255, 80, 32, 255), IM_COL32(255, 190, 32, 255), IM_COL32(48, 230, 88, 255),
+    IM_COL32(255, 255, 255, 255),
+  }};
+  const ImU32 rgb = colors[g_settings.display_fighting_mania_overlay_color] & ~IM_COL32_A_MASK;
+  const auto with_opacity = [](ImU32 color, u32 alpha) {
+    alpha = alpha * g_settings.display_fighting_mania_overlay_opacity / 100;
+    return (color & ~IM_COL32_A_MASK) | (alpha << IM_COL32_A_SHIFT);
+  };
+  const ImU32 active_edge = with_opacity(rgb, 255);
+  const ImU32 active_highlight = with_opacity(IM_COL32(255, 255, 255, 255), 255);
+  ImDrawList* const dl = ImGui::GetBackgroundDrawList();
+  for (u32 i = 0; i < lamp_names.size(); i++)
+  {
+    const bool active = (lamps & (u32(1) << i)) != 0;
+    const bool right_side = (i & 1) != 0;
+    const float y = top + height * row_positions[i / 2];
+
+    // White shows how far the pad is out, as MAME's pnchmn layout: clear at rest (50), opaque fully out (150). The
+    // lamp is drawn over it.
+    const u32 extension = static_cast<u32>(std::clamp(pad_positions[i] - 50, 0, 100) * 255 / 100);
+
+    if (screen && (active || extension != 0))
+    {
+      const ImVec2 center(left + width * (right_side ? 0.900f : 0.099f), y);
+      if (extension != 0)
+      {
+        dl->AddCircleFilled(center, radius, with_opacity(IM_COL32(255, 255, 255, 255), extension * 80 / 255), 32);
+        dl->AddCircle(center, radius, with_opacity(IM_COL32(255, 255, 255, 255), extension), 32,
+                      std::max(radius * 0.09f, 1.0f));
+      }
+      if (active)
+      {
+        dl->AddCircleFilled(center, radius, with_opacity(rgb, 80), 32);
+        dl->AddCircle(center, radius, active_edge, 32, std::max(radius * 0.09f, 1.0f));
+        dl->AddCircle(center, radius * 1.08f, active_highlight, 32, std::max(radius * 0.035f, 1.0f));
+      }
+    }
+
+    const bool framed = active || g_settings.display_fighting_mania_show_inactive;
+    if (bezel && (framed || extension != 0))
+    {
+      const ImVec2 center(right_side ? right + right_space * 0.5f : left * 0.5f, y);
+      if (!active && framed)
+        dl->AddCircleFilled(center, bezel_radius, with_opacity(IM_COL32(24, 30, 40, 255), 220), 32);
+      if (extension != 0)
+        dl->AddCircleFilled(center, bezel_radius, with_opacity(IM_COL32(255, 255, 255, 255), extension), 32);
+      if (active)
+        dl->AddCircleFilled(center, bezel_radius, with_opacity(rgb, 235), 32);
+
+      if (framed)
+      {
+        const ImU32 edge = active ? active_highlight : with_opacity(IM_COL32(112, 128, 144, 255), 255);
+        dl->AddCircle(center, bezel_radius, edge, 32, std::max(bezel_radius * 0.08f, 1.0f));
+        ImFont* const font = ImGuiManager::GetStandardFont();
+        const float font_size = bezel_radius;
+        const ImVec2 text_size = font->CalcTextSizeA(font_size, FLT_MAX, 0.0f, labels[i]);
+        dl->AddText(font, font_size, ImVec2(center.x - text_size.x * 0.5f, center.y - text_size.y * 0.5f),
+                    (active || extension >= 128) ? with_opacity(IM_COL32(16, 20, 24, 255), 255) : edge, labels[i]);
+      }
+    }
+  }
 }
 
 void ImGuiManager::RenderTextOverlays()
@@ -1427,6 +1580,20 @@ void SaveStateSelectorUI::SaveCurrentSlot()
   }
 
   Close();
+}
+
+void SaveStateSelectorUI::LoadSlot(s32 slot)
+{
+  s_current_slot = slot - 1;
+  s_current_slot_global = false;
+  LoadCurrentSlot();
+}
+
+void SaveStateSelectorUI::SaveSlot(s32 slot)
+{
+  s_current_slot = slot - 1;
+  s_current_slot_global = false;
+  SaveCurrentSlot();
 }
 
 void SaveStateSelectorUI::ShowSlotOSDMessage()

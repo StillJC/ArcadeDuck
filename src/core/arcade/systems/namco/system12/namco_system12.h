@@ -58,10 +58,11 @@ bool IsActive();
 /// is unity or System 12 is not running.
 bool GetVideoGain(std::array<float, 3>* gain);
 
-/// Save states cover every configuration except the Kart Duel link board.
-bool SupportsSaveStates(const Arcade::Database::GameDefinition& game);
+/// Save states cover every configuration. With the Kart Duel HSC board, saving and loading are refused while it is
+/// linked or System Link is enabled.
 bool DoState(StateWrapper& sw);
 bool CanSaveState(Error* error);
+bool CanLoadState(Error* error);
 
 /// The Cyber Lead LED board finishes its handshake, uploads and display-mode transactions on its own, so an
 /// interactive save may wait for it.

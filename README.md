@@ -14,10 +14,10 @@
 
 <p align="center">
   <a href="https://github.com/StillJC/ArcadeDuck/releases">
-    <img alt="Stable Release" src="https://img.shields.io/badge/Stable-Not%20Released-555555?style=for-the-badge&logo=github">
+    <img alt="Stable Release" src="https://img.shields.io/github/v/release/StillJC/ArcadeDuck?style=for-the-badge&logo=github&label=Stable">
   </a>
   <a href="https://github.com/StillJC/ArcadeDuck/releases/tag/dev">
-    <img alt="Development Release" src="https://img.shields.io/badge/Dev-Pre--Release-2f81f7?style=for-the-badge&logo=github">
+    <img alt="Development Release" src="https://img.shields.io/badge/Dev-Latest%20Build-2f81f7?style=for-the-badge&logo=github">
   </a>
   <a href="https://github.com/StillJC/ArcadeDuck/actions/workflows/release-main.yml">
     <img alt="Stable Build Status" src="https://img.shields.io/github/actions/workflow/status/StillJC/ArcadeDuck/release-main.yml?branch=main&style=for-the-badge&logo=githubactions&label=Stable%20Build">
@@ -37,6 +37,20 @@ ArcadeDuck is not intended to replace DuckStation as a retail PlayStation emulat
 ## Get Started
 
 > Please refer to [our website](https://stilljc.github.io/ArcadeDuck-Site/) for setup, supported hardware, compatibility, and documentation.
+
+### Linux input permissions
+
+Native mouse, trackball and lightgun input uses evdev and requires read access to the corresponding `/dev/input/event*` devices. If a device is detected but its buttons or movement cannot be bound, check your input device permissions.
+
+On distributions that grant this access through the `input` group, run the following as your normal user:
+
+```sh
+sudo usermod -aG input "$USER"
+```
+
+Log out completely and log back in (or reboot), then restart ArcadeDuck. This applies to AppImage, Flatpak and native builds. Flatpak also requires access to the devices inside its sandbox.
+
+Membership in `input` can grant access to keyboard events as well as pointing devices. If your distribution already provides appropriate access through device-specific udev rules or ACLs, no group change is necessary. Batocera installations generally do not need this step. Do not run ArcadeDuck as root.
 
 ## Command-Line Launching
 
@@ -61,6 +75,16 @@ ArcadeDuck.exe -nogui -fullscreen "D:\Arcade\roms\tekken.zip" -arcadegame tekken
 In this example, `tekken.zip` is the physical parent archive and `tekkenac` is the ArcadeDuck game ID for the clone to boot. With a normal non-merged set, launch the clone ZIP directly instead.
 
 Run `ArcadeDuck.exe -help` for the built-in option list. See the [Command-Line Launching guide](https://stilljc.github.io/ArcadeDuck-Site/docs/command-line/) for split/merged ROM-set details, supported hardware, and the complete option reference.
+
+## ROM Manager DAT Files
+
+**Tools > Generate DAT File...** writes DAT files for ClrMamePro, RomVault, RomCenter and other ROM managers, with BIOS and device firmware in their own sets. The same files can be written from the command line:
+
+```powershell
+ArcadeDuck.exe -exportdat "D:\DATs\ArcadeDuck-All.dat"
+```
+
+Rebuild into a new, empty folder rather than your existing collection. See the [DAT export guide](docs/dat-export.md) for every option.
 
 ## MAME Cheats
 
@@ -91,104 +115,8 @@ See the [MAME Cheats guide](https://stilljc.github.io/ArcadeDuck-Site/docs/cheat
 
 ## Building from Source
 
-ArcadeDuck currently supports building on **Windows x64**.
-
-### Prerequisites
-
-- Git
-- Visual Studio 2022 with the **Desktop development with C++** workload and a Windows SDK
-- The ArcadeDuck Windows x64 dependency bundle from the project releases
-- LLVM/Clang if you want to use one of the Clang-based build configurations
-
-### 1. Clone the repository
-
-```powershell
-git clone https://github.com/StillJC/ArcadeDuck.git
-cd ArcadeDuck
-```
-
-For development work, check out the `dev` branch unless you specifically need an experimental hardware branch.
-
-```powershell
-git switch dev
-```
-
-### 2. Install the prebuilt Windows dependencies
-
-Download the current files matching these names from the ArcadeDuck release assets:
-
-- `ArcadeDuck-Windows-x64-Dependencies-*.zip`
-- `ArcadeDuck-Windows-x64-Dependency-Sources-*.zip`
-- `SHA256SUMS.txt`
-
-The **Dependencies** ZIP is the package required to build ArcadeDuck. The **Dependency-Sources** ZIP contains the corresponding third-party source archives and notices and should be retained with the published binary dependency package.
-
-Verify the downloaded dependency ZIP against `SHA256SUMS.txt`, then extract the **contents** of the dependency ZIP directly into the ArcadeDuck repository root.
-
-After extraction, this file should exist:
-
-```text
-dep\msvc\deps-x64\bin\uic.exe
-```
-
-The package also installs its third-party metadata under:
-
-```text
-dep\msvc\dependency-metadata\
-```
-
-The dependency tree is intentionally not stored in Git.
-
-### 3. Build ArcadeDuck
-
-Open:
-
-```text
-ArcadeDuck.sln
-```
-
-Select an x64 configuration appropriate for your build and build the solution in Visual Studio.
-
-The prebuilt dependency package has been validated from a clean ArcadeDuck worktree using the Visual Studio/MSBuild build path.
-
-### Rebuilding the third-party dependencies
-
-The prebuilt dependency package is the recommended route for contributors. If you need to rebuild the Windows x64 dependency tree yourself, the repository contains:
-
-```text
-scripts\deps\build-dependencies-windows-x64.bat
-```
-
-That script defines the dependency versions, source locations, and hashes used by the project. Rebuilding the complete dependency set requires additional developer tools beyond a normal ArcadeDuck build.
-
-### Porting ArcadeDuck to other platforms
-
-Windows x64 is the only currently supported and validated ArcadeDuck build target, but contributions for additional platforms and frontends are welcome.
-
-The Windows dependency ZIP is **Windows-specific** and should not be treated as a dependency solution for another platform. A new target should use an appropriate native or reproducible dependency workflow for that platform.
-
-Examples of possible future contribution areas include:
-
-- Linux
-- macOS or other desktop operating systems
-- Other architectures where the underlying codebase can reasonably be supported
-- A libretro/RetroArch frontend or core integration
-
-A RetroArch/libretro target is different from simply adding another operating system. It would require a libretro-facing frontend layer and decisions around configuration, content loading, input, audio/video presentation, arcade-specific peripherals, external outputs, and features that currently depend on the standalone ArcadeDuck frontend.
-
-When adding a new platform or frontend:
-
-- Keep platform-specific code isolated from the shared emulator and arcade-hardware code wherever practical.
-- Avoid introducing new Windows-only assumptions into shared code.
-- Keep dependency/toolchain setup reproducible and document it alongside the new target.
-- Preserve existing arcade-specific behavior rather than reducing the port to generic PlayStation emulation.
-- Coordinate large ports through a GitHub issue or pull request before restructuring shared subsystems.
-
-### Notes
-
-- The packaged dependency tree is intended for the Visual Studio/MSBuild workflow.
-- Some generated Qt CMake metadata can contain paths from the machine on which Qt was originally built, so the package should not currently be treated as a portable standalone CMake SDK.
-- Do not report build failures caused by a missing `dep\msvc\deps-x64` tree until the dependency package has been extracted into the repository.
+- [Windows build instructions](docs/BUILDING_WINDOWS.md)
+- [Linux build instructions](docs/BUILDING_LINUX.md)
 
 ## Community
 

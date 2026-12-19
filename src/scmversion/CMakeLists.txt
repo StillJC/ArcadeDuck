@@ -8,8 +8,9 @@ if(CMAKE_HOST_SYSTEM MATCHES "Windows")
                      COMMAND cmd /k "${CMAKE_CURRENT_SOURCE_DIR}/gen_scmversion.bat"
                      WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
 else()
-  add_custom_command(OUTPUT scmversion.cpp PRE_BUILD
-                     COMMAND "${CMAKE_CURRENT_SOURCE_DIR}/gen_scmversion.sh")
+  add_custom_command(OUTPUT scmversion.cpp _scmversion.cpp
+                     COMMAND "${CMAKE_CURRENT_SOURCE_DIR}/gen_scmversion.sh"
+                     WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
 endif()
 
 add_library(scmversion

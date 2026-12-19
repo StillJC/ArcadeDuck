@@ -452,6 +452,9 @@ struct cubeb_stream {
   uint32_t input_buffer_frame_count = 0;
   /* Maximum number of frames that can be requested in a callback. */
   uint32_t output_buffer_frame_count = 0;
+  /* ArcadeDuck: most frames kept queued in the endpoint buffer, or 0 to keep
+     it full. */
+  uint32_t output_fill_limit = 0;
   /* Resampler instance. Resampling will only happen if necessary. */
   std::unique_ptr<cubeb_resampler, decltype(&cubeb_resampler_destroy)>
       resampler = {nullptr, cubeb_resampler_destroy};
@@ -1235,6 +1238,19 @@ get_output_buffer(cubeb_stream * stm, void *& buffer, size_t & frame_count)
   }
 
   frame_count = stm->output_buffer_frame_count - padding_out;
+  if (stm->output_fill_limit != 0) {
+    /* ArcadeDuck: the engine takes one period per wake-up, so frames queued
+       beyond the requested latency only add delay. */
+    const size_t wanted = (padding_out < stm->output_fill_limit)
+                              ? (stm->output_fill_limit - padding_out)
+                              : 0;
+    if (wanted < frame_count) {
+      frame_count = wanted;
+    }
+    if (frame_count == 0) {
+      return true;
+    }
+  }
   BYTE * output_buffer;
 
   hr = stm->render_client->GetBuffer(frame_count, &output_buffer);
@@ -2717,6 +2733,27 @@ setup_wasapi_stream(cubeb_stream * stm)
     if (rv != CUBEB_OK) {
       LOG("Failure to open the output side.");
       return rv;
+    }
+
+    /* ArcadeDuck: honour the requested latency in the endpoint buffer. The
+       queue never goes below one engine period plus a tenth for a late
+       wake-up, and the limit is dropped when it would not shorten the queue. */
+    stm->output_fill_limit = 0;
+    REFERENCE_TIME engine_period_hns = 0;
+    if (SUCCEEDED(
+            stm->output_client->GetDevicePeriod(&engine_period_hns, NULL)) &&
+        engine_period_hns > 0) {
+      const uint32_t period =
+          hns_to_frames(stm->output_mix_params.rate, engine_period_hns);
+      const uint32_t requested = static_cast<uint32_t>(
+          static_cast<uint64_t>(stm->latency) * stm->output_mix_params.rate /
+          stm->output_stream_params.rate);
+      const uint32_t limit = std::max(requested, period) + (period / 10);
+      if (period > 0 && limit < stm->output_buffer_frame_count) {
+        stm->output_fill_limit = limit;
+        LOG("Endpoint fill limit: %u of %u frames (engine period %u)", limit,
+            stm->output_buffer_frame_count, period);
+      }
     }
 
     HRESULT hr = 0;

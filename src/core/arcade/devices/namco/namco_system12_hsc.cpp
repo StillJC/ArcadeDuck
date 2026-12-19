@@ -7,9 +7,12 @@
 #include "core/arcade/devices/cpu/h8_3002_intc.h"
 #include "core/arcade/devices/cpu/h8_3002_peripherals.h"
 #include "core/arcade/devices/cpu/h8_3002_timer16.h"
+#include "core/arcade/devices/cpu/h8_300h_state.h"
 #include "core/interrupt_controller.h"
 #include "core/system.h"
 #include "core/timing_event.h"
+
+#include "util/state_wrapper.h"
 
 #include "common/log.h"
 
@@ -20,6 +23,7 @@ extern "C" {
 #include <algorithm>
 #include <cstring>
 #include <deque>
+#include <limits>
 #include <type_traits>
 
 Log_SetChannel(NamcoSystem12HSC);
@@ -58,6 +62,11 @@ constexpr u32 H8_INTERNAL_BASE = 0xFF0000;
 // The ITU is brought up to date in steps of at most this many clocks, and
 // before any access to its registers.
 constexpr u32 TIMER_BATCH_CLOCKS = 128;
+
+// Run leaves at most one step of overshoot: an instruction and one interrupt acceptance (under 256 states in this
+// core, which has no block moves) and the DMA transfer its write starts (one DTCRA byte per write, up to 0x10000
+// units at 4 states).
+constexpr s64 MAX_STEP_CLOCKS = (0x10000 * 4) + 256;
 
 constexpr size_t WORK_RAM_SIZE = 0x10000;
 constexpr size_t PACKET_BUFFER_SIZE = 0x2000;
@@ -233,6 +242,9 @@ public:
   // another cabinet. Only states written by the same build are accepted.
   void SaveState(std::vector<u8>* out) const;
   bool LoadState(std::span<const u8> data);
+
+  // The same state, field by field, for save states.
+  bool DoState(StateWrapper& sw);
 
 private:
   friend struct System12HSCBus;
@@ -499,6 +511,85 @@ bool System12HSCBoard::LoadState(std::span<const u8> data)
 
   m_dmac.SetState(dmac);
   return true;
+}
+
+bool System12HSCBoard::DoState(StateWrapper& sw)
+{
+  // A fresh release installs the core's host pointers, which the restored state does not carry.
+  if (sw.IsReading())
+    ReleaseReset();
+
+  sw.Do(&m_reset);
+  if (!Arcade::H8::DoCoreState(sw, *m_cpu) || !m_intc.DoState(sw) || !m_timer16.DoState(sw) ||
+      !m_peripherals.DoState(sw))
+  {
+    return false;
+  }
+
+  H8::H83002DMAC::State dmac = m_dmac.GetState();
+  sw.DoArray(dmac.regs.data(), dmac.regs.size());
+  sw.Do(&dmac.pending_vectors);
+  sw.DoArray(m_work_ram.data(), m_work_ram.size());
+  sw.DoArray(m_packet_buffer.data(), m_packet_buffer.size());
+  for (bool& mark : m_packet_mark)
+    sw.Do(&mark);
+  sw.DoArray(m_internal.data(), m_internal.size());
+  sw.Do(&m_cycle_balance);
+  sw.Do(&m_timer_clocks);
+  sw.DoArray(m_rx_regs.data(), m_rx_regs.size());
+  sw.DoArray(m_tx_regs.data(), m_tx_regs.size());
+  sw.DoArray(m_misc_regs.data(), m_misc_regs.size());
+  sw.Do(&m_rx_pointer);
+  sw.Do(&m_rx_frame_end);
+  sw.Do(&m_tx_offset);
+  sw.Do(&m_rx_enabled);
+  sw.Do(&m_rx_clocks);
+  sw.Do(&m_tx_clocks);
+
+  // Each line byte or transmit job stands for a byte of the packet buffer still on its way. Unlinked, the line is
+  // always empty and jobs drain at 64 clocks a byte; a longer queue is refused on save as well as on load.
+  u32 rx_count = static_cast<u32>(m_rx_line.size());
+  sw.Do(&rx_count);
+  if (sw.HasError() || rx_count > PACKET_BUFFER_SIZE)
+    return false;
+  m_rx_line.resize(rx_count);
+  for (u16& b : m_rx_line)
+    sw.Do(&b);
+
+  u32 tx_count = static_cast<u32>(m_tx_jobs.size());
+  sw.Do(&tx_count);
+  if (sw.HasError() || tx_count > PACKET_BUFFER_SIZE)
+    return false;
+  m_tx_jobs.resize(tx_count);
+  for (TxJob& job : m_tx_jobs)
+  {
+    sw.Do(&job.offset);
+    sw.Do(&job.remaining);
+  }
+
+  if (sw.IsReading())
+  {
+    // Packet pointers are 13-bit, ring bytes 9-bit, and a job sends at most one command's byte count. The balance
+    // only exceeds zero when the board stops part way through one slice and is otherwise one step's overshoot. The
+    // timer batch is flushed at 128 clocks; line clocks stay below one byte while bytes wait and are cleared on the
+    // next advance once the queue is empty.
+    if (sw.HasError() || dmac.pending_vectors > 0xF || m_rx_pointer > PACKET_OFFSET_MASK ||
+        m_rx_frame_end > PACKET_OFFSET_MASK || m_tx_offset > PACKET_OFFSET_MASK || m_cycle_balance > SLICE_CLOCKS ||
+        m_cycle_balance < -MAX_STEP_CLOCKS || m_timer_clocks >= TIMER_BATCH_CLOCKS ||
+        (!m_rx_line.empty() && m_rx_clocks >= LINE_BYTE_CLOCKS) ||
+        (!m_tx_jobs.empty() && m_tx_clocks >= LINE_BYTE_CLOCKS) ||
+        std::any_of(
+          m_rx_line.begin(), m_rx_line.end(), [](u16 b) { return b > (RING_MARK | 0xFF); }) ||
+        std::any_of(
+          m_tx_jobs.begin(), m_tx_jobs.end(),
+          [](const TxJob& job) { return job.remaining == 0 || job.remaining > 0xFF; }))
+    {
+      return false;
+    }
+    m_dmac.SetState(dmac);
+  }
+
+  return !sw.HasError();
 }
 
 void System12HSCBoard::Run(u32 clocks)
@@ -890,6 +981,39 @@ void System12HSC::Reset()
   const TickCount interval = std::max<TickCount>(1, System::GetTicksPerSecond() / SCHEDULER_HZ);
   m_event = std::make_unique<TimingEvent>("Namco System 12 HSC", interval, interval, SchedulerCallback, this);
   m_event->SetPeriodAndSchedule(interval);
+}
+
+// An unlinked board's state: the host side of the dual-port RAM interface and the board. Linked operation (remote
+// boards, mirroring, the transport) is never saved.
+bool System12HSC::DoState(StateWrapper& sw)
+{
+  if (m_link || m_mirroring || !m_remote_boards.empty() || !m_board || !m_event || !sw.DoMarker("S12HSC"))
+    return false;
+
+  sw.DoArray(m_shared_ram.data(), m_shared_ram.size());
+  sw.DoArray(m_host_registers.data(), m_host_registers.size());
+  sw.Do(&m_cycle_fraction);
+  sw.Do(&m_board_reset);
+  // The IRQ10 line itself is restored with the interrupt controller.
+  sw.Do(&m_host_irq);
+  bool event_active = m_event->IsActive();
+  sw.Do(&event_active);
+  if (!m_board->DoState(sw))
+    return false;
+
+  if (sw.IsReading())
+  {
+    // The scheduler runs from reset on; its deadline is restored by TimingEvents. The fraction is a remainder of the
+    // tick rate, a TickCount; the rate itself may differ after load, as the overclock is restored later.
+    if (sw.HasError() || !event_active || m_board->IsRunning() == m_board_reset ||
+        m_cycle_fraction >= static_cast<u64>(std::numeric_limits<TickCount>::max()))
+    {
+      return false;
+    }
+    m_event->Schedule(m_event->GetInterval());
+  }
+
+  return !sw.HasError();
 }
 
 void System12HSC::Shutdown()

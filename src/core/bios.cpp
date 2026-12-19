@@ -165,12 +165,6 @@ static constexpr const ImageInfo s_openbios_info = {
 static constexpr const char s_openbios_signature[] = {'O', 'p', 'e', 'n', 'B', 'I', 'O', 'S'};
 static constexpr u32 s_openbios_signature_offset = 0x78;
 
-static constexpr const char s_konami_gv_archive_name[] = "konamigv.zip";
-static constexpr const char s_konami_gv_7z_archive_name[] = "konamigv.7z";
-static constexpr const char s_konami_gv_member_name[] = "999a01.7e";
-static constexpr u32 s_konami_gv_member_crc32 = 0xad498d2d;
-static constexpr const char s_konami_gv_member_sha1[] = "02a82a2fe1fba0404517c3602324bfa64e23e478";
-
 } // namespace BIOS
 
 TinyString BIOS::ImageInfo::GetHashString(const BIOS::ImageInfo::Hash& hash)
@@ -220,33 +214,46 @@ std::optional<BIOS::Image> BIOS::LoadImageFromFile(const char* filename, Error* 
 
 std::optional<BIOS::Image> BIOS::LoadKonamiGVImageFromDirectory(const char* directory, Error* error)
 {
+  const Arcade::Database::SystemDefinition* const system = Arcade::Database::GetSystem("konami_gv");
+  const Arcade::Database::FirmwareDefinition* const firmware =
+    system ? Arcade::Database::ResolveFirmwareProfile(*system) : nullptr;
+  const Arcade::Database::ROMDefinition* bios_rom = nullptr;
+  if (firmware)
+  {
+    const auto iter = std::find_if(firmware->roms.begin(), firmware->roms.end(),
+                                   [](const Arcade::Database::ROMDefinition& rom) { return rom.region == "maincpu:rom"; });
+    if (iter != firmware->roms.end())
+      bios_rom = &*iter;
+  }
+  if (!bios_rom || bios_rom->size != BIOS_SIZE)
+  {
+    Error::SetStringView(error, "The arcade database has no usable Konami GV BIOS definition.");
+    return std::nullopt;
+  }
+
+  const Arcade::Database::ROMDefinition& rom = *bios_rom;
+  const std::string archive_name = Path::ReplaceExtension(firmware->archive_name, "zip");
+  const std::string seven_zip_archive_name = Path::ReplaceExtension(firmware->archive_name, "7z");
   FileSystem::FindResultsArray files;
   FileSystem::FindFiles(directory, "*", FILESYSTEM_FIND_FILES | FILESYSTEM_FIND_HIDDEN_FILES |
                                          FILESYSTEM_FIND_RELATIVE_PATHS,
                         &files);
 
-  auto archive_iter = std::find_if(files.begin(), files.end(), [](const FILESYSTEM_FIND_DATA& fd) {
-    return StringUtil::EqualNoCase(fd.FileName, s_konami_gv_archive_name);
+  auto archive_iter = std::find_if(files.begin(), files.end(), [&](const FILESYSTEM_FIND_DATA& fd) {
+    return StringUtil::EqualNoCase(fd.FileName, archive_name);
   });
   if (archive_iter == files.end())
   {
-    archive_iter = std::find_if(files.begin(), files.end(), [](const FILESYSTEM_FIND_DATA& fd) {
-      return StringUtil::EqualNoCase(fd.FileName, s_konami_gv_7z_archive_name);
+    archive_iter = std::find_if(files.begin(), files.end(), [&](const FILESYSTEM_FIND_DATA& fd) {
+      return StringUtil::EqualNoCase(fd.FileName, seven_zip_archive_name);
     });
   }
   if (archive_iter == files.end())
   {
-    Error::SetStringFmt(error, "Konami GV BIOS archive '{}' or '{}' was not found in '{}'.",
-                        s_konami_gv_archive_name, s_konami_gv_7z_archive_name, directory);
+    Error::SetStringFmt(error, "Konami GV BIOS archive '{}' or '{}' was not found in '{}'.", archive_name,
+                        seven_zip_archive_name, directory);
     return std::nullopt;
   }
-
-  Arcade::Database::ROMDefinition rom;
-  rom.name = s_konami_gv_member_name;
-  rom.sha1 = s_konami_gv_member_sha1;
-  rom.crc32 = s_konami_gv_member_crc32;
-  rom.size = BIOS_SIZE;
-  rom.has_crc32 = true;
 
   const std::string archive_path(Path::Combine(directory, archive_iter->FileName));
   std::vector<u8> data;
@@ -258,7 +265,7 @@ std::optional<BIOS::Image> BIOS::LoadKonamiGVImageFromDirectory(const char* dire
   std::memcpy(image.data.data(), data.data(), data.size());
   image.hash = MD5Digest::HashData(image.data);
   image.info = nullptr;
-  INFO_LOG("Loaded Konami GV BIOS member '{}' from '{}'.", s_konami_gv_member_name, archive_path);
+  INFO_LOG("Loaded Konami GV BIOS member '{}' from '{}'.", rom.name, archive_path);
   return image;
 }
 

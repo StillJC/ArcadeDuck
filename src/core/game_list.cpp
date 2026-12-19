@@ -8,6 +8,7 @@
 #include "host.h"
 #include "core/arcade/arcade_database.h"
 #include "core/arcade/arcade_machine_handler.h"
+#include "core/arcade/arcade_rom_loader.h"
 #include "settings.h"
 
 #include "util/http_downloader.h"
@@ -25,6 +26,7 @@
 #include <algorithm>
 #include <array>
 #include <ctime>
+#include <optional>
 #include <string_view>
 #include <unordered_map>
 #include <utility>
@@ -92,6 +94,8 @@ static PlayedTimeEntry UpdatePlayedTimeFile(const std::string& path, const std::
 static std::string GetCustomPropertiesFile();
 
 static EntryList s_entries;
+static EntryList s_hidden_clones;
+static std::optional<EntryList> s_tree_clones;
 static std::unordered_map<std::string, std::string> s_gnet_game_paths;
 static std::recursive_mutex s_mutex;
 static CacheMap s_cache_map;
@@ -108,6 +112,33 @@ bool GameList::IsGameListLoaded()
 bool GameList::IsScannableFilename(std::string_view path)
 {
   return Arcade::Database::IsArchivePath(path) || StringUtil::EqualNoCase(Path::GetExtension(path), "chd");
+}
+
+static void PopulateArcadeMetadata(const Arcade::Database::GameDefinition& game, GameList::Entry* entry)
+{
+  // This legacy-named field is the canonical arcade set ID.
+  entry->serial = game.id;
+  entry->title = game.title;
+  entry->genre = game.genre;
+  entry->publisher = game.manufacturer;
+  entry->developer = game.developer;
+  entry->min_players = game.min_players;
+  entry->max_players = game.max_players;
+  if (game.year != 0)
+  {
+    std::tm release_date = {};
+    release_date.tm_year = static_cast<int>(game.year) - 1900;
+    release_date.tm_mon = 0;
+    release_date.tm_mday = 1;
+#ifdef _WIN32
+    entry->release_date = static_cast<u64>(_mkgmtime(&release_date));
+#else
+    entry->release_date = static_cast<u64>(timegm(&release_date));
+#endif
+  }
+
+  const Arcade::Database::SystemDefinition* const system = Arcade::Database::GetSystem(game.system_id);
+  entry->system = system ? system->name : game.system_id;
 }
 
 bool GameList::GetArcadeListEntry(const std::string& path, Entry* entry)
@@ -127,29 +158,7 @@ bool GameList::GetArcadeListEntry(const std::string& path, Entry* entry)
   }
 
   entry->path = path;
-  // This legacy-named field is the canonical arcade set ID.
-  entry->serial = game->id;
-  entry->title = game->title;
-  entry->genre = game->genre;
-  entry->publisher = game->manufacturer;
-  entry->developer = game->developer;
-  entry->min_players = game->min_players;
-  entry->max_players = game->max_players;
-  if (game->year != 0)
-  {
-    std::tm release_date = {};
-    release_date.tm_year = static_cast<int>(game->year) - 1900;
-    release_date.tm_mon = 0;
-    release_date.tm_mday = 1;
-#ifdef _WIN32
-    entry->release_date = static_cast<u64>(_mkgmtime(&release_date));
-#else
-    entry->release_date = static_cast<u64>(timegm(&release_date));
-#endif
-  }
-
-  const Arcade::Database::SystemDefinition* const system = Arcade::Database::GetSystem(game->system_id);
-  entry->system = system ? system->name : game->system_id;
+  PopulateArcadeMetadata(*game, entry);
   INFO_LOG("ArcadeDatabase.GameList added_archive canonical_set='{}' title='{}' system='{}'", entry->serial,
            entry->title, entry->system);
   return true;
@@ -305,15 +314,20 @@ static void CollapseArcadeCloneEntries()
     }
   }
 
-  s_entries.erase(std::remove_if(s_entries.begin(), s_entries.end(), [&visible_parent_ids](const Entry& entry) {
-                    const Arcade::Database::GameDefinition* const game = Arcade::Database::GetGame(entry.serial);
-                    return (Arcade::Database::IsArchivePath(entry.path) ||
-                            s_gnet_game_paths.find(entry.serial) != s_gnet_game_paths.end()) &&
-                           game && !game->parent.empty() &&
-                           std::find(visible_parent_ids.begin(), visible_parent_ids.end(),
-                                     std::string_view(game->parent)) != visible_parent_ids.end();
-                  }),
-                  s_entries.end());
+  s_hidden_clones.clear();
+  const auto is_visible = [&visible_parent_ids](const Entry& entry) {
+    const Arcade::Database::GameDefinition* const game = Arcade::Database::GetGame(entry.serial);
+    return !((Arcade::Database::IsArchivePath(entry.path) ||
+              s_gnet_game_paths.find(entry.serial) != s_gnet_game_paths.end()) &&
+             game && !game->parent.empty() &&
+             std::find(visible_parent_ids.begin(), visible_parent_ids.end(),
+                       std::string_view(game->parent)) != visible_parent_ids.end());
+  };
+  const auto visible_end = std::stable_partition(s_entries.begin(), s_entries.end(), is_visible);
+  for (auto it = visible_end; it != s_entries.end(); ++it)
+    s_hidden_clones.push_back(std::move(*it));
+  s_entries.erase(visible_end, s_entries.end());
+  s_tree_clones.reset();
 }
 
 } // namespace GameList
@@ -573,6 +587,8 @@ void GameList::Refresh(bool invalidate_cache, bool only_cache, ProgressCallback*
   {
     std::unique_lock lock(s_mutex);
     old_entries.swap(s_entries);
+    s_hidden_clones.clear();
+    s_tree_clones.reset();
     s_gnet_game_paths.clear();
   }
 
@@ -649,6 +665,63 @@ void GameList::Refresh(bool invalidate_cache, bool only_cache, ProgressCallback*
   // don't need unused cache entries
   s_cache_map.clear();
 
+}
+
+GameList::EntryList GameList::GetTreeCloneEntries()
+{
+  auto lock = GetLock();
+  if (s_tree_clones.has_value())
+    return *s_tree_clones;
+
+  EntryList clones = s_hidden_clones;
+  for (const Entry& parent : s_entries)
+  {
+    const auto* game = Arcade::Database::GetGame(parent.serial);
+    const auto* system = game ? Arcade::Database::GetSystem(game->system_id) : nullptr;
+    if (!game || !game->parent.empty() || !system || system->machine_handler == "taito_gnet" ||
+        !Arcade::Database::IsArchivePath(parent.path) ||
+        !Arcade::MachineHandlerSupportsSplitMergedSets(system->machine_handler))
+    {
+      continue;
+    }
+
+    for (const auto* clone : Arcade::Database::GetClones(game->id))
+    {
+      if (clone->status == Arcade::Database::WorkingStatus::NotWorking)
+        continue;
+
+      const auto same_directory = [&parent, clone](const Entry& entry) {
+        return entry.serial == clone->id && Path::GetDirectory(entry.path) == Path::GetDirectory(parent.path);
+      };
+      if (std::any_of(clones.begin(), clones.end(), same_directory) ||
+          std::any_of(s_entries.begin(), s_entries.end(), same_directory))
+      {
+        continue;
+      }
+
+      if (!Arcade::CanResolveGameROMs(parent.path, *clone, Arcade::Database::ROMArchiveSearchScope::SameDirectory))
+        continue;
+
+      Entry entry;
+      entry.path = parent.path;
+      entry.file_size = -1;
+      entry.last_modified_time = parent.last_modified_time;
+      entry.is_virtual_arcade_clone = true;
+      PopulateArcadeMetadata(*clone, &entry);
+      clones.push_back(std::move(entry));
+    }
+  }
+
+  const PlayedTimeMap played_time = LoadPlayedTimeMap(GetPlayedTimeFile());
+  for (Entry& entry : clones)
+  {
+    const auto it = played_time.find(entry.serial);
+    entry.last_played_time = it != played_time.end() ? it->second.last_played_time : 0;
+    entry.total_played_time = it != played_time.end() ? it->second.total_played_time : 0;
+  }
+
+  s_tree_clones = std::move(clones);
+  return *s_tree_clones;
 }
 
 std::string GameList::GetGNetGamePath(std::string_view serial)
@@ -960,6 +1033,17 @@ void GameList::AddPlayedTimeForSerial(const std::string& serial, std::time_t las
     entry.total_played_time = pt.total_played_time;
   }
 
+  if (s_tree_clones)
+  {
+    for (Entry& entry : *s_tree_clones)
+    {
+      if (entry.serial == serial)
+      {
+        entry.last_played_time = pt.last_played_time;
+        entry.total_played_time = pt.total_played_time;
+      }
+    }
+  }
 }
 
 void GameList::ClearPlayedTimeForSerial(const std::string& serial)
@@ -977,6 +1061,18 @@ void GameList::ClearPlayedTimeForSerial(const std::string& serial)
 
     entry.last_played_time = 0;
     entry.total_played_time = 0;
+  }
+
+  if (s_tree_clones)
+  {
+    for (Entry& entry : *s_tree_clones)
+    {
+      if (entry.serial == serial)
+      {
+        entry.last_played_time = 0;
+        entry.total_played_time = 0;
+      }
+    }
   }
 }
 

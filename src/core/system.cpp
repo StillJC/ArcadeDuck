@@ -30,7 +30,9 @@
 #include "core/arcade/arcade_rom_loader.h"
 #include "core/arcade/arcade_save_state.h"
 #include "core/arcade/systems/konami/konami.h"
+#include "core/arcade/systems/konami/system573/konami_system573.h"
 #include "core/arcade/systems/namco/system10/namco_system10.h"
+#include "core/arcade/systems/konami/twinkle/konami_twinkle.h"
 #include "core/arcade/systems/namco/system11/namco_system11.h"
 #include "core/arcade/systems/namco/system12/namco_system12.h"
 #include "core/arcade/systems/sony/zn/sony_zn.h"
@@ -106,7 +108,10 @@ Log_SetChannel(System);
 #include <objbase.h>
 #endif
 
+// CMake builds pass ENABLE_DISCORD_PRESENCE=0/1 from the build option.
+#ifndef ENABLE_DISCORD_PRESENCE
 #define ENABLE_DISCORD_PRESENCE 1
+#endif
 #define ENABLE_GDB_SERVER 1
 #define ENABLE_SOCKET_MULTIPLEXER 1
 #include "gdb_server.h"
@@ -187,6 +192,7 @@ static void ResetThrottler();
 /// Throttles the system, i.e. sleeps until it's time to execute the next frame.
 static void Throttle(Common::Timer::Value current_time);
 static void UpdatePerformanceCounters();
+static void StepArcadeInputFrame();
 static void AccumulatePreFrameSleepTime();
 static void UpdatePreFrameSleepTime();
 static void UpdateDisplayVSync();
@@ -250,7 +256,7 @@ static void UpdateSessionTime(const std::string& prev_serial);
 
 static void SetTimerResolutionIncreased(bool enabled);
 
-#ifdef ENABLE_DISCORD_PRESENCE
+#if ENABLE_DISCORD_PRESENCE
 static void InitializeDiscordPresence();
 static void ShutdownDiscordPresence();
 static void PollDiscordPresence();
@@ -283,6 +289,7 @@ TickCount System::g_ticks_per_second = System::MASTER_CLOCK;
 static TickCount s_max_slice_ticks = System::MASTER_CLOCK / 10;
 static u32 s_frame_number = 1;
 static u32 s_internal_frame_number = 1;
+static u32 s_guest_frame_number = 0; // refreshes that showed a frame the game presented, for the FPS statistic
 static const BIOS::ImageInfo* s_bios_image_info = nullptr;
 static BIOS::ImageInfo::Hash s_bios_hash = {};
 
@@ -371,6 +378,7 @@ static System::FrameTimeHistory s_frame_time_history;
 static u32 s_frame_time_history_pos = 0;
 static u32 s_last_frame_number = 0;
 static u32 s_last_internal_frame_number = 0;
+static u32 s_last_guest_frame_number = 0;
 static GlobalTicks s_last_global_tick_counter = 0;
 static u64 s_last_cpu_time = 0;
 static u64 s_last_sw_time = 0;
@@ -407,7 +415,7 @@ static u64 s_session_start_time = 0;
 static std::unique_ptr<SocketMultiplexer> s_socket_multiplexer;
 #endif
 
-#ifdef ENABLE_DISCORD_PRESENCE
+#if ENABLE_DISCORD_PRESENCE
 static bool s_discord_presence_active = false;
 static time_t s_discord_presence_time_epoch;
 #endif
@@ -573,7 +581,7 @@ bool System::Internal::CPUThreadInitialize(Error* error)
   if (g_settings.achievements_enabled)
     Achievements::Initialize();
 
-#ifdef ENABLE_DISCORD_PRESENCE
+#if ENABLE_DISCORD_PRESENCE
   if (g_settings.enable_discord_presence)
     InitializeDiscordPresence();
 #endif
@@ -585,7 +593,7 @@ bool System::Internal::CPUThreadInitialize(Error* error)
 void System::Internal::CPUThreadShutdown()
 {
 
-#ifdef ENABLE_DISCORD_PRESENCE
+#if ENABLE_DISCORD_PRESENCE
   ShutdownDiscordPresence();
 #endif
 
@@ -602,7 +610,7 @@ void System::Internal::IdlePollUpdate()
 {
   InputManager::PollSources();
 
-#ifdef ENABLE_DISCORD_PRESENCE
+#if ENABLE_DISCORD_PRESENCE
   PollDiscordPresence();
 #endif
 
@@ -1657,12 +1665,16 @@ void System::ResetSystem()
 
   // These machine resets schedule or timestamp work against the global timing
   // epoch, so restart them only after InternalReset() has reset that epoch.
+  if (KonamiSystem573::IsActive())
+    KonamiSystem573::Reset();
   if (NamcoSystem11::IsActive())
     NamcoSystem11::Reset();
   if (NamcoSystem12::IsActive())
     NamcoSystem12::Reset();
   if (SonyZN::IsActive())
     SonyZN::Reset();
+  if (KonamiTwinkle::IsActive())
+    KonamiTwinkle::Reset();
 
   // Reset boot mode/reload BIOS if needed.
   const BootMode new_boot_mode =
@@ -1866,7 +1878,7 @@ bool System::BootSystem(SystemBootParameters parameters, Error* error)
 
     parameters.boot_classification = SystemBootClassification::Arcade;
     arcade_boot_context.emplace(
-      Arcade::BuildBootContext(parameters.filename, *arcade_game, *arcade_system, EmuFolders::DataRoot));
+      Arcade::BuildBootContext(parameters.filename, *arcade_game, *arcade_system, EmuFolders::NVRAM));
     Arcade::Output::SetContext(arcade_boot_context->canonical_game_id, arcade_boot_context->system_id);
 
     INFO_LOG("ArcadeDatabase.Loader candidate_archive='{}' canonical_set='{}' title='{}' system='{}' handler='{}'",
@@ -2192,6 +2204,7 @@ bool System::Initialize(bool force_software_renderer, u32 ram_size, Error* error
   s_gpu_usage = 0.0f;
   s_last_frame_number = 0;
   s_last_internal_frame_number = 0;
+  s_last_guest_frame_number = s_guest_frame_number;
   s_last_global_tick_counter = 0;
   s_presents_since_last_update = 0;
   s_last_cpu_time = 0;
@@ -2306,6 +2319,8 @@ void System::DestroySystem()
   g_gpu.reset();
   Konami::ShutdownGQ();
   NamcoSystem10::Shutdown();
+  KonamiTwinkle::Shutdown();
+  KonamiSystem573::Shutdown();
   NamcoSystem11::Shutdown();
   NamcoSystem12::Shutdown();
   SonyZN::Shutdown();
@@ -2464,14 +2479,17 @@ void System::FrameDone()
     return;
   }
 
-  if (NamcoSystem10::IsActive() || SonyZN::IsMawasundaActive() || NamcoSystem11::IsFamilyBowlActive())
-    ArcadeInput::Update();
-
   if (SonyZN::IsActive())
     SonyZN::ProcessFrame();
 
-  if (Konami::IsGQActive())
-    Konami::ProcessGQFrame();
+  if (KonamiSystem573::IsActive())
+    KonamiSystem573::ProcessFrame();
+
+  if (KonamiTwinkle::IsActive() && KonamiTwinkle::ProcessFrame())
+  {
+    ResetSystem();
+    return;
+  }
 
   if (Konami::IsGVActive() && Konami::ProcessGVFrame())
   {
@@ -2485,7 +2503,7 @@ void System::FrameDone()
     return;
   }
 
-#ifdef ENABLE_DISCORD_PRESENCE
+#if ENABLE_DISCORD_PRESENCE
   PollDiscordPresence();
 #endif
 
@@ -2660,9 +2678,21 @@ void System::RunFrameHostWork()
   ProcessPendingArcadeSave();
   Host::PumpMessagesOnCPUThread();
   InputManager::PollSources();
+  StepArcadeInputFrame();
   g_gpu->RestoreDeviceContext();
   if (s_system_executing)
     CheckForAndExitExecution();
+}
+
+// Arcade controls that move once per frame (rotary counters, trackballs, axis- and button-driven motion, sliders) are
+// stepped right after the frame's input poll, so the frame about to run sees input that arrived before it.
+void System::StepArcadeInputFrame()
+{
+  if (NamcoSystem10::IsActive() || NamcoSystem11::IsActive() || NamcoSystem12::IsActive() || SonyZN::IsActive() ||
+      KonamiSystem573::IsActive() || KonamiTwinkle::IsActive() || Konami::IsGVActive() || Konami::IsGQActive())
+  {
+    ArcadeInput::Update();
+  }
 }
 
 void System::SetThrottleFrequency(float frequency)
@@ -2759,6 +2789,11 @@ void System::SingleStepCPU()
 void System::IncrementInternalFrameNumber()
 {
   s_internal_frame_number++;
+}
+
+void System::IncrementGuestFrameNumber()
+{
+  s_guest_frame_number++;
 }
 
 bool System::CreateGPU(GPURenderer renderer, bool is_switching, Error* error)
@@ -3406,6 +3441,20 @@ bool System::ReadAndDecompressStateData(std::FILE* fp, std::span<u8> dst, u32 fi
   }
 }
 
+// Writes a copy of an existing save to its .bak name. The save itself stays at its path until a new one replaces it.
+// The copy is a new file, so it stays writable when the save is read-only and the next backup can replace it.
+static void BackupSaveStateFile(const char* path)
+{
+  const std::string backup_path = Path::ReplaceExtension(path, "bak");
+  Error error;
+  const std::optional<DynamicHeapArray<u8>> data = FileSystem::ReadBinaryFile(path, &error);
+  if (!data.has_value() || !FileSystem::WriteAtomicRenamedFile(backup_path, data->data(), data->size(), &error))
+  {
+    WARNING_LOG("Failed to back up save state '{}' to '{}': {}", Path::GetFileName(path),
+                Path::GetFileName(backup_path), error.GetDescription());
+  }
+}
+
 bool System::SaveState(const char* path, Error* error, bool backup_existing_save)
 {
   if (!CheckSaveStateSupport(error))
@@ -3422,16 +3471,9 @@ bool System::SaveState(const char* path, Error* error, bool backup_existing_save
 
   // TODO: Do this on a thread pool
 
+  // The previous save stays at its path until the new file is complete; the backup is a copy.
   if (backup_existing_save && FileSystem::FileExists(path))
-  {
-    Error backup_error;
-    const std::string backup_filename = Path::ReplaceExtension(path, "bak");
-    if (!FileSystem::RenamePath(path, backup_filename.c_str(), &backup_error))
-    {
-      ERROR_LOG("Failed to rename save state backup '{}': {}", Path::GetFileName(backup_filename),
-                backup_error.GetDescription());
-    }
-  }
+    BackupSaveStateFile(path);
 
   auto fp = FileSystem::CreateAtomicRenamedFile(path, "wb", error);
   if (!fp)
@@ -3445,6 +3487,12 @@ bool System::SaveState(const char* path, Error* error, bool backup_existing_save
   if (!SaveStateBufferToFile(buffer, fp.get(), error, g_settings.save_state_compression))
   {
     FileSystem::DiscardAtomicRenamedFile(fp);
+    return false;
+  }
+
+  if (!FileSystem::CommitAtomicRenamedFile(fp, error))
+  {
+    Error::AddPrefixFmt(error, "Cannot replace '{}': ", Path::GetFileName(path));
     return false;
   }
 
@@ -3731,8 +3779,9 @@ void System::UpdatePerformanceCounters()
 
   s_vps = static_cast<float>(frames_runf / time);
   s_last_frame_number = s_frame_number;
-  s_fps = static_cast<float>(s_internal_frame_number - s_last_internal_frame_number) / time;
+  s_fps = static_cast<float>(s_guest_frame_number - s_last_guest_frame_number) / time;
   s_last_internal_frame_number = s_internal_frame_number;
+  s_last_guest_frame_number = s_guest_frame_number;
   s_speed = static_cast<float>(static_cast<double>(global_tick_counter - s_last_global_tick_counter) /
                                (static_cast<double>(g_ticks_per_second) * time)) *
             100.0f;
@@ -3780,6 +3829,7 @@ void System::ResetPerformanceCounters()
 {
   s_last_frame_number = s_frame_number;
   s_last_internal_frame_number = s_internal_frame_number;
+  s_last_guest_frame_number = s_guest_frame_number;
   s_last_global_tick_counter = GetGlobalTickCounter();
   s_last_cpu_time = s_cpu_thread_handle ? s_cpu_thread_handle.GetCPUTime() : 0;
   if (const Threading::Thread* sw_thread = g_gpu->GetSWThread(); sw_thread)
@@ -4844,7 +4894,7 @@ void System::CheckForSettingsChanges(const Settings& old_settings)
 
   FullscreenUI::CheckForConfigChanges(old_settings);
 
-#ifdef ENABLE_DISCORD_PRESENCE
+#if ENABLE_DISCORD_PRESENCE
   if (g_settings.enable_discord_presence != old_settings.enable_discord_presence)
   {
     if (g_settings.enable_discord_presence)
@@ -5397,10 +5447,12 @@ s32 System::GetAudioOutputVolume()
 
 s32 System::GetAudioOutputGainDB()
 {
-  static constexpr s32 ARCADE_CABINET_BASELINE_GAIN_DB = 12;
-  return IsArcadeVideoTiming() ?
-           (ARCADE_CABINET_BASELINE_GAIN_DB + g_settings.audio_arcade_gain_adjustment_db) :
-           0;
+  if (!IsArcadeVideoTiming())
+    return 0;
+
+  const s32 board_gain_db =
+    s_arcade_machine_handler ? s_arcade_machine_handler->GetHostOutputGainDB() : Arcade::DEFAULT_HOST_OUTPUT_GAIN_DB;
+  return board_gain_db + g_settings.audio_arcade_gain_adjustment_db;
 }
 
 void System::UpdateVolume()
@@ -5614,7 +5666,9 @@ std::string System::BuildArcadeIdentityRecord(const Arcade::BootContext& context
   }
   for (const Arcade::Database::MediaDefinition& media : game.media)
     fmt::format_to(out, "media={}:{}:{}\n", media.role, media.name, media.sha1);
-  if (context.firmware_definition)
+  // The Konami GV BIOS gained a database definition after GV save states existed. Its image is identified by
+  // bios_hash below, so leaving it out keeps those states loadable.
+  if (context.firmware_definition && context.machine_handler_id != "konami_gv")
   {
     fmt::format_to(out, "firmware={}\n", context.firmware_definition->id);
     for (const Arcade::Database::ROMDefinition& rom : context.firmware_definition->roms)
@@ -5627,9 +5681,11 @@ std::string System::BuildArcadeIdentityRecord(const Arcade::BootContext& context
 
 Arcade::SaveState::Hash System::GetArcadeIdentity(u32 state_version)
 {
-  // The CPU clock can change during a session, and pending event timestamps depend on it.
+  // A save made by an older format that this build upgrades on load carries that format's identity.
   std::string record = s_arcade_identity_record;
   fmt::format_to(std::back_inserter(record), "state_version={}\n", state_version);
+
+  // The CPU clock can change during a session, and pending event timestamps depend on it.
   s_arcade_machine_handler->AppendStateIdentity(&record);
   fmt::format_to(std::back_inserter(record), "cpu_clock={}:{}:{}\n", static_cast<bool>(g_settings.cpu_overclock_active),
                  g_settings.cpu_overclock_numerator, g_settings.cpu_overclock_denominator);
@@ -5757,11 +5813,8 @@ bool System::SaveArcadeState(const char* path, s32 slot, std::string_view label,
     return false;
 
   // The previous save stays at its path until the new file is complete; the backup is a copy.
-  if (backup_existing_save && exists &&
-      !FileSystem::CopyFilePath(path, Path::ReplaceExtension(path, "bak").c_str(), true))
-  {
-    WARNING_LOG("Failed to copy save state backup for '{}'.", Path::GetFileName(path));
-  }
+  if (backup_existing_save && exists)
+    BackupSaveStateFile(path);
 
   auto fp = FileSystem::CreateAtomicRenamedFile(path, "wb", error);
   if (!fp)
@@ -5776,12 +5829,24 @@ bool System::SaveArcadeState(const char* path, s32 slot, std::string_view label,
     return false;
   }
 
-  // Closing commits the rename; confirm the file at the path is the one just written.
-  fp.reset();
+  // Committing replaces the previous save only when the new file is complete; confirm the file at the path is the one
+  // just written.
+  Error commit_error;
+  if (!FileSystem::CommitAtomicRenamedFile(fp, &commit_error))
+  {
+    Error::SetStringFmt(error, TRANSLATE_FS("System", "Failed to write '{}'. Any previous save there is unchanged."),
+                        Path::GetFileName(path));
+    Error::AddSuffixFmt(error, " ({})", commit_error.GetDescription());
+    return false;
+  }
+
+  // The previous save has been replaced at this point, so a file that does not read back is reported as such.
   Arcade::SaveState::Metadata written;
   if (!Arcade::SaveState::ReadFileMetadata(path, &written, nullptr) || written.save_id != metadata.save_id)
   {
-    Error::SetStringFmt(error, TRANSLATE_FS("System", "Failed to write '{}'. Any previous save there is unchanged."),
+    Error::SetStringFmt(error,
+                        TRANSLATE_FS("System", "'{}' was written but does not read back as this save. The previous "
+                                               "save there was replaced."),
                         Path::GetFileName(path));
     return false;
   }
@@ -6026,10 +6091,18 @@ void System::RejectArcadeLoad(std::string_view message, Error* error)
 bool System::PreflightArcadeState(const SaveStateBuffer& buffer, const Arcade::SaveState::Metadata& metadata,
                                   Error* error)
 {
-  if (buffer.version < ARCADE_SAVE_STATE_MINIMUM_VERSION || buffer.version > SAVE_STATE_VERSION)
+  if (buffer.version > SAVE_STATE_VERSION || buffer.version < ARCADE_SAVE_STATE_OLDEST_UPGRADABLE_VERSION)
   {
     Error::SetStringFmt(error, TRANSLATE_FS("System", "This save state uses format version {}; this build uses {}."),
                         buffer.version, SAVE_STATE_VERSION);
+    return false;
+  }
+
+  if (buffer.version < s_arcade_machine_handler->GetOldestLoadableSaveStateVersion())
+  {
+    Error::SetStringView(error, TRANSLATE_SV("System", "This save state was made by an older version of ArcadeDuck that "
+                                                       "did not save all of this board's memory. Start the game normally "
+                                                       "and make a new save."));
     return false;
   }
 
@@ -6039,6 +6112,9 @@ bool System::PreflightArcadeState(const SaveStateBuffer& buffer, const Arcade::S
                         metadata.game_title, metadata.game_id);
     return false;
   }
+
+  if (!s_arcade_machine_handler->CanLoadState(error))
+    return false;
 
   if (metadata.handler_id != s_arcade_handler_id ||
       metadata.handler_state_version != s_arcade_machine_handler->GetStateVersion())
@@ -6090,20 +6166,57 @@ bool System::PreflightArcadeState(const SaveStateBuffer& buffer, const Arcade::S
 
   std::vector<Arcade::SaveState::NVRAMComponent> components;
   GetArcadeNVRAMComponents(&components);
-  bool nvram_matches = Arcade::SaveState::CompareNVRAM(components, metadata.nvram, nullptr);
+  std::vector<Arcade::SaveState::NVRAMMismatch> mismatches =
+    Arcade::SaveState::FindNVRAMMismatches(components, metadata.nvram);
+  std::vector<std::string_view> changed_files;
   for (const Arcade::SaveState::NVRAMComponent& component : components)
   {
     if (!component.file || !component.file->CheckDiskUnchanged(component.id, nullptr))
-      nvram_matches = false;
+      changed_files.push_back(component.id);
   }
 
-  if (!nvram_matches)
+  if (mismatches.empty() && changed_files.empty())
+    return true;
+
+  // When only removable media (memory cards) differ, they are named; anything else is the cabinet's own NVRAM.
+  const auto media_name = [](std::string_view id) { return s_arcade_machine_handler->GetRemovableMediaName(id); };
+  if (std::any_of(changed_files.begin(), changed_files.end(),
+                  [&](std::string_view id) { return media_name(id).empty(); }) ||
+      std::any_of(mismatches.begin(), mismatches.end(), [&](const auto& m) { return media_name(m.id).empty(); }))
   {
     Error::SetStringView(error, TRANSLATE_SV("System", ARCADE_NVRAM_MISMATCH_MESSAGE));
     return false;
   }
 
-  return true;
+  std::string message;
+  for (const std::string_view id : changed_files)
+  {
+    message += fmt::format(TRANSLATE_FS("System", "The {} file was changed outside ArcadeDuck since it was inserted. "),
+                           media_name(id));
+  }
+  for (const Arcade::SaveState::NVRAMMismatch& mismatch : mismatches)
+  {
+    const std::string name = media_name(mismatch.id);
+    switch (mismatch.kind)
+    {
+      case Arcade::SaveState::NVRAMMismatch::Kind::MissingNow:
+        message +=
+          fmt::format(TRANSLATE_FS("System", "This save state expects the {}, but no card is inserted. "), name);
+        break;
+      case Arcade::SaveState::NVRAMMismatch::Kind::AddedNow:
+        message +=
+          fmt::format(TRANSLATE_FS("System", "This save state was made without the {}; eject it first. "), name);
+        break;
+      case Arcade::SaveState::NVRAMMismatch::Kind::Contents:
+        message += fmt::format(TRANSLATE_FS("System", "The {} is a different card, or the game has written to it since "
+                                                      "this save state was made. "),
+                               name);
+        break;
+    }
+  }
+  message += TRANSLATE_SV("System", "Loading has been blocked to protect the card's data.");
+  Error::SetStringView(error, message);
+  return false;
 }
 
 bool System::LoadArcadeState(const char* path, Error* error)
@@ -6485,6 +6598,7 @@ bool System::PresentDisplay(bool skip_present, bool explicit_present)
   {
     ImGuiManager::RenderCabinetOverlays();
     ImGuiManager::RenderBezelOverlay(g_settings.display_bezel_enabled, g_settings.display_bezel_path);
+    ImGuiManager::RenderPunchManiaOverlay();
     FullscreenUI::Render();
     ImGuiManager::RenderTextOverlays();
     ImGuiManager::RenderOSDMessages();
@@ -6601,7 +6715,7 @@ void System::ReleaseSocketMultiplexer()
 #endif
 }
 
-#ifdef ENABLE_DISCORD_PRESENCE
+#if ENABLE_DISCORD_PRESENCE
 
 #include "discord_rpc.h"
 

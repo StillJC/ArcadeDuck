@@ -246,11 +246,12 @@ void Reset();
 void Shutdown();
 bool IsActive();
 
-/// Board section for save states. Supported for every board except Bust-A-Move 2, the Tecmo GR2 link and the
-/// G-Net communication board.
+/// Board section for save states. The G-Net communication board has no section; it and the Tecmo GR2 link are refused
+/// while System Link attaches them and until reset after it did (CanSaveState/CanLoadState, and here).
 bool DoState(StateWrapper& sw);
 void GetNVRAMComponents(std::vector<Arcade::SaveState::NVRAMComponent>* components);
 bool CanSaveState(Error* error);
+bool CanLoadState(Error* error);
 bool IsMawasundaActive();
 void AddMawasundaHandleDelta(u32 player, s32 delta);
 void ApplySPUOutputGain(s32* left, s32* right);

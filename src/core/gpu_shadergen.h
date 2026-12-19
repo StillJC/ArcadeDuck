@@ -30,6 +30,7 @@ public:
 
   std::string GenerateChromaSmoothingFragmentShader();
 
+  std::string GenerateExternalVideoKeyFragmentShader();
   /// Scales the display image by a per-channel video output gain.
   std::string GenerateVideoGainFragmentShader();
 

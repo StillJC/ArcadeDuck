@@ -3,7 +3,11 @@
 
 #include "core/arcade/arcade_machine_handler.h"
 
+#include "core/arcade/arcade_database.h"
+
 #include "core/arcade/systems/konami/konami.h"
+#include "core/arcade/systems/konami/system573/konami_system573.h"
+#include "core/arcade/systems/konami/twinkle/konami_twinkle.h"
 #include "core/arcade/systems/namco/system10/namco_system10.h"
 #include "core/arcade/systems/namco/system11/namco_system11.h"
 #include "core/arcade/systems/namco/system12/namco_system12.h"
@@ -11,14 +15,23 @@
 #include "core/bios.h"
 #include "core/bus.h"
 #include "core/gpu.h"
+#include "core/host.h"
 #include "core/settings.h"
 #include "core/spu.h"
 #include "core/system.h"
 
 #include "common/error.h"
+#include "common/file_system.h"
 #include "common/log.h"
 #include "common/path.h"
+#include "common/sha1_digest.h"
+#include "common/string_util.h"
 
+#include "util/cd_image.h"
+#include "util/imgui_manager.h"
+
+#include <array>
+#include <memory>
 #include <utility>
 
 Log_SetChannel(ArcadeMachineHandler);
@@ -28,7 +41,7 @@ namespace {
 
 std::string GetContextPersistenceDirectory(const BootContext& context)
 {
-  return GetPersistentStorageDirectory(context.data_root, context.canonical_game_id);
+  return GetPersistentStorageDirectory(context.nvram_root, context.canonical_game_id);
 }
 
 class KonamiGVHandler final : public MachineHandler
@@ -276,6 +289,374 @@ private:
   std::optional<NamcoSystem10::MemMLoadedContent> m_memm_content;
 };
 
+class KonamiTwinkleHandler final : public MachineHandler
+{
+public:
+  VideoTimingStandard GetVideoTiming() const override { return VideoTimingStandard::NTSCDerived; }
+
+  bool Preflight(const BootContext& context, Error* error) override
+  {
+    if (!context.game_definition)
+    {
+      Error::SetStringView(error, "Missing Konami Twinkle game definition.");
+      return false;
+    }
+
+    m_bios = KonamiTwinkle::LoadBIOS(context.archive_path.c_str(), *context.game_definition, error);
+    if (!m_bios.has_value())
+      return false;
+
+    m_content = KonamiTwinkle::LoadContent(context.archive_path.c_str(), *context.game_definition, error);
+    return m_content.has_value();
+  }
+
+  std::optional<u32> GetRAMSizeOverride() const override { return Bus::RAM_4MB_SIZE; }
+
+  // The main board has a CXD8561Q GPU with 2 MiB of VRAM.
+  void PrepareSharedHardware() const override { GPU::SetCXD8561QMode(true); }
+
+  bool Initialize(const BootContext& context, Error* error) override
+  {
+    if (!m_bios.has_value() || !m_content.has_value())
+    {
+      Error::SetStringView(error, "Invalid Konami Twinkle boot content.");
+      return false;
+    }
+
+    return KonamiTwinkle::Initialize(*m_bios, *m_content, GetContextPersistenceDirectory(context), error);
+  }
+
+  bool SupportsSaveStates(const Database::GameDefinition& game) const override { return true; }
+
+  u32 GetStateVersion() const override { return 1; }
+
+  // Version 74 added the RF5C400 RAM below the wave RAM, which the sound CPU only fills at boot. An older state would
+  // resume with the coin and system voices silent.
+  u32 GetOldestLoadableSaveStateVersion() const override { return 74; }
+
+  // The RF5C400 mix already runs close to full scale (8th Style gameplay about -13 dBFS RMS with peaks over it), so
+  // a boost only drives the host limiter.
+  s32 GetHostOutputGainDB() const override { return 0; }
+
+  void GetNVRAMComponents(std::vector<SaveState::NVRAMComponent>* components) const override
+  {
+    KonamiTwinkle::GetNVRAMComponents(components);
+  }
+
+  bool CanSaveState(Error* error) const override { return KonamiTwinkle::CanSaveState(error); }
+
+  bool CanLoadState(Error* error) const override { return KonamiTwinkle::CanLoadState(error); }
+
+  size_t GetExtraStateSize() const override { return KonamiTwinkle::GetExtraStateSize(); }
+
+  bool DoState(StateWrapper& sw) override { return KonamiTwinkle::DoState(sw); }
+
+  const BIOS::Image* GetBIOSImageForSystemIdentity() const override
+  {
+    return m_bios.has_value() ? &m_bios.value() : nullptr;
+  }
+
+private:
+  std::optional<BIOS::Image> m_bios;
+  std::optional<KonamiTwinkle::LoadedContent> m_content;
+};
+
+class KonamiSystem573Handler final : public MachineHandler
+{
+public:
+  VideoTimingStandard GetVideoTiming() const override { return VideoTimingStandard::NTSCDerived; }
+
+  bool Preflight(const BootContext& context, Error* error) override
+  {
+    if (!context.game_definition || !context.firmware_definition)
+    {
+      Error::SetStringView(error, "Missing Konami System 573 game or firmware definition.");
+      return false;
+    }
+
+    m_bios_variant = "std";
+    for (const Database::Property& property : context.game_definition->properties)
+    {
+      if (property.name == "biosVariant")
+      {
+        m_bios_variant = property.value;
+        break;
+      }
+    }
+
+    const std::string firmware_archive_path =
+      Path::Combine(EmuFolders::Bios, context.firmware_definition->archive_name);
+    m_bios = KonamiSystem573::LoadFirmwareBIOS(firmware_archive_path.c_str(), *context.firmware_definition,
+                                                m_bios_variant, error);
+    if (!m_bios.has_value())
+      return false;
+
+    m_h8_response = KonamiSystem573::LoadH8Response(firmware_archive_path.c_str(), *context.firmware_definition,
+                                                    m_bios_variant, error);
+    if (!m_h8_response.has_value())
+      return false;
+
+    m_storage = KonamiSystem573::LoadStorageContent(context.archive_path.c_str(), *context.game_definition, error);
+    if (!m_storage.has_value())
+      return false;
+
+    m_peripherals = KonamiSystem573::LoadPeripherals(context.archive_path, EmuFolders::Bios, *context.game_definition,
+                                                     *context.system_definition, error);
+    if (!m_peripherals.has_value())
+      return false;
+
+    KonamiSystem573::LogSetContent(*m_storage, *m_peripherals);
+
+    // Installation uses either the runtime CD or a separate install disc, with the install cassette where present.
+    // Upgrade kits use the game cassette after the base software has been installed from the runtime CD. Conversion
+    // kits install with the game cassette, then check the converted game's (install) cassette from the flash.
+    // Disc = auto selects the cassette and startup device from the installed revision; runtime/install use the settings.
+    std::string_view disc_role = "runtime";
+    bool automatic = false;
+    KonamiSystem573::PendingInstall pending = KonamiSystem573::PendingInstall::None;
+    const bool has_install_disc = (Database::GetMediaByRole(*context.game_definition, "install") != nullptr);
+    const bool has_install_cassette = (m_storage->install_cassette.type != KonamiSystem573::SecurityDeviceType::None &&
+                                       !m_storage->install_cassette.image.empty());
+    const std::string disc_setting = Host::GetBaseStringSettingValue("ArcadeSystem573", "Disc", "auto");
+    if (StringUtil::EqualNoCase(disc_setting, "auto"))
+    {
+      automatic = has_install_disc || has_install_cassette;
+      if (automatic)
+      {
+        const Database::MediaDefinition* const installer_media =
+          Database::GetMediaByRole(*context.game_definition, has_install_disc ? "install" : "runtime");
+        const std::string installer_disc_path =
+          installer_media ?
+            Database::GetCompanionMediaPath(context.archive_path, *context.game_definition, *installer_media) :
+            std::string();
+        const std::optional<KonamiSystem573::PendingInstall> install = KonamiSystem573::GetPendingInstall(
+          *context.game_definition, *m_storage, GetContextPersistenceDirectory(context), installer_disc_path, error);
+        if (!install.has_value())
+          return false;
+
+        pending = *install;
+        if (pending == KonamiSystem573::PendingInstall::ConversionCheck)
+        {
+          INFO_LOG("System 573 set '{}' has an unverified conversion; starting it with the converted game's cassette.",
+                   context.canonical_game_id);
+          Host::AddOSDMessage("The conversion is installed but not verified yet: starting it with the cassette of the "
+                              "game it converts. Start the game again once it asks for its own cassette.",
+                              Host::OSD_INFO_DURATION);
+        }
+        else if (pending != KonamiSystem573::PendingInstall::None)
+        {
+          if (has_install_disc && pending != KonamiSystem573::PendingInstall::BaseSoftware)
+            disc_role = "install";
+          INFO_LOG("System 573 set '{}' is not installed; starting the installer on its {} disc.",
+                   context.canonical_game_id, disc_role);
+          Host::AddOSDMessage("The game is not installed yet: starting its installer. Start the game again once the "
+                              "installer has finished.",
+                              Host::OSD_INFO_DURATION);
+        }
+      }
+    }
+    else if (StringUtil::EqualNoCase(disc_setting, "install"))
+    {
+      if (!has_install_disc)
+      {
+        Error::SetStringFmt(error, "System 573 set '{}' has no install disc.", context.canonical_game_id);
+        return false;
+      }
+      disc_role = "install";
+    }
+    else if (!StringUtil::EqualNoCase(disc_setting, "runtime"))
+    {
+      Error::SetStringFmt(error, "Unknown System 573 disc selection '{}' (expected 'auto', 'runtime' or 'install').",
+                          disc_setting);
+      return false;
+    }
+
+    // The connector takes one cassette. Playing uses the game's own; installing from CD needs the install one.
+    m_inserted_cassette = KonamiSystem573::InsertedCassette::Game;
+    m_startup_device = KonamiSystem573::StartupDevice::Flash;
+    if (automatic)
+    {
+      if (pending == KonamiSystem573::PendingInstall::ConversionCheck)
+      {
+        if (has_install_cassette)
+          m_inserted_cassette = KonamiSystem573::InsertedCassette::Install;
+      }
+      else if (pending != KonamiSystem573::PendingInstall::None)
+      {
+        m_startup_device = KonamiSystem573::StartupDevice::CDROM;
+        if (has_install_cassette && pending != KonamiSystem573::PendingInstall::Kit &&
+            pending != KonamiSystem573::PendingInstall::Conversion)
+        {
+          m_inserted_cassette = KonamiSystem573::InsertedCassette::Install;
+        }
+      }
+    }
+    else
+    {
+      const std::string cassette_setting = Host::GetBaseStringSettingValue("ArcadeSystem573", "Cassette", "game");
+      if (StringUtil::EqualNoCase(cassette_setting, "install"))
+      {
+        if (!has_install_cassette)
+        {
+          Error::SetStringFmt(error, "System 573 set '{}' has no install cassette.", context.canonical_game_id);
+          return false;
+        }
+        m_inserted_cassette = KonamiSystem573::InsertedCassette::Install;
+      }
+      else if (!StringUtil::EqualNoCase(cassette_setting, "game"))
+      {
+        Error::SetStringFmt(error, "Unknown System 573 cassette selection '{}' (expected 'game' or 'install').",
+                            cassette_setting);
+        return false;
+      }
+
+      // DIP switch 4: a flash that fails its checksum asks for it to be set to the CD-ROM drive before reinstalling.
+      const std::string startup_setting =
+        Host::GetBaseStringSettingValue("ArcadeSystem573", "StartupDevice", "flash");
+      if (StringUtil::EqualNoCase(startup_setting, "cdrom"))
+      {
+        m_startup_device = KonamiSystem573::StartupDevice::CDROM;
+      }
+      else if (!StringUtil::EqualNoCase(startup_setting, "flash"))
+      {
+        Error::SetStringFmt(error, "Unknown System 573 startup device '{}' (expected 'flash' or 'cdrom').",
+                            startup_setting);
+        return false;
+      }
+    }
+
+    m_media.reset();
+    const Database::MediaDefinition* const disc_media =
+      Database::GetMediaByRole(*context.game_definition, disc_role);
+
+    if (disc_media)
+    {
+      if (disc_media->type != Database::MediaType::CHDCDROM)
+      {
+        Error::SetStringFmt(error, "System 573 {} media '{}' is not a CHD CD-ROM.", disc_role,
+                            disc_media->name);
+        return false;
+      }
+
+      const std::string media_path =
+        Database::GetCompanionMediaPath(context.archive_path, *context.game_definition, *disc_media);
+
+      if (!FileSystem::FileExists(media_path.c_str()))
+      {
+        if (disc_media->required)
+        {
+          Error::SetStringFmt(error, "System 573 {} CD for '{}' was not found:\n{}", disc_role,
+                              context.canonical_game_id, media_path);
+          return false;
+        }
+      }
+      else
+      {
+        std::unique_ptr<CDImage> media = CDImage::Open(media_path.c_str(), false, error);
+        if (!media)
+          return false;
+
+        if (!disc_media->sha1.empty())
+        {
+          std::array<u8, SHA1Digest::DIGEST_SIZE> digest{};
+          if (!CDImage::GetCHDImageSHA1(media_path.c_str(), &digest, error))
+            return false;
+
+          const std::string digest_string = SHA1Digest::DigestToString(digest);
+          if (!StringUtil::EqualNoCase(digest_string, disc_media->sha1))
+          {
+            Error::SetStringFmt(error, "System 573 {} CD '{}' SHA-1 mismatch.\nGot: {}\nExpected: {}",
+                                disc_role, media_path, digest_string, disc_media->sha1);
+            return false;
+          }
+        }
+
+        m_media = std::move(media);
+        VERBOSE_LOG("KonamiSystem573.Content {}_cd canonical_set='{}' path='{}' sha1='{}'", disc_role,
+                    context.canonical_game_id, media_path, disc_media->sha1);
+      }
+    }
+
+    return true;
+  }
+
+  std::optional<u32> GetRAMSizeOverride() const override { return Bus::RAM_4MB_SIZE; }
+
+  void PrepareSharedHardware() const override { GPU::SetCXD8561QMode(true); }
+
+  bool Initialize(const BootContext& context, Error* error) override
+  {
+    if (!m_bios.has_value() || !m_h8_response.has_value() || !m_storage.has_value() || !m_peripherals.has_value())
+    {
+      Error::SetStringView(error, "Invalid Konami System 573 boot content.");
+      return false;
+    }
+
+    if (!KonamiSystem573::Initialize(*m_bios, *m_h8_response, std::move(*m_storage), std::move(*m_peripherals),
+                                     std::move(m_media), GetContextPersistenceDirectory(context), m_inserted_cassette,
+                                     m_startup_device, error))
+    {
+      if (error && error->GetDescription().empty())
+        Error::SetStringView(error, "Failed to initialize the Konami System 573 base runtime.");
+      return false;
+    }
+
+    // Installing runs from the CD-ROM or with the install cassette, and writes the flash a state is matched against.
+    KonamiSystem573::SetInstallSession(m_startup_device == KonamiSystem573::StartupDevice::CDROM ||
+                                       m_inserted_cassette == KonamiSystem573::InsertedCassette::Install);
+
+    VERBOSE_LOG("KonamiSystem573.Loader dispatch_ready canonical_set='{}' profile='{}' bios_variant='{}'",
+                context.canonical_game_id, context.game_definition->hardware_profile, m_bios_variant);
+    return true;
+  }
+
+  bool SupportsSaveStates(const Database::GameDefinition& game) const override { return true; }
+
+  u32 GetStateVersion() const override { return 1; }
+
+  // Version 73 is also the System 12 settings DAC format, without the per-block MDEC state that intermediate rhythm
+  // development builds wrote in their System 573 version 73 states, so the two cannot be told apart.
+  u32 GetOldestLoadableSaveStateVersion() const override { return 74; }
+
+  void GetNVRAMComponents(std::vector<SaveState::NVRAMComponent>* components) const override
+  {
+    KonamiSystem573::GetNVRAMComponents(components);
+  }
+
+  std::string GetRemovableMediaName(std::string_view nvram_id) const override
+  {
+    return KonamiSystem573::GetMemoryCardName(nvram_id);
+  }
+
+  bool CanSaveState(Error* error) const override { return KonamiSystem573::CanSaveState(error); }
+
+  bool CanLoadState(Error* error) const override { return KonamiSystem573::CanLoadState(error); }
+
+  bool IsSaveReadinessPending(std::string* message) const override
+  {
+    return KonamiSystem573::IsSaveReadinessPending(message);
+  }
+
+  size_t GetExtraStateSize() const override { return KonamiSystem573::GetExtraStateSize(); }
+
+  bool DoState(StateWrapper& sw) override { return KonamiSystem573::DoState(sw); }
+
+  const BIOS::Image* GetBIOSImageForSystemIdentity() const override
+  {
+    return m_bios.has_value() ? &m_bios.value() : nullptr;
+  }
+
+private:
+  std::string m_bios_variant;
+  std::optional<BIOS::Image> m_bios;
+  std::optional<KonamiSystem573::H8Response> m_h8_response;
+  std::optional<KonamiSystem573::LoadedStorage> m_storage;
+  std::optional<KonamiSystem573::SetPeripherals> m_peripherals;
+  KonamiSystem573::InsertedCassette m_inserted_cassette = KonamiSystem573::InsertedCassette::Game;
+  KonamiSystem573::StartupDevice m_startup_device = KonamiSystem573::StartupDevice::Flash;
+  std::unique_ptr<CDImage> m_media;
+};
+
 class NamcoSystem11Handler final : public MachineHandler
 {
 public:
@@ -404,10 +785,7 @@ public:
     return true;
   }
 
-  bool SupportsSaveStates(const Database::GameDefinition& game) const override
-  {
-    return NamcoSystem12::SupportsSaveStates(game);
-  }
+  bool SupportsSaveStates(const Database::GameDefinition& game) const override { return true; }
 
   u32 GetStateVersion() const override { return 1; }
 
@@ -417,6 +795,7 @@ public:
   }
 
   bool CanSaveState(Error* error) const override { return NamcoSystem12::CanSaveState(error); }
+  bool CanLoadState(Error* error) const override { return NamcoSystem12::CanLoadState(error); }
   bool IsSaveReadinessPending(std::string* message) const override
   {
     return NamcoSystem12::IsSaveReadinessPending(message);
@@ -681,11 +1060,8 @@ public:
     return m_bios.has_value() ? &m_bios.value() : nullptr;
   }
 
-  bool SupportsSaveStates(const Database::GameDefinition& game) const override
-  {
-    // The communication board (coh3002t_comm) is an active network configuration.
-    return game.hardware_profile != "coh3002t_comm";
-  }
+  // The communication board (coh3002t_comm) is refused at save and load time while System Link attaches it.
+  bool SupportsSaveStates(const Database::GameDefinition& game) const override { return true; }
 
   u32 GetStateVersion() const override { return 1; }
 
@@ -695,6 +1071,7 @@ public:
   }
 
   bool CanSaveState(Error* error) const override { return SonyZN::CanSaveState(error); }
+  bool CanLoadState(Error* error) const override { return SonyZN::CanLoadState(error); }
 
   bool DoState(StateWrapper& sw) override { return SonyZN::DoState(sw); }
 
@@ -1260,11 +1637,8 @@ public:
     return m_bios.has_value() ? &m_bios.value() : nullptr;
   }
 
-  bool SupportsSaveStates(const Database::GameDefinition& game) const override
-  {
-    // The GR2 link board (coh1002ml) is an active network configuration.
-    return game.hardware_profile != "coh1002ml";
-  }
+  // The GR2 link board (coh1002ml) is refused at save and load time while System Link attaches it.
+  bool SupportsSaveStates(const Database::GameDefinition& game) const override { return true; }
 
   u32 GetStateVersion() const override { return 1; }
 
@@ -1274,6 +1648,9 @@ public:
   {
     SonyZN::GetNVRAMComponents(components);
   }
+
+  bool CanSaveState(Error* error) const override { return SonyZN::CanSaveState(error); }
+  bool CanLoadState(Error* error) const override { return SonyZN::CanLoadState(error); }
 
   bool DoState(StateWrapper& sw) override { return SonyZN::DoState(sw); }
 
@@ -1447,7 +1824,7 @@ private:
 } // namespace
 
 BootContext BuildBootContext(std::string_view archive_path, const Database::GameDefinition& game,
-                             const Database::SystemDefinition& system, std::string_view data_root)
+                             const Database::SystemDefinition& system, std::string_view nvram_root)
 {
   BootContext context;
   context.canonical_game_id = game.id;
@@ -1460,14 +1837,14 @@ BootContext BuildBootContext(std::string_view archive_path, const Database::Game
   context.firmware_definition = Database::ResolveFirmwareProfile(system);
   context.region = game.region;
   context.display = &game.display;
-  context.data_root.assign(data_root);
+  context.nvram_root.assign(nvram_root);
 
   return context;
 }
 
-std::string GetPersistentStorageDirectory(std::string_view data_root, std::string_view canonical_game_id)
+std::string GetPersistentStorageDirectory(std::string_view nvram_root, std::string_view canonical_game_id)
 {
-  return Path::Combine(Path::Combine(data_root, "nvram"), canonical_game_id);
+  return Path::Combine(nvram_root, canonical_game_id);
 }
 
 std::unique_ptr<MachineHandler> CreateMachineHandler(std::string_view id)
@@ -1478,6 +1855,10 @@ std::unique_ptr<MachineHandler> CreateMachineHandler(std::string_view id)
     return std::make_unique<KonamiGQHandler>();
   if (id == "namco_system10")
     return std::make_unique<NamcoSystem10Handler>();
+  if (id == "konami_twinkle")
+    return std::make_unique<KonamiTwinkleHandler>();
+  if (id == "konami_system573")
+    return std::make_unique<KonamiSystem573Handler>();
   if (id == "namco_system11")
     return std::make_unique<NamcoSystem11Handler>();
   if (id == "namco_system12")

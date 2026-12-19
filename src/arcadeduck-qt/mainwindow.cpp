@@ -10,6 +10,7 @@
 #include "autoupdaterdialog.h"
 #include "cheatmanagerwindow.h"
 #include "coverdownloaddialog.h"
+#include "datexportdialog.h"
 #include "debuggerwindow.h"
 #include "displaywidget.h"
 #include "gamelistmodel.h"
@@ -26,6 +27,7 @@
 #include "core/achievements.h"
 #include "core/arcade/arcade_database.h"
 #include "core/arcade/devices/jvs/namco_cyberlead.h"
+#include "core/arcade/systems/konami/system573/konami_system573.h"
 #include "core/arcade/arcade_machine_handler.h"
 #include "core/arcade/arcade_rom_loader.h"
 #include "core/arcade/arcade_save_state.h"
@@ -130,22 +132,36 @@ bool CopyCyberLeadLEDFrameSnapshot(std::span<u8> pixels);
 u64 GetCyberLeadLEDSnapshotVersion();
 }
 
-class CyberLeadLEDWindow final : public QWidget
+class CabinetLEDWindow final : public QWidget
 {
 public:
-  CyberLeadLEDWindow()
+  explicit CabinetLEDWindow(bool punch) : m_punch(punch)
   {
-    setWindowTitle(QStringLiteral("Cyber Lead LED"));
+    setWindowTitle(punch ? QStringLiteral("Punch Mania LED") : QStringLiteral("Cyber Lead LED"));
     setAttribute(Qt::WA_OpaquePaintEvent, true);
-    setMinimumSize(288, 48);
+    setMinimumSize(punch ? 192 : 288, 48);
 
     m_refresh_timer.setInterval(16);
     connect(&m_refresh_timer, &QTimer::timeout, this, [this]() {
-      if (ImGuiManager::GetCyberLeadLEDSnapshotVersion() != m_panel_version)
+      if (m_punch)
+      {
+        const auto pixels = KonamiSystem573::GetPunchMatrixSnapshot();
+        if (pixels != m_punch_pixels)
+        {
+          m_punch_pixels = pixels;
+          m_panel = QPixmap();
+          update();
+        }
+      }
+      else if (ImGuiManager::GetCyberLeadLEDSnapshotVersion() != m_panel_version)
+      {
         update();
+      }
     });
     m_refresh_timer.start();
   }
+
+  bool isPunchMatrix() const { return m_punch; }
 
   void setPanelSize(u8 size)
   {
@@ -187,8 +203,8 @@ protected:
     Q_UNUSED(event);
 
     // The panel is only redrawn when the LED frame, window size or colour changes.
-    const u64 version = ImGuiManager::GetCyberLeadLEDSnapshotVersion();
-    const u8 color = std::min<u8>(g_settings.arcade_namco_system12_cyber_lead_led_color, 8);
+    const u64 version = m_punch ? 0 : ImGuiManager::GetCyberLeadLEDSnapshotVersion();
+    const u8 color = m_punch ? 0 : std::min<u8>(g_settings.arcade_namco_system12_cyber_lead_led_color, 8);
     const qreal dpr = devicePixelRatioF();
     if (m_panel.isNull() || version != m_panel_version || color != m_panel_color || size() != m_panel_size_px ||
         dpr != m_panel.devicePixelRatio())
@@ -213,18 +229,26 @@ private:
     painter.fillRect(rect(), Qt::black);
     painter.setRenderHint(QPainter::Antialiasing, true);
 
-    static constexpr u32 WIDTH = 96;
+    const u32 WIDTH = m_punch ? 64 : 96;
     static constexpr u32 HEIGHT = 16;
-    std::array<u8, WIDTH * HEIGHT> pixels{};
-    if (!ImGuiManager::CopyCyberLeadLEDFrameSnapshot(std::span<u8>(pixels.data(), pixels.size())))
+    std::array<u8, 96 * HEIGHT> pixels{};
+    if (m_punch)
+    {
+      if (!m_punch_pixels)
+        return;
+      std::copy(m_punch_pixels->begin(), m_punch_pixels->end(), pixels.begin());
+    }
+    else if (!ImGuiManager::CopyCyberLeadLEDFrameSnapshot(std::span<u8>(pixels.data(), pixels.size())))
+    {
       return;
+    }
 
-    const int grid_width = std::max(width(), 1);
+    const int grid_width = m_punch ? std::max(1, std::min(width(), height() * 4)) : std::max(width(), 1);
     const int grid_height = std::max(
       static_cast<int>(std::lround((static_cast<double>(grid_width) * static_cast<double>(HEIGHT)) /
                                    static_cast<double>(WIDTH))),
       1);
-    const int grid_x = 0;
+    const int grid_x = (width() - grid_width) / 2;
     const int grid_y = (height() - grid_height) / 2;
     const qreal nominal_cell =
       std::max<qreal>(1.0, static_cast<qreal>(grid_width) / static_cast<qreal>(WIDTH));
@@ -242,7 +266,10 @@ private:
       {{QColor(12, 5, 20), QColor(52, 12, 96), QColor(120, 24, 208), QColor(200, 80, 255)}},
       {{QColor(12, 12, 12), QColor(72, 72, 72), QColor(176, 176, 176), QColor(255, 255, 255)}},
     }};
-    const auto& colors = COLOR_PALETTES[color];
+    static const std::array<QColor, 4> PUNCH_COLORS = {{
+      QColor(28, 22, 18), QColor(255, 40, 24), QColor(32, 230, 48), QColor(255, 140, 20),
+    }};
+    const auto& colors = m_punch ? PUNCH_COLORS : COLOR_PALETTES[color];
 
     painter.setPen(Qt::NoPen);
     for (u32 y = 0; y < HEIGHT; y++)
@@ -259,6 +286,13 @@ private:
         const qreal radius = dot_size * 0.2;
 
         painter.setBrush(colors[pixels[(y * WIDTH) + x] & 3]);
+        if (m_punch)
+        {
+          const qreal pitch = static_cast<qreal>(grid_width) / WIDTH;
+          painter.drawEllipse(QPointF(grid_x + (x + 0.5) * pitch, grid_y + (y + 0.5) * pitch),
+                              pitch * 0.36, pitch * 0.36);
+          continue;
+        }
         painter.drawRoundedRect(QRectF(static_cast<qreal>(cell_left), static_cast<qreal>(cell_top),
                                        static_cast<qreal>(dot_right - cell_left),
                                        static_cast<qreal>(dot_bottom - cell_top)),
@@ -274,7 +308,8 @@ private:
       QSize(768, 128),
       QSize(960, 160),
     };
-    return WINDOW_SIZES[std::clamp<u8>(m_panel_size, 1, 3) - 1];
+    const QSize size = WINDOW_SIZES[std::clamp<u8>(m_panel_size, 1, 3) - 1];
+    return m_punch ? QSize(size.height() * 4, size.height()) : size;
   }
 
   QScreen* resolveTargetScreen(QScreen* fallback_screen) const
@@ -310,6 +345,8 @@ private:
     move(available.center() - QPoint(width() / 2, height() / 2));
   }
 
+  const bool m_punch;
+  std::optional<KonamiSystem573::PunchMatrixPixels> m_punch_pixels;
   QTimer m_refresh_timer;
   QPixmap m_panel;
   QSize m_panel_size_px;
@@ -431,6 +468,11 @@ static const Arcade::Database::GameDefinition* GetArcadeGameForEntry(const GameL
   if (const Arcade::Database::GameDefinition* game = Arcade::Database::GetGame(entry->serial))
     return game;
   return Arcade::Database::IdentifyGamePath(entry->path);
+}
+
+static std::string GetGameListBootID(const GameList::Entry* entry)
+{
+  return entry->is_virtual_arcade_clone ? entry->serial : std::string();
 }
 
 static bool IsCyberLeadGame(std::string_view serial)
@@ -901,48 +943,55 @@ void MainWindow::setBezelAspectRatioLockForGame(std::string_view game_serial, bo
   setBezelAspectRatioLockEnabled(enabled);
 }
 
-void MainWindow::updateCyberLeadLEDWindow()
+void MainWindow::updateCabinetLEDWindow()
 {
-  const bool want_window =
-    s_system_valid &&
-    g_settings.arcade_namco_system12_cyber_lead_led_mode == 3 &&
-    Arcade::JVS::NamcoCyberLead::IsLEDHardwareActive() &&
-    IsCyberLeadGame(s_current_game_serial.toStdString());
+  const bool punch = KonamiSystem573::IsPunchMatrixGame(s_current_game_serial.toStdString());
+  const bool want_window = s_system_valid &&
+    (punch ? g_settings.arcade_punch_matrix_mode == 3 :
+             (g_settings.arcade_namco_system12_cyber_lead_led_mode == 3 &&
+              Arcade::JVS::NamcoCyberLead::IsLEDHardwareActive() &&
+              IsCyberLeadGame(s_current_game_serial.toStdString())));
+
+  if (m_cabinet_led_window && m_cabinet_led_window->isPunchMatrix() != punch)
+    destroyCabinetLEDWindow();
 
   if (!want_window)
   {
-    destroyCyberLeadLEDWindow();
+    destroyCabinetLEDWindow();
     return;
   }
 
-  const bool created = (m_cyber_lead_led_window == nullptr);
+  const bool created = (m_cabinet_led_window == nullptr);
   if (created)
   {
-    m_cyber_lead_led_window = new CyberLeadLEDWindow();
-    m_cyber_lead_led_window->setWindowIcon(windowIcon());
+    m_cabinet_led_window = new CabinetLEDWindow(punch);
+    m_cabinet_led_window->setWindowIcon(windowIcon());
   }
 
   QScreen* const fallback_screen = getDisplayContainer() ? getDisplayContainer()->screen() : screen();
-  m_cyber_lead_led_window->setPanelSize(g_settings.arcade_namco_system12_cyber_lead_led_size);
-  m_cyber_lead_led_window->setTargetScreen(
-    QString::fromStdString(g_settings.arcade_namco_system12_cyber_lead_led_monitor), fallback_screen);
-  m_cyber_lead_led_window->setBorderlessFullscreen(
-    g_settings.arcade_namco_system12_cyber_lead_led_borderless_fullscreen, fallback_screen);
+  m_cabinet_led_window->setPanelSize(punch ? g_settings.arcade_punch_matrix_size :
+                                                g_settings.arcade_namco_system12_cyber_lead_led_size);
+  m_cabinet_led_window->setTargetScreen(
+    QString::fromStdString(punch ? g_settings.arcade_punch_matrix_monitor :
+                                  g_settings.arcade_namco_system12_cyber_lead_led_monitor), fallback_screen);
+  m_cabinet_led_window->setBorderlessFullscreen(
+    punch ? g_settings.arcade_punch_matrix_borderless_fullscreen :
+            g_settings.arcade_namco_system12_cyber_lead_led_borderless_fullscreen, fallback_screen);
 
   if (created)
-    m_cyber_lead_led_window->show();
+    m_cabinet_led_window->show();
   else
-    m_cyber_lead_led_window->update();
+    m_cabinet_led_window->update();
 }
 
-void MainWindow::destroyCyberLeadLEDWindow()
+void MainWindow::destroyCabinetLEDWindow()
 {
-  if (!m_cyber_lead_led_window)
+  if (!m_cabinet_led_window)
     return;
 
-  m_cyber_lead_led_window->close();
-  m_cyber_lead_led_window->deleteLater();
-  m_cyber_lead_led_window = nullptr;
+  m_cabinet_led_window->close();
+  m_cabinet_led_window->deleteLater();
+  m_cabinet_led_window = nullptr;
 }
 
 void MainWindow::applyBezelAspectRatioToCurrentWindow()
@@ -1009,7 +1058,7 @@ void MainWindow::onSystemStarted()
   updateStatusBarWidgetVisibility();
   updateDisplayWidgetCursor();
   setBezelAspectRatioLockEnabled(g_settings.display_bezel_enabled && !g_settings.display_bezel_path.empty());
-  updateCyberLeadLEDWindow();
+  updateCabinetLEDWindow();
 }
 
 void MainWindow::onSystemPaused()
@@ -1056,7 +1105,7 @@ void MainWindow::onSystemDestroyed()
   s_system_valid = false;
   s_system_paused = false;
   setBezelAspectRatioLockEnabled(false);
-  destroyCyberLeadLEDWindow();
+  destroyCabinetLEDWindow();
 
   // If we're closing or in batch mode, quit the whole application now.
   if (m_is_closing || QtHost::InBatchMode())
@@ -1073,7 +1122,7 @@ void MainWindow::onSystemDestroyed()
     switchToGameListView();
 
   // reload played time
-  if (m_game_list_widget->isShowingGameList())
+  if (m_game_list_widget->isShowingGameList() || m_game_list_widget->isShowingGameTree())
     m_game_list_widget->refresh(false);
 }
 
@@ -1088,7 +1137,7 @@ void MainWindow::onRunningGameChanged(const QString& filename, const QString& ga
   if (s_system_valid)
   {
     setBezelAspectRatioLockEnabled(g_settings.display_bezel_enabled && !g_settings.display_bezel_path.empty());
-    updateCyberLeadLEDWindow();
+    updateCabinetLEDWindow();
   }
 }
 
@@ -1244,7 +1293,7 @@ void MainWindow::destroySubWindows()
   QtUtils::CloseAndDeleteWindow(m_cheat_manager_window);
   QtUtils::CloseAndDeleteWindow(m_controller_settings_window);
   QtUtils::CloseAndDeleteWindow(m_settings_window);
-  destroyCyberLeadLEDWindow();
+  destroyCabinetLEDWindow();
 
   SettingsWindow::closeGamePropertiesDialogs();
 
@@ -1307,14 +1356,15 @@ void MainWindow::populateGameListContextMenu(const GameList::Entry* entry, QWidg
           if (!supports_save_states)
             ShowSaveStateUnsupportedMessage(parent_window);
           else
-            startFile(entry->path, std::move(path));
+            startFile(entry->path, std::move(path), GetGameListBootID(entry));
         });
       }
 
       if (Arcade::Database::GetGame(entry->serial))
       {
-        AddArcadeSaveStateEntries(parent_window, entry->serial, load_state_menu,
-                                  [this, entry](std::string path) { startFile(entry->path, std::move(path)); });
+        AddArcadeSaveStateEntries(parent_window, entry->serial, load_state_menu, [this, entry](std::string path) {
+          startFile(entry->path, std::move(path), GetGameListBootID(entry));
+        });
         load_state_menu->setEnabled(!load_state_menu->isEmpty());
       }
     }
@@ -1552,9 +1602,9 @@ std::optional<bool> MainWindow::promptForResumeState(const std::string& save_sta
   return std::nullopt;
 }
 
-void MainWindow::startFile(std::string path, std::optional<std::string> save_path)
+void MainWindow::startFile(std::string path, std::optional<std::string> save_path, std::string arcade_game_id)
 {
-  std::shared_ptr<SystemBootParameters> params = getSystemBootParameters(std::move(path));
+  std::shared_ptr<SystemBootParameters> params = getSystemBootParameters(std::move(path), std::move(arcade_game_id));
   if (save_path.has_value())
     params->save_state = std::move(save_path.value());
 
@@ -1662,6 +1712,12 @@ void MainWindow::onViewGameGridActionTriggered()
   m_game_list_widget->showGameGrid();
 }
 
+void MainWindow::onViewGameTreeActionTriggered()
+{
+  switchToGameListView();
+  m_game_list_widget->showGameTree();
+}
+
 void MainWindow::onViewSystemDisplayTriggered()
 {
   if (m_display_created)
@@ -1730,7 +1786,7 @@ void MainWindow::onGameListSelectionChanged()
   updateResumeAction();
 }
 
-std::string MainWindow::getSelectedEntryResumeStatePath(std::string* game_path) const
+std::string MainWindow::getSelectedEntryResumeStatePath(std::string* game_path, std::string* arcade_game_id) const
 {
   if (!m_game_list_widget)
     return {};
@@ -1746,6 +1802,8 @@ std::string MainWindow::getSelectedEntryResumeStatePath(std::string* game_path) 
 
   if (game_path)
     *game_path = entry->path;
+  if (arcade_game_id)
+    *arcade_game_id = GetGameListBootID(entry);
   return path;
 }
 
@@ -1765,6 +1823,8 @@ void MainWindow::onGameListEntryActivated()
   if (!entry || s_system_valid)
     return;
 
+  const GameList::Entry selected = *entry;
+  entry = &selected;
   std::optional<std::string> save_path;
   if (!entry->serial.empty() && ArcadeGameSupportsSaveStates(GetArcadeGameForEntry(entry)))
   {
@@ -1780,17 +1840,18 @@ void MainWindow::onGameListEntryActivated()
   }
 
   // only resume if the option is enabled, and we have one for this game
-  startFile(entry->path, std::move(save_path));
+  startFile(entry->path, std::move(save_path), GetGameListBootID(entry));
 }
 
 void MainWindow::onGameListEntryContextMenuRequested(const QPoint& point)
 {
   auto lock = GameList::GetLock();
   const GameList::Entry* entry = m_game_list_widget->getSelectedEntry();
+  const std::optional<GameList::Entry> selected = entry ? std::optional<GameList::Entry>(*entry) : std::nullopt;
+  entry = selected ? &*selected : nullptr;
 
   QMenu menu;
 
-  // Hopefully this pointer doesn't disappear... it shouldn't.
   if (entry)
   {
     connect(menu.addAction(tr("Properties...")), &QAction::triggered, [entry]() {
@@ -1802,8 +1863,9 @@ void MainWindow::onGameListEntryContextMenuRequested(const QPoint& point)
       QtUtils::OpenURL(this, QUrl::fromLocalFile(fi.absolutePath()));
     });
 
-    connect(menu.addAction(tr("Set Cover Image...")), &QAction::triggered,
-            [this, entry]() { setGameListEntryCoverImage(entry); });
+    QAction* cover_action = menu.addAction(tr("Set Cover Image..."));
+    cover_action->setEnabled(!entry->is_virtual_arcade_clone);
+    connect(cover_action, &QAction::triggered, [this, entry]() { setGameListEntryCoverImage(entry); });
     connect(menu.addAction(tr("Set Bezel Image...")), &QAction::triggered,
             [this, entry]() { setGameListEntryBezelImage(entry); });
     connect(menu.addAction(tr("Clear Bezel Image")), &QAction::triggered,
@@ -1816,12 +1878,13 @@ void MainWindow::onGameListEntryContextMenuRequested(const QPoint& point)
       populateGameListContextMenu(entry, this, &menu);
       menu.addSeparator();
 
-      connect(menu.addAction(tr("Start")), &QAction::triggered,
-              [this, entry]() { g_emu_thread->bootSystem(getSystemBootParameters(entry->path)); });
+      connect(menu.addAction(tr("Start")), &QAction::triggered, [this, entry]() {
+        g_emu_thread->bootSystem(getSystemBootParameters(entry->path, GetGameListBootID(entry)));
+      });
 
       const Arcade::Database::GameDefinition* const parent_game = GetArcadeGameForEntry(entry);
       const Arcade::Database::GameDefinition* const archive_game = Arcade::Database::IdentifyGamePath(entry->path);
-      if (parent_game && archive_game && parent_game != archive_game)
+      if (!entry->is_virtual_arcade_clone && parent_game && archive_game && parent_game != archive_game)
       {
         WARNING_LOG("Arcade game-list identity mismatch for '{}': cached game '{}' differs from archive game '{}'.",
                     entry->path, parent_game->id, archive_game->id);
@@ -1912,7 +1975,8 @@ void MainWindow::onGameListEntryContextMenuRequested(const QPoint& point)
         connect(menu.addAction(tr("Start and Debug")), &QAction::triggered, [this, entry]() {
           m_open_debugger_on_start = true;
 
-          std::shared_ptr<SystemBootParameters> boot_params = getSystemBootParameters(entry->path);
+          std::shared_ptr<SystemBootParameters> boot_params =
+            getSystemBootParameters(entry->path, GetGameListBootID(entry));
           boot_params->override_start_paused = true;
           g_emu_thread->bootSystem(std::move(boot_params));
         });
@@ -1921,7 +1985,9 @@ void MainWindow::onGameListEntryContextMenuRequested(const QPoint& point)
 
     menu.addSeparator();
 
-    connect(menu.addAction(tr("Exclude From List")), &QAction::triggered,
+    QAction* exclude_action = menu.addAction(tr("Exclude From List"));
+    exclude_action->setEnabled(!entry->is_virtual_arcade_clone);
+    connect(exclude_action, &QAction::triggered,
             [this, entry]() { getSettingsWindow()->getGameListSettingsWidget()->addExcludedPath(entry->path); });
 
     connect(menu.addAction(tr("Reset Play Time")), &QAction::triggered,
@@ -2510,14 +2576,15 @@ void MainWindow::connectSignals()
     // The core validates the state after the normal boot; a refused state leaves the booted game running and
     // reports the actual reason.
     std::string game_path;
-    std::string resume_path = getSelectedEntryResumeStatePath(&game_path);
+    std::string arcade_game_id;
+    std::string resume_path = getSelectedEntryResumeStatePath(&game_path, &arcade_game_id);
     if (s_system_valid || resume_path.empty())
     {
       updateResumeAction();
       return;
     }
 
-    startFile(std::move(game_path), std::move(resume_path));
+    startFile(std::move(game_path), std::move(resume_path), std::move(arcade_game_id));
   });
   connect(m_ui.menuLoadState, &QMenu::aboutToShow, this, &MainWindow::onLoadStateMenuAboutToShow);
   connect(m_ui.menuSaveState, &QMenu::aboutToShow, this, &MainWindow::onSaveStateMenuAboutToShow);
@@ -2577,6 +2644,7 @@ void MainWindow::connectSignals()
   connect(m_ui.actionViewStatusBar, &QAction::toggled, this, &MainWindow::onViewStatusBarActionToggled);
   connect(m_ui.actionViewGameList, &QAction::triggered, this, &MainWindow::onViewGameListActionTriggered);
   connect(m_ui.actionViewGameGrid, &QAction::triggered, this, &MainWindow::onViewGameGridActionTriggered);
+  connect(m_ui.actionViewGameTree, &QAction::triggered, this, &MainWindow::onViewGameTreeActionTriggered);
   connect(m_ui.actionViewSystemDisplay, &QAction::triggered, this, &MainWindow::onViewSystemDisplayTriggered);
   connect(m_ui.actionViewGameProperties, &QAction::triggered, this, &MainWindow::onViewGamePropertiesActionTriggered);
   connect(m_ui.actionGitHubRepository, &QAction::triggered, this, &MainWindow::onGitHubRepositoryActionTriggered);
@@ -2589,6 +2657,7 @@ void MainWindow::connectSignals()
   connect(m_ui.actionCheckForUpdates, &QAction::triggered, this, &MainWindow::onCheckForUpdatesActionTriggered);
   connect(m_ui.actionMemoryScanner, &QAction::triggered, this, &MainWindow::onToolsMemoryScannerTriggered);
   connect(m_ui.actionCoverDownloader, &QAction::triggered, this, &MainWindow::onToolsCoverDownloaderTriggered);
+  connect(m_ui.actionGenerateDATFile, &QAction::triggered, this, &MainWindow::onToolsGenerateDATFileTriggered);
   connect(m_ui.actionMediaCapture, &QAction::toggled, this, &MainWindow::onToolsMediaCaptureToggled);
   connect(m_ui.actionCPUDebugger, &QAction::triggered, this, &MainWindow::openCPUDebugger);
   SettingWidgetBinder::BindWidgetToBoolSetting(nullptr, m_ui.actionEnableGDBServer, "Debug", "EnableGDBServer", false);
@@ -3166,11 +3235,11 @@ void MainWindow::checkForSettingChanges()
   if (s_system_valid)
   {
     setBezelAspectRatioLockEnabled(g_settings.display_bezel_enabled && !g_settings.display_bezel_path.empty());
-    updateCyberLeadLEDWindow();
+    updateCabinetLEDWindow();
   }
   else
   {
-    destroyCyberLeadLEDWindow();
+    destroyCabinetLEDWindow();
   }
 }
 
@@ -3221,6 +3290,13 @@ void MainWindow::onToolsCoverDownloaderTriggered()
     m_game_list_widget->refreshGridCovers();
     FullscreenUI::InvalidateCoverCache();
   });
+  dlg.exec();
+}
+
+void MainWindow::onToolsGenerateDATFileTriggered()
+{
+  SystemLock lock(pauseAndLockSystem());
+  DATExportDialog dlg(lock.getDialogParent());
   dlg.exec();
 }
 

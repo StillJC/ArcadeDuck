@@ -3,3 +3,4 @@ build/
 repo/
 io.github.StillJC.ArcadeDuck.metainfo.xml
 *.flatpak
+arcadeduck-release.yaml

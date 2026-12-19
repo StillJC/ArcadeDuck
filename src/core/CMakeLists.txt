@@ -7,12 +7,16 @@ add_library(core
   achievements.h
   arcade/arcade_control_registry.cpp
   arcade/arcade_control_registry.h
+  arcade/arcade_dat_exporter.cpp
+  arcade/arcade_dat_exporter.h
   arcade/arcade_database.cpp
   arcade/arcade_database.h
   arcade/arcade_input.cpp
   arcade/arcade_input.h
   arcade/arcade_link.cpp
   arcade/arcade_link.h
+  arcade/arcade_serial_link.cpp
+  arcade/arcade_serial_link.h
   arcade/arcade_machine_handler.cpp
   arcade/arcade_machine_handler.h
   arcade/arcade_rom_loader.cpp
@@ -105,6 +109,33 @@ add_library(core
   arcade/devices/audio/lc82310.cpp
   arcade/devices/audio/k054539.h
   arcade/devices/audio/lc82310.h
+  arcade/devices/audio/m65851.cpp
+  arcade/devices/audio/m65851.h
+  arcade/devices/audio/mas3507d.cpp
+  arcade/devices/audio/mas3507d.h
+  arcade/devices/audio/rf5c400.cpp
+  arcade/devices/audio/rf5c400.h
+  arcade/devices/serial/delayed_sender.cpp
+  arcade/devices/serial/uart16550.cpp
+  arcade/devices/serial/delayed_sender.h
+  arcade/devices/serial/uart16550.h
+  arcade/devices/video/ascii_player.cpp
+  arcade/devices/video/dvd_image.cpp
+  arcade/devices/video/dvd_title_set.cpp
+  arcade/devices/video/dvd_video_stream.cpp
+  arcade/devices/video/jlip_player.cpp
+  arcade/devices/video/ascii_player.h
+  arcade/devices/video/disc_player.h
+  arcade/devices/video/dvd_image.h
+  arcade/devices/video/dvd_title_set.h
+  arcade/devices/video/dvd_video_stream.h
+  arcade/devices/video/jlip_player.h
+  arcade/devices/video/mpeg1_video_decoder.cpp
+  arcade/devices/video/mpeg2_video_decoder.cpp
+  arcade/devices/video/mpeg1_video_decoder.h
+  arcade/devices/video/mpeg2_video_decoder.h
+  arcade/devices/video/vcd_track_reader.cpp
+  arcade/devices/video/vcd_track_reader.h
   arcade/devices/audio/ymf271.cpp
   arcade/devices/audio/ymf271.h
   arcade/devices/jvs/jvs_bus.cpp
@@ -130,12 +161,14 @@ add_library(core
   arcade/devices/namco/namco_system12_hsc.cpp
   arcade/devices/namco/namco_system12_hsc.h
   arcade/devices/security/cat702.cpp
+  arcade/devices/security/x76f041.cpp
   arcade/devices/storage/chd_hard_disk.cpp
   arcade/devices/storage/atapi_cdrom.cpp
   arcade/devices/storage/chd_hard_disk.h
   arcade/devices/storage/atapi_cdrom.h
   arcade/devices/storage/ncr53cf96.cpp
   arcade/devices/security/cat702.h
+  arcade/devices/security/x76f041.h
   arcade/third_party/qsound_hle/qsound.cpp
   arcade/third_party/qsound_hle/qsound.h
   arcade/third_party/ymfm/ymfm.h
@@ -250,6 +283,52 @@ add_library(core
   arcade/systems/namco/system10/namco_system10_punchpad.cpp
   arcade/systems/namco/system10/namco_system10_protection.h
   arcade/systems/namco/system10/namco_system10_punchpad.h
+  arcade/systems/konami/twinkle/konami_twinkle.cpp
+  arcade/systems/konami/twinkle/konami_twinkle.h
+  arcade/systems/konami/twinkle/konami_twinkle_ata.cpp
+  arcade/systems/konami/twinkle/konami_twinkle_ata.h
+  arcade/systems/konami/twinkle/konami_twinkle_link.cpp
+  arcade/systems/konami/twinkle/konami_twinkle_link.h
+  arcade/systems/konami/twinkle/konami_twinkle_rtc.cpp
+  arcade/systems/konami/twinkle/konami_twinkle_rtc.h
+  arcade/systems/konami/twinkle/konami_twinkle_scsi.cpp
+  arcade/systems/konami/twinkle/konami_twinkle_scsi.h
+  arcade/systems/konami/twinkle/konami_twinkle_security.cpp
+  arcade/systems/konami/twinkle/konami_twinkle_security.h
+  arcade/systems/konami/twinkle/konami_twinkle_sio1.cpp
+  arcade/systems/konami/twinkle/konami_twinkle_sio1.h
+  arcade/systems/konami/twinkle/konami_twinkle_sound.cpp
+  arcade/systems/konami/twinkle/konami_twinkle_sound.h
+  arcade/systems/konami/twinkle/konami_twinkle_uart.cpp
+  arcade/systems/konami/twinkle/konami_twinkle_uart.h
+  arcade/systems/konami/twinkle/konami_twinkle_video.cpp
+  arcade/systems/konami/twinkle/konami_twinkle_video.h
+  arcade/systems/konami/system573/konami_system573.cpp
+  arcade/systems/konami/system573/konami_system573_adc.cpp
+  arcade/systems/konami/system573/konami_system573_adc.h
+  arcade/systems/konami/system573/konami_system573_analog_io.cpp
+  arcade/systems/konami/system573/konami_system573_analog_io.h
+  arcade/systems/konami/system573/konami_system573_cdda.cpp
+  arcade/systems/konami/system573/konami_system573.h
+  arcade/systems/konami/system573/konami_system573_cdda.h
+  arcade/systems/konami/system573/konami_system573_dio.cpp
+  arcade/systems/konami/system573/konami_system573_dio.h
+  arcade/systems/konami/system573/konami_system573_jvs.cpp
+  arcade/systems/konami/system573/konami_system573_jvs.h
+  arcade/systems/konami/system573/konami_system573_link.cpp
+  arcade/systems/konami/system573/konami_system573_link.h
+  arcade/systems/konami/system573/konami_system573_martial.cpp
+  arcade/systems/konami/system573/konami_system573_martial.h
+  arcade/systems/konami/system573/konami_system573_msu.cpp
+  arcade/systems/konami/system573/konami_system573_msu.h
+  arcade/systems/konami/system573/konami_system573_punch.cpp
+  arcade/systems/konami/system573/konami_system573_punch.h
+  arcade/systems/konami/system573/konami_system573_security.cpp
+  arcade/systems/konami/system573/konami_system573_security.h
+  arcade/systems/konami/system573/konami_system573_stage.cpp
+  arcade/systems/konami/system573/konami_system573_stage.h
+  arcade/systems/konami/system573/konami_system573_storage.cpp
+  arcade/systems/konami/system573/konami_system573_storage.h
   arcade/systems/namco/system11/namco_system11.cpp
   arcade/systems/namco/system11/namco_system11.h
   arcade/third_party/h8_300h/emu.c
@@ -416,7 +495,17 @@ endif()
 target_include_directories(core PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/..")
 target_include_directories(core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
 target_link_libraries(core PUBLIC Threads::Threads common util)
-target_link_libraries(core PRIVATE xxhash imgui minizip rapidyaml rcheevos cpuinfo::cpuinfo ZLIB::ZLIB Zstd::Zstd libchdr lzma)
+target_link_libraries(core PRIVATE xxhash imgui minizip rapidyaml rcheevos cpuinfo::cpuinfo ZLIB::ZLIB Zstd::Zstd libchdr lzma pl_mpeg libmpeg2)
+
+if(ENABLE_DISCORD_PRESENCE)
+  # discord-rpc is loaded dynamically, only the headers are needed.
+  # The DiscordRPC package doesn't export its include directory, so look next to it.
+  find_path(DISCORD_RPC_INCLUDE_DIR discord_rpc.h HINTS "${DiscordRPC_DIR}/../../../include" REQUIRED)
+  target_include_directories(core PRIVATE ${DISCORD_RPC_INCLUDE_DIR})
+  target_compile_definitions(core PUBLIC "ENABLE_DISCORD_PRESENCE=1")
+else()
+  target_compile_definitions(core PUBLIC "ENABLE_DISCORD_PRESENCE=0")
+endif()
 
 if(CPU_ARCH_X64)
   target_compile_definitions(core PUBLIC "ENABLE_RECOMPILER=1" "ENABLE_NEWREC=1" "ENABLE_MMAP_FASTMEM=1")
@@ -479,7 +568,7 @@ endfunction()
 function(add_core_resources target)
   add_util_resources(${target})
 
-  if(APPLE)
+  if(APPLE AND ENABLE_DISCORD_PRESENCE)
     # Copy discord-rpc into the bundle
     get_target_property(DISCORD_RPC_LIBRARY DiscordRPC::discord-rpc IMPORTED_LOCATION_RELEASE)
     target_sources(${target} PRIVATE "${DISCORD_RPC_LIBRARY}")

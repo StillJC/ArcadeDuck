@@ -34,7 +34,7 @@ class AutoUpdaterDialog;
 class CheatManagerWindow;
 class DebuggerWindow;
 class MemoryScannerWindow;
-class CyberLeadLEDWindow;
+class CabinetLEDWindow;
 
 struct SystemBootParameters;
 
@@ -165,6 +165,7 @@ private Q_SLOTS:
   void onViewStatusBarActionToggled(bool checked);
   void onViewGameListActionTriggered();
   void onViewGameGridActionTriggered();
+  void onViewGameTreeActionTriggered();
   void onViewSystemDisplayTriggered();
   void onViewGamePropertiesActionTriggered();
   void onGitHubRepositoryActionTriggered();
@@ -174,6 +175,7 @@ private Q_SLOTS:
   void onCheckForUpdatesActionTriggered();
   void onToolsMemoryScannerTriggered();
   void onToolsCoverDownloaderTriggered();
+  void onToolsGenerateDATFileTriggered();
   void onToolsMediaCaptureToggled(bool checked);
   void onToolsOpenDataDirectoryTriggered();
   void onSettingsTriggeredFromToolbar();
@@ -239,8 +241,8 @@ private:
   void setBezelAspectRatioLockEnabled(bool enabled);
   void applyBezelAspectRatioToCurrentWindow();
   bool isBezelAspectRatioLockActive() const;
-  void updateCyberLeadLEDWindow();
-  void destroyCyberLeadLEDWindow();
+  void updateCabinetLEDWindow();
+  void destroyCabinetLEDWindow();
 
   SettingsWindow* getSettingsWindow();
   void doSettings(const char* category = nullptr);
@@ -277,11 +279,11 @@ private:
   std::optional<bool> promptForResumeState(const std::string& save_state_path);
 
   /// Shutdown resume state of the highlighted game list entry, if that game supports save states and one exists.
-  std::string getSelectedEntryResumeStatePath(std::string* game_path) const;
+  std::string getSelectedEntryResumeStatePath(std::string* game_path, std::string* arcade_game_id = nullptr) const;
 
   /// Idle toolbar Resume follows the highlighted game; while a game starts or runs the button is Power Off.
   void updateResumeAction();
-  void startFile(std::string path, std::optional<std::string> save_path);
+  void startFile(std::string path, std::optional<std::string> save_path, std::string arcade_game_id = {});
   void startArcadeSet(const QString& path);
 
   Ui::MainWindow m_ui;
@@ -290,7 +292,7 @@ private:
 
   DisplayWidget* m_display_widget = nullptr;
   DisplayContainer* m_display_container = nullptr;
-  CyberLeadLEDWindow* m_cyber_lead_led_window = nullptr;
+  CabinetLEDWindow* m_cabinet_led_window = nullptr;
 
   QProgressBar* m_status_progress_widget = nullptr;
   QLabel* m_status_renderer_widget = nullptr;

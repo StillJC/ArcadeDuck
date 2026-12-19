@@ -50,6 +50,9 @@ public:
   // in namco_cyberlead_led.zip. Empty when it is missing or does not match the known dump.
   static std::vector<u8> LoadFactoryLEDFirmware();
 
+  // MAME's NVRAM file name for the LED PCB flash, after its device tag.
+  static constexpr const char* LED_FLASH_FILE_NAME = "jvs_namco_cyberlead_rs232_namco_cyberlead_led_flash";
+
   // Starts the LED PCB from the image a game previously programmed (saved at flash_path),
   // falling back to the factory image. Returns false when the LED cannot run.
   bool InitializeLEDFlash(std::span<const u8> factory_firmware, std::string flash_path);

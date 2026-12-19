@@ -8,7 +8,9 @@
 #include "core/arcade/arcade_database.h"
 #include "core/arcade/arcade_input.h"
 #include "core/arcade/devices/jvs/namco_cyberlead.h"
+#include "core/arcade/systems/konami/system573/konami_system573.h"
 #include "core/arcade/systems/namco/system12/namco_system12.h"
+#include "core/arcade/systems/konami/twinkle/konami_twinkle.h"
 #include "dma.h"
 #include "gpu_shadergen.h"
 #include "host.h"
@@ -262,6 +264,8 @@ GPU::~GPU()
   JoinScreenshotThreads();
   DestroyDeinterlaceTextures();
   g_gpu_device->RecycleTexture(std::move(m_chroma_smoothing_texture));
+  g_gpu_device->RecycleTexture(std::move(m_external_video_texture));
+  g_gpu_device->RecycleTexture(std::move(m_external_video_composite));
 
   if (g_gpu_device)
     g_gpu_device->SetGPUTimingEnabled(false);
@@ -366,6 +370,7 @@ void GPU::Reset(bool clear_vram)
   m_crtc_state.in_vblank = false;
   m_crtc_state.interlaced_field = 0;
   m_crtc_state.interlaced_display_field = 0;
+  m_display_start_written = false;
 
   if (clear_vram)
   {
@@ -816,7 +821,7 @@ float GPU::ComputeDisplayAspectRatio() const
   else if (System::IsArcadeVideoTiming() &&
            g_settings.display_aspect_ratio == DisplayAspectRatio::Auto)
   {
-    return 4.0f / 3.0f;
+    return KonamiTwinkle::IsActive() ? (16.0f / 9.0f) : (4.0f / 3.0f);
   }
   else if (g_settings.display_aspect_ratio == DisplayAspectRatio::Auto)
   {
@@ -1349,6 +1354,13 @@ void GPU::CRTCTickEvent(TickCount ticks)
         UpdateDisplay();
         frame_done = true;
 
+        // One scan-out shows at most one new frame, however often the game set the display start before it.
+        if (m_display_start_written)
+        {
+          m_display_start_written = false;
+          System::IncrementGuestFrameNumber();
+        }
+
         // switch fields early. this is needed so we draw to the correct one.
         if (m_GPUSTAT.InInterleaved480iMode())
           m_crtc_state.interlaced_display_field = m_crtc_state.interlaced_field ^ 1u;
@@ -1644,6 +1656,7 @@ void GPU::WriteGP1(u32 value)
       DEBUG_LOG("Display address start <- raw=0x{:08X} decoded=0x{:08X}", param, new_value);
 
       System::IncrementInternalFrameNumber();
+      m_display_start_written = true;
       if (m_crtc_state.regs.display_address_start != new_value)
       {
         SynchronizeCRTC();
@@ -2489,12 +2502,20 @@ bool GPU::RenderDisplay(GPUTexture* target, const GSVector4i display_rect, const
   if (m_display_texture)
     m_display_texture->MakeReadyForSampling();
 
-  // Internal post-processing.
   GPUTexture* display_texture = m_display_texture;
   s32 display_texture_view_x = m_display_texture_view_x;
   s32 display_texture_view_y = m_display_texture_view_y;
   s32 display_texture_view_width = m_display_texture_view_width;
   s32 display_texture_view_height = m_display_texture_view_height;
+
+  // A Twinkle's external player video is keyed behind the display image before internal post-processing.
+  if (display_texture && KonamiTwinkle::IsActive() && !g_settings.debugging.show_vram)
+  {
+    ComposeExternalVideo(&display_texture, &display_texture_view_x, &display_texture_view_y,
+                         &display_texture_view_width, &display_texture_view_height);
+  }
+
+  // Internal post-processing.
   if (postfx && display_texture && PostProcessing::InternalChain.IsActive() &&
       PostProcessing::InternalChain.CheckTargets(DISPLAY_INTERNAL_POSTFX_FORMAT, display_texture_view_width,
                                                  display_texture_view_height))
@@ -3061,6 +3082,118 @@ bool GPU::DeinterlaceSetTargetSize(u32 width, u32 height, bool preserve)
   return true;
 }
 
+bool GPU::CompileExternalVideoPipeline()
+{
+  GPUShaderGen shadergen(g_gpu_device->GetRenderAPI(), g_gpu_device->GetFeatures().dual_source_blend,
+                         g_gpu_device->GetFeatures().framebuffer_fetch);
+
+  GPUPipeline::GraphicsConfig plconfig;
+  plconfig.layout = GPUPipeline::Layout::MultiTextureAndPushConstants;
+  plconfig.input_layout.vertex_stride = 0;
+  plconfig.primitive = GPUPipeline::Primitive::Triangles;
+  plconfig.rasterization = GPUPipeline::RasterizationState::GetNoCullState();
+  plconfig.depth = GPUPipeline::DepthState::GetNoTestsState();
+  plconfig.blend = GPUPipeline::BlendState::GetNoBlendingState();
+  plconfig.geometry_shader = nullptr;
+  plconfig.depth_format = GPUTexture::Format::Unknown;
+  plconfig.samples = 1;
+  plconfig.per_sample_shading = false;
+  plconfig.render_pass_flags = GPUPipeline::NoRenderPassFlags;
+  plconfig.SetTargetFormats(GPUTexture::Format::RGBA8);
+
+  std::unique_ptr<GPUShader> vso = g_gpu_device->CreateShader(GPUShaderStage::Vertex, shadergen.GetLanguage(),
+                                                              shadergen.GenerateScreenQuadVertexShader());
+  std::unique_ptr<GPUShader> fso = g_gpu_device->CreateShader(
+    GPUShaderStage::Fragment, shadergen.GetLanguage(), shadergen.GenerateExternalVideoKeyFragmentShader());
+  if (!vso || !fso)
+    return false;
+  GL_OBJECT_NAME(vso, "External Video Vertex Shader");
+  GL_OBJECT_NAME(fso, "External Video Fragment Shader");
+
+  plconfig.vertex_shader = vso.get();
+  plconfig.fragment_shader = fso.get();
+  if (!(m_external_video_pipeline = g_gpu_device->CreatePipeline(plconfig)))
+    return false;
+  GL_OBJECT_NAME(m_external_video_pipeline, "External Video Pipeline");
+  return true;
+}
+
+bool GPU::ComposeExternalVideo(GPUTexture** texture, s32* view_x, s32* view_y, s32* view_width, s32* view_height)
+{
+  KonamiTwinkle::ExternalVideoPlane plane;
+  if (!KonamiTwinkle::GetExternalVideoPlane(&plane))
+    return false;
+
+  // A pipeline that failed to compile is not retried every frame; a new GPU object tries again.
+  if (!m_external_video_pipeline)
+  {
+    if (m_external_video_pipeline_failed)
+      return false;
+    if (!CompileExternalVideoPipeline())
+    {
+      ERROR_LOG("Failed to compile the external video pipeline; the video is not shown.");
+      m_external_video_pipeline_failed = true;
+      return false;
+    }
+  }
+
+  if (!m_external_video_texture || m_external_video_texture->GetWidth() != plane.width ||
+      m_external_video_texture->GetHeight() != plane.height)
+  {
+    if (!g_gpu_device->ResizeTexture(&m_external_video_texture, plane.width, plane.height, GPUTexture::Type::Texture,
+                                     GPUTexture::Format::RGBA8, false))
+    {
+      return false;
+    }
+
+    GL_OBJECT_NAME(m_external_video_texture, "External video texture");
+    m_external_video_serial = plane.serial - 1;
+  }
+
+  // The composite has the size of the source texture, so everything after it sees the same texture geometry as
+  // without the video, and only the keyed pixels change.
+  const u32 width = (*texture)->GetWidth();
+  const u32 height = (*texture)->GetHeight();
+  if (!m_external_video_composite || m_external_video_composite->GetWidth() != width ||
+      m_external_video_composite->GetHeight() != height)
+  {
+    if (!g_gpu_device->ResizeTexture(&m_external_video_composite, width, height, GPUTexture::Type::RenderTarget,
+                                     GPUTexture::Format::RGBA8, false))
+    {
+      return false;
+    }
+
+    GL_OBJECT_NAME(m_external_video_composite, "External video composite texture");
+  }
+
+  // A picture that could not be uploaded stays pending, so the next frame tries it again.
+  if (m_external_video_serial != plane.serial)
+  {
+    if (!m_external_video_texture->Update(0, 0, plane.width, plane.height, plane.pixels, plane.width * sizeof(u32)))
+      return false;
+    m_external_video_serial = plane.serial;
+  }
+
+  GL_SCOPE_FMT("ComposeExternalVideo({{{},{}}}, {}x{})", *view_x, *view_y, *view_width, *view_height);
+
+  (*texture)->MakeReadyForSampling();
+  m_external_video_texture->MakeReadyForSampling();
+  g_gpu_device->InvalidateRenderTarget(m_external_video_composite.get());
+  g_gpu_device->SetRenderTarget(m_external_video_composite.get());
+  g_gpu_device->SetPipeline(m_external_video_pipeline.get());
+  g_gpu_device->SetTextureSampler(0, *texture, g_gpu_device->GetNearestSampler());
+  g_gpu_device->SetTextureSampler(1, m_external_video_texture.get(), g_gpu_device->GetLinearSampler());
+  const u32 uniforms[] = {static_cast<u32>(*view_x), static_cast<u32>(*view_y), static_cast<u32>(*view_width),
+                          static_cast<u32>(*view_height)};
+  g_gpu_device->PushUniformBuffer(uniforms, sizeof(uniforms));
+  g_gpu_device->SetViewportAndScissor(0, 0, width, height);
+  g_gpu_device->Draw(3, 0);
+
+  m_external_video_composite->MakeReadyForSampling();
+  *texture = m_external_video_composite.get();
+  return true;
+}
+
 bool GPU::ApplyChromaSmoothing()
 {
   const u32 x = m_display_texture_view_x;
@@ -3098,13 +3231,15 @@ bool GPU::ApplyChromaSmoothing()
 }
 
 bool GPU::CalculateCyberLeadLEDAttachedRect(s32 window_width, s32 window_height, bool apply_rotation,
-                                             bool apply_aspect_ratio, GSVector4i* led_rect) const
+                                             bool apply_aspect_ratio, GSVector4i* led_rect, bool punch) const
 {
-  static constexpr s32 LED_ASPECT_WIDTH = 96;
+  const s32 LED_ASPECT_WIDTH = punch ? 64 : 96;
   static constexpr s32 LED_ASPECT_HEIGHT = 16;
 
-  const u32 mode = g_settings.arcade_namco_system12_cyber_lead_led_mode;
-  if (!Arcade::JVS::NamcoCyberLead::IsLEDHardwareActive() || !IsCyberLeadLEDGame() ||
+  const u32 mode = punch ? g_settings.arcade_punch_matrix_mode : g_settings.arcade_namco_system12_cyber_lead_led_mode;
+  const bool active = punch ? KonamiSystem573::IsPunchMatrixGame(System::GetGameSerial()) :
+                              (Arcade::JVS::NamcoCyberLead::IsLEDHardwareActive() && IsCyberLeadLEDGame());
+  if (!active ||
       (mode != 1 && mode != 2) || window_width < LED_ASPECT_WIDTH ||
       window_height <= LED_ASPECT_HEIGHT)
   {
@@ -3112,13 +3247,14 @@ bool GPU::CalculateCyberLeadLEDAttachedRect(s32 window_width, s32 window_height,
   }
 
   const s32 width_percentage =
-    static_cast<s32>(g_settings.GetNamcoSystem12CyberLeadLEDWidthPercentage());
+    punch ? (25 + 25 * g_settings.arcade_punch_matrix_size) :
+            static_cast<s32>(g_settings.GetNamcoSystem12CyberLeadLEDWidthPercentage());
   GSVector4i candidate_display_rect;
   GSVector4i candidate_draw_rect;
   s32 panel_height = 1;
 
   // Panel height affects the final game width that the panel is sized from. Iterate to the
-  // stable 6:1 height; this converges quickly because the panel is much wider than it is tall.
+  // stable panel height; this converges quickly because the panel is much wider than it is tall.
   for (u32 i = 0; i < 16; i++)
   {
     CalculateDrawRect(window_width, window_height - panel_height, apply_rotation, apply_aspect_ratio,
@@ -3152,10 +3288,11 @@ void GPU::CalculatePresentationDrawRect(s32 window_width, s32 window_height, boo
   s32 content_height = window_height;
 
   GSVector4i led_rect;
-  if (CalculateCyberLeadLEDAttachedRect(window_width, window_height, apply_rotation, apply_aspect_ratio, &led_rect))
+  const bool punch = KonamiSystem573::IsPunchMatrixGame(System::GetGameSerial());
+  if (CalculateCyberLeadLEDAttachedRect(window_width, window_height, apply_rotation, apply_aspect_ratio, &led_rect, punch))
   {
     content_height -= led_rect.height();
-    if (g_settings.arcade_namco_system12_cyber_lead_led_mode == 1)
+    if ((punch ? g_settings.arcade_punch_matrix_mode : g_settings.arcade_namco_system12_cyber_lead_led_mode) == 1)
       content_top = led_rect.height();
   }
 

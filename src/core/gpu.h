@@ -236,9 +236,9 @@ public:
                                      bool apply_aspect_ratio, GSVector4i* display_rect,
                                      GSVector4i* draw_rect) const;
 
-  /// Computes the pixel-aligned rectangle for the attached Namco Cyber Lead LED panel.
+  /// Computes the pixel-aligned rectangle for an attached cabinet LED panel.
   bool CalculateCyberLeadLEDAttachedRect(s32 window_width, s32 window_height, bool apply_rotation,
-                                         bool apply_aspect_ratio, GSVector4i* led_rect) const;
+                                         bool apply_aspect_ratio, GSVector4i* led_rect, bool punch = false) const;
 
   /// Helper function for computing screenshot bounds.
   void CalculateScreenshotSize(DisplayScreenshotMode mode, u32* width, u32* height, GSVector4i* display_rect,
@@ -536,6 +536,7 @@ protected:
   bool m_base_timing_is_pal = false;
   bool m_set_texture_disable_mask = false;
   bool m_drawing_area_changed = false;
+  bool m_display_start_written = false; // GP1(05h) since the last scan-out, for the FPS statistic
   bool m_force_progressive_scan = false;
   bool m_force_ntsc_timings = false;
 
@@ -681,6 +682,8 @@ protected:
   bool DeinterlaceSetTargetSize(u32 width, u32 height, bool preserve);
   void DestroyDeinterlaceTextures();
   bool ApplyChromaSmoothing();
+  bool CompileExternalVideoPipeline();
+  bool ComposeExternalVideo(GPUTexture** texture, s32* view_x, s32* view_y, s32* view_width, s32* view_height);
 
   u32 m_current_deinterlace_buffer = 0;
   std::unique_ptr<GPUPipeline> m_deinterlace_pipeline;
@@ -690,6 +693,12 @@ protected:
 
   std::unique_ptr<GPUPipeline> m_chroma_smoothing_pipeline;
   std::unique_ptr<GPUTexture> m_chroma_smoothing_texture;
+
+  std::unique_ptr<GPUPipeline> m_external_video_pipeline;
+  std::unique_ptr<GPUTexture> m_external_video_texture;
+  std::unique_ptr<GPUTexture> m_external_video_composite;
+  u32 m_external_video_serial = 0;
+  bool m_external_video_pipeline_failed = false;
 
   /// Board-level video output gain (System 12 settings DAC), applied to the display image before scaling.
   std::unique_ptr<GPUPipeline> m_video_gain_pipeline;

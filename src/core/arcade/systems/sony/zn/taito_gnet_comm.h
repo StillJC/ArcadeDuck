@@ -13,6 +13,8 @@ void Shutdown();
 void ProcessFrame();
 
 bool IsActive();
+// The board was attached at some point since the last reset.
+bool WasActive();
 bool HandlesEXP1Access(u32 width, u32 offset);
 u32 ReadEXP1(u32 width, u32 offset);
 bool WriteEXP1(u32 width, u32 offset, u32 value);

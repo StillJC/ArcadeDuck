@@ -5,6 +5,7 @@
 // Modified for ArcadeDuck by StillJC, 2026.
 
 #include "achievements.h"
+#include "core/arcade/systems/konami/system573/konami_system573.h"
 #include "cpu_code_cache.h"
 #include "cpu_core.h"
 #include "cpu_pgxp.h"
@@ -203,14 +204,14 @@ DEFINE_HOTKEY("OpenCheatMenu", TRANSLATE_NOOP("Hotkeys", "General"), TRANSLATE_N
                   FullscreenUI::OpenCheatMenu();
               })
 
-DEFINE_HIDDEN_HOTKEY("FastForward", TRANSLATE_NOOP("Hotkeys", "General"), TRANSLATE_NOOP("Hotkeys", "Fast Forward"),
+DEFINE_HOTKEY("FastForward", TRANSLATE_NOOP("Hotkeys", "General"), TRANSLATE_NOOP("Hotkeys", "Fast Forward"),
               [](s32 pressed) {
                 if (pressed < 0)
                   return;
                 System::SetFastForwardEnabled(pressed > 0);
               })
 
-DEFINE_HIDDEN_HOTKEY("ToggleFastForward", TRANSLATE_NOOP("Hotkeys", "General"),
+DEFINE_HOTKEY("ToggleFastForward", TRANSLATE_NOOP("Hotkeys", "General"),
               TRANSLATE_NOOP("Hotkeys", "Toggle Fast Forward"), [](s32 pressed) {
                 if (!pressed)
                   System::SetFastForwardEnabled(!System::IsFastForwardEnabled());
@@ -593,6 +594,17 @@ DEFINE_HOTKEY("AudioVolumeDown", TRANSLATE_NOOP("Hotkeys", "Audio"), TRANSLATE_N
                   Host::AddIconOSDMessage("AudioControlHotkey", ICON_EMOJI_MEDIUM_VOLUME_SPEAKER,
                                           fmt::format(TRANSLATE_FS("OSDMessage", "Volume: {}%"), volume), 5.0f);
                 }
+              })
+
+DEFINE_HOTKEY("ToggleMemoryCard1", TRANSLATE_NOOP("Hotkeys", "Memory Cards"),
+              TRANSLATE_NOOP("Hotkeys", "Insert/Eject Player 1 Memory Card"), [](s32 pressed) {
+                if (!pressed)
+                  Host::RunOnCPUThread([]() { KonamiSystem573::ToggleMemoryCard(0); });
+              })
+DEFINE_HOTKEY("ToggleMemoryCard2", TRANSLATE_NOOP("Hotkeys", "Memory Cards"),
+              TRANSLATE_NOOP("Hotkeys", "Insert/Eject Player 2 Memory Card"), [](s32 pressed) {
+                if (!pressed)
+                  Host::RunOnCPUThread([]() { KonamiSystem573::ToggleMemoryCard(1); });
               })
 
 // NOTE: All save/load state hotkeys are deferred, because it can trigger setting reapply, which reloads bindings.

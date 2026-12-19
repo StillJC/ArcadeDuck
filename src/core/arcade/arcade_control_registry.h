@@ -22,6 +22,7 @@ enum class ArcadeControllerType : u8
   Driving,
   Tokimeki,
   Mahjong,
+  Turntable,
 };
 
 enum class ArcadeJoystickMode : u8
@@ -43,6 +44,7 @@ enum class ArcadeControlBindingKind : u8
 {
   Button,
   Axis,
+  Slider, // Persistent position moved by <key>Decrease / <key>Increase buttons
 };
 
 struct ArcadeControlLayoutBindingInfo
@@ -60,6 +62,71 @@ struct ArcadeControlLayoutInfo
   ArcadeJoystickMode joystick_mode;
   std::span<const ArcadeControlLayoutBindingInfo> bindings;
 };
+
+struct ArcadeStickAxisInfo
+{
+  const char* key;
+  const char* negative;
+  const char* positive;
+  bool x_axis;
+};
+
+inline constexpr std::array<ArcadeStickAxisInfo, 4> ARCADE_STICK_AXES = {{
+  {"LeftStickX", "LeftStickLeft", "LeftStickRight", true},
+  {"LeftStickY", "LeftStickUp", "LeftStickDown", false},
+  {"RightStickX", "RightStickLeft", "RightStickRight", true},
+  {"RightStickY", "RightStickUp", "RightStickDown", false},
+}};
+
+inline const ArcadeStickAxisInfo* GetArcadeStickAxisInfo(std::string_view key)
+{
+  for (const ArcadeStickAxisInfo& axis : ARCADE_STICK_AXES)
+  {
+    if (key == axis.key)
+      return &axis;
+  }
+  return nullptr;
+}
+
+inline bool HasArcadeStickAxes(const ArcadeControlLayoutInfo* layout)
+{
+  if (layout && layout->controller_type == ArcadeControllerType::Arcade)
+  {
+    for (const ArcadeControlLayoutBindingInfo& binding : layout->bindings)
+    {
+      if (binding.kind == ArcadeControlBindingKind::Axis && GetArcadeStickAxisInfo(binding.binding_key))
+        return true;
+    }
+  }
+  return false;
+}
+
+inline bool HasArcadeDial(const ArcadeControlLayoutInfo* layout)
+{
+  if (layout && layout->controller_type == ArcadeControllerType::Arcade)
+  {
+    for (const ArcadeControlLayoutBindingInfo& binding : layout->bindings)
+    {
+      if (binding.kind == ArcadeControlBindingKind::Axis && binding.binding_key == "TrackballX")
+        return true;
+    }
+  }
+  return false;
+}
+
+inline const char* GetArcadePedalButtonKey(std::string_view layout, std::string_view key)
+{
+  // The AplaRail master controller is a position lever, not a pedal.
+  if (layout == "aplarail")
+    return nullptr;
+  if (key == "Accelerator")
+    return "AcceleratorButton";
+  if (key == "Brake")
+    return "BrakeButton";
+  if (key == "Clutch")
+    return "ClutchButton";
+  return nullptr;
+}
 
 struct ArcadePortProfile
 {

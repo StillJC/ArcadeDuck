@@ -106,6 +106,10 @@ struct FirmwareDefinition
 {
   std::string id;
   std::string archive_name;
+  std::string description;
+  std::string game_property;
+  std::string game_value;
+  bool optional = false;
   std::vector<ROMRegionDefinition> rom_regions;
   std::vector<ROMDefinition> roms;
   std::vector<UndumpedROMDefinition> undumped_roms;
@@ -139,6 +143,7 @@ struct MediaDefinition
   bool required = true;
   bool read_only = true;
   bool companion = true;
+  bool bad_dump = false;
 };
 
 struct PersistentStorageDefinition
@@ -197,7 +202,9 @@ struct GameDefinition
   DisplayDefinition display;
   std::array<PortDefinition, NUM_ARCADE_CONTROLLER_PORTS> ports{};
   std::vector<ROMDefinition> roms;
+  std::vector<UndumpedROMDefinition> undumped_roms;
   std::vector<MediaDefinition> media;
+  std::vector<MediaDefinition> undumped_media;
   std::vector<PersistentStorageDefinition> persistent_storage;
   std::vector<Property> properties;
 };
@@ -234,6 +241,12 @@ const ControlLayoutDefinition* GetControlLayout(std::string_view id);
 
 const FirmwareDefinition* GetFirmwareDefinition(const SystemDefinition& system, std::string_view id);
 const FirmwareDefinition* ResolveFirmwareProfile(const SystemDefinition& system);
+std::span<const FirmwareDefinition> GetDeviceFirmware();
+const FirmwareDefinition* GetDeviceFirmware(std::string_view id);
+bool GameUsesFirmware(const GameDefinition& game, const FirmwareDefinition& firmware);
+
+// The system BIOS followed by every device firmware archive the game uses.
+std::vector<const FirmwareDefinition*> GetGameFirmware(const GameDefinition& game);
 
 bool IsArchivePath(std::string_view path);
 std::string_view GetSetNameFromArchivePath(std::string_view path);
@@ -255,6 +268,7 @@ std::vector<std::string> GetROMArchiveSearchPaths(
 
 const ROMDefinition* GetROMByRole(const GameDefinition& game, std::string_view role);
 const MediaDefinition* GetMediaByRole(const GameDefinition& game, std::string_view role);
+const MediaDefinition* GetUndumpedMediaByRole(const GameDefinition& game, std::string_view role);
 std::string GetMediaFilename(const MediaDefinition& media);
 void ClearCompanionMediaIndex();
 void IndexCompanionMediaPath(std::string_view path);

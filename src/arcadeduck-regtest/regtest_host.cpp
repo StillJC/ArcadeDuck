@@ -850,7 +850,7 @@ static std::string GetScriptPath(std::string_view name)
 
 static std::string GetNVRAMPath(std::string_view name)
 {
-  return Path::Combine(Path::Combine(Path::Combine(EmuFolders::DataRoot, "nvram"), System::GetGameSerial()), name);
+  return Path::Combine(Path::Combine(EmuFolders::NVRAM, System::GetGameSerial()), name);
 }
 
 // Hashes the machine state as written by an uncompressed save, excluding header, metadata and screenshot.
@@ -1206,7 +1206,7 @@ int main(int argc, char* argv[])
   }
 
   INFO_LOG("Resolved DataRoot='{}' SaveStates='{}' Bios='{}' NVRAM='{}'", EmuFolders::DataRoot, EmuFolders::SaveStates,
-           EmuFolders::Bios, Path::Combine(EmuFolders::DataRoot, "nvram"));
+           EmuFolders::Bios, EmuFolders::NVRAM);
 
   if (s_arcade_boot)
     autoboot->boot_intent = SystemBootIntent::PublicArcade;

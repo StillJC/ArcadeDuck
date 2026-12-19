@@ -470,6 +470,9 @@ QVariant GameListModel::data(const QModelIndex& index, int role, const GameList:
       }
     }
 
+    case PathRole:
+      return QString::fromStdString(ge->path);
+
     case Qt::InitialSortOrderRole:
     {
       switch (index.column())

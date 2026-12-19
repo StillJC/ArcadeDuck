@@ -675,7 +675,7 @@ void ControllerSettingsWindow::setStringValue(const char* section, const char* k
 
 void ControllerSettingsWindow::ensureRawInputEnabled()
 {
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__linux__)
   const bool enable_source = !Host::GetBaseBoolSettingValue("InputSources", "RawInput", false);
   if (enable_source)
   {
@@ -789,6 +789,13 @@ void ControllerSettingsWindow::createWidgets()
     {
       if (m_controls_only && m_game_control_profile &&
           m_game_control_profile->ports[port].controller_type == Arcade::ArcadeControllerType::None)
+      {
+        continue;
+      }
+
+      if (m_controls_only && m_game_control_profile && port == 1 &&
+          m_game_control_profile->ports[0].game_layout_key == "mrtlbeat_left" &&
+          m_game_control_profile->ports[1].game_layout_key == "mrtlbeat_right")
       {
         continue;
       }

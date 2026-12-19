@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 
-SCRIPTDIR=$(realpath $(dirname "${BASH_SOURCE[0]}"))
+set -e
+
+SCRIPTDIR=$(realpath "$(dirname "${BASH_SOURCE[0]}")")
 
 if [[ $# -lt 1 ]]; then
 	echo "Output directory must be provided as a parameter"
@@ -14,10 +16,7 @@ OUTFILE="${OUTDIR}/${APPID}.metainfo.xml"
 pushd "${SCRIPTDIR}" >/dev/null
 GIT_DATE=$(git log -1 --pretty=%cd --date=short)
 GIT_HASH=$(git rev-parse HEAD)
-GIT_VERSION=$(git describe --dirty | tr -d '\r\n')
-if [[ "${GIT_VERSION}" == "" ]]; then
-	GIT_VERSION=$(git rev-parse HEAD)
-fi
+GIT_VERSION=$("${SCRIPTDIR}/../src/scmversion/gen_scmversion.sh" --version-id)
 
 popd >/dev/null
 
