@@ -53,13 +53,16 @@ if [ -z "$BUILD" ]; then
 fi
 
 DIRTY=false
-DIRTY_SUFFIX=""
 if [ -z "${ARCADEDUCK_CI_CLEAN:-}" ] && [ -n "$(git status --porcelain --untracked-files=no)" ]; then
   DIRTY=true
-  DIRTY_SUFFIX="-dirty"
 fi
 
-VERSION_ID="${VERSION}-build${BUILD}-g${SHORT_HASH}${DIRTY_SUFFIX}"
+VERSION_ID="$VERSION"
+if [ "$DIRTY" = true ]; then
+  VERSION_ID="${VERSION}+${SHORT_HASH}.dirty"
+elif [ "${VERSION%-dev}" != "$VERSION" ]; then
+  VERSION_ID="${VERSION}+${SHORT_HASH}"
+fi
 if [ "${1:-}" = "--version-id" ]; then
   printf '%s\n' "$VERSION_ID"
   exit 0
@@ -67,7 +70,7 @@ fi
 
 cd "$CURDIR"
 
-SIGNATURE_LINE="// ${HASH} ${BRANCH} ${TAG} ${DATE} ${DIRTY} ${VERSION} ${BUILD}"
+SIGNATURE_LINE="// ${HASH} ${BRANCH} ${TAG} ${DATE} ${DIRTY} ${VERSION} ${BUILD} ${VERSION_ID}"
 
 if [ -f "$VERSION_FILE" ]; then
   EXISTING_LINE=$(head -n1 "$VERSION_FILE" | tr -d '\r\n')
@@ -87,5 +90,5 @@ const char* g_scm_tag_str = "${TAG}";
 const char* g_scm_date_str = "${DATE}";
 const char* g_scm_build_str = "${BUILD}";
 const char* g_scm_version_id_str = "${VERSION_ID}";
-const char* g_scm_version_str = "ArcadeDuck v${VERSION} (Build ${BUILD}, g${SHORT_HASH}${DIRTY_SUFFIX})";
+const char* g_scm_version_str = "ArcadeDuck v${VERSION_ID}";
 EOF_SCM

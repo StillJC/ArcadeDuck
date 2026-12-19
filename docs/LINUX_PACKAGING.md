@@ -77,15 +77,21 @@ Flatpak device access does not override host device permissions.
 ## Release packages
 
 Use separate source checkouts at the same full Git revision for AppImage and
-Flatpak. Release configuration writes an ignored updater header for AppImage
-and strips the `-dev` suffix from the version header for stable builds. Do not
-run release configuration against a development checkout you intend to keep
-unmodified. The Flatpak checkout must not contain `src/scmversion/tag.h`.
+Flatpak. Release configuration writes an ignored updater header for AppImage.
+The source version in `src/scmversion/arcadeduck_version.h` must end in `-dev`
+for development builds and must not include it for stable releases. Keep the
+Windows resource versions in that header synchronized with the semantic version.
+The Flatpak checkout must not contain `src/scmversion/tag.h`.
 
-Build numbers use `D` followed by at least four digits for development and `R`
-followed by at least four digits for stable. The examples below use a synthetic
-stable build number. Official builds must use the build number assigned to the
-release workflow and the exact same revision for all platforms.
+Stable releases display the semantic version (for example, `1.0.0`). Development
+builds and release titles use the semantic version with `-dev` and the short
+Git commit (for example, `1.0.1-dev+123456789`). CI run numbers are retained for
+binary provenance, but are not part of the displayed version or release titles. Local
+builds with tracked source changes append the short Git commit and `.dirty`.
+The examples below use a synthetic run number. Official builds must
+use the run number assigned to the release workflow and the exact same
+revision for all platforms. The rolling `latest` and `dev` tags are unchanged
+so existing updaters continue to work.
 
 ```sh
 APP_SRC="$HOME/ArcadeDuck/release-appimage/source"
@@ -94,15 +100,15 @@ REV=$(git -C "$APP_SRC" rev-parse HEAD)
 test "$(git -C "$FLAT_SRC" rev-parse HEAD)" = "$REV"
 
 ARCADEDUCK_BUILD_JOBS=6 bash "$APP_SRC/scripts/build-linux-release.sh" \
-    appimage stable R0042 "$REV" \
+    appimage stable 42 "$REV" \
     "$HOME/ArcadeDuck/release-appimage/build" "$DEPS"
 
 bash "$FLAT_SRC/scripts/build-linux-release.sh" \
-    flatpak stable R0042 "$REV" \
+    flatpak stable 42 "$REV" \
     "$HOME/ArcadeDuck/release-flatpak/build"
 ```
 
-For development packages, replace `stable R0042` with `dev D0042` and use
+For development packages, replace `stable 42` with `dev 42` and use
 fresh checkouts whose source version ends in `-dev`. Both wrappers check the
 embedded version and AppStream release identifier before completing the package.
 The AppImage wrapper uses `APPIMAGE_EXTRACT_AND_RUN=1` for its packaging tools,

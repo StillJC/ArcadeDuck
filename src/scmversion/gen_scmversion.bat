@@ -52,16 +52,18 @@ IF NOT DEFINED BUILD (
 )
 
 SET "DIRTY=false"
-SET "DIRTY_SUFFIX="
 IF NOT DEFINED ARCADEDUCK_CI_CLEAN (
   git diff-index --quiet HEAD --
   IF ERRORLEVEL 1 (
     SET "DIRTY=true"
-    SET "DIRTY_SUFFIX=-dirty"
   )
 )
 
-SET SIGNATURELINE=// %HASH% %BRANCH% %TAG% %CDATE% %DIRTY% %VERSION% %BUILD%
+SET "VERSION_ID=%VERSION%"
+IF "%VERSION:~-4%"=="-dev" SET "VERSION_ID=%VERSION%+%SHORT_HASH%"
+IF "%DIRTY%"=="true" SET "VERSION_ID=%VERSION%+%SHORT_HASH%.dirty"
+
+SET SIGNATURELINE=// %HASH% %BRANCH% %TAG% %CDATE% %DIRTY% %VERSION% %BUILD% %VERSION_ID%
 
 IF NOT EXIST %VERSIONFILE% GOTO :write_version
 
@@ -80,8 +82,8 @@ ECHO const char* g_scm_branch_str = "%BRANCH%";
 ECHO const char* g_scm_tag_str = "%TAG%";
 ECHO const char* g_scm_date_str = "%CDATE%";
 ECHO const char* g_scm_build_str = "%BUILD%";
-ECHO const char* g_scm_version_id_str = "%VERSION%-build%BUILD%-g%SHORT_HASH%%DIRTY_SUFFIX%";
-ECHO const char* g_scm_version_str = "ArcadeDuck v%VERSION% (Build %BUILD%, g%SHORT_HASH%%DIRTY_SUFFIX%)";
+ECHO const char* g_scm_version_id_str = "%VERSION_ID%";
+ECHO const char* g_scm_version_str = "ArcadeDuck v%VERSION_ID%";
 )>%VERSIONFILE%
 
 EXIT /B 0

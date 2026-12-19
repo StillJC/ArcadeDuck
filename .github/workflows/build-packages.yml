@@ -40,12 +40,10 @@ jobs:
           REVISION: ${{ inputs.revision }}
         run: |
           case "$CHANNEL" in
-            dev) PREFIX=D ;;
-            stable) PREFIX=R ;;
-            pr) PREFIX=P ;;
+            dev|stable) BUILD="$GITHUB_RUN_NUMBER" ;;
+            pr) BUILD=$(printf 'P%04d' "$GITHUB_RUN_NUMBER") ;;
             *) exit 1 ;;
           esac
-          BUILD=$(printf '%s%04d' "$PREFIX" "$GITHUB_RUN_NUMBER")
           python3 scripts/configure-release.py windows "$CHANNEL" "$BUILD" "$REVISION" --github-env "$GITHUB_OUTPUT"
 
   windows-build:
@@ -102,10 +100,12 @@ jobs:
         shell: pwsh
         env:
           VERSION: ${{ needs.metadata.outputs.version }}
-          BUILD: ${{ needs.metadata.outputs.build }}
           REVISION: ${{ needs.metadata.outputs.revision }}
         run: |
-          $id = "${env:VERSION}-build${env:BUILD}-g$($env:REVISION.Substring(0,9))"
+          $id = $env:VERSION
+          if ($id.EndsWith("-dev")) {
+            $id += "+$($env:REVISION.Substring(0,9))"
+          }
           $text = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes((Resolve-Path bin/x64/ArcadeDuck.exe).Path))
           if (-not $text.Contains($id + [char]0) -or -not $text.Contains($env:REVISION + [char]0)) {
             throw "ArcadeDuck executable metadata mismatch: $id"
