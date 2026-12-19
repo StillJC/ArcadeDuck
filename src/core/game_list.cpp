@@ -731,6 +731,65 @@ std::string GameList::GetGNetGamePath(std::string_view serial)
   return (it != s_gnet_game_paths.end()) ? it->second : std::string();
 }
 
+std::string GameList::GetCloneLaunchPath(const Entry& parent, std::string_view clone_id)
+{
+  const auto* game = Arcade::Database::GetGame(parent.serial);
+  const auto* clone = Arcade::Database::GetGame(clone_id);
+  const auto* system = game ? Arcade::Database::GetSystem(game->system_id) : nullptr;
+  if (!game || !game->parent.empty() || !clone || !StringUtil::EqualNoCase(clone->parent, game->id) ||
+      !system || !Arcade::MachineHandlerSupportsSplitMergedSets(system->machine_handler))
+  {
+    return {};
+  }
+
+  if (system->machine_handler == "taito_gnet")
+  {
+    std::string path = GetGNetGamePath(clone->id);
+    if (path.empty() || !FileSystem::FileExists(path.c_str()) ||
+        (Arcade::Database::IsArchivePath(path) && !Arcade::CanResolveGameROMs(path, *clone)))
+    {
+      return {};
+    }
+
+    return path;
+  }
+
+  if (!Arcade::Database::IsArchivePath(parent.path) || !FileSystem::FileExists(parent.path.c_str()) ||
+      !Arcade::CanResolveGameROMs(parent.path, *clone, Arcade::Database::ROMArchiveSearchScope::SameDirectory))
+  {
+    return {};
+  }
+
+  return parent.path;
+}
+
+GameList::Entry GameList::ResolveDefaultVersion(const Entry& entry)
+{
+  const auto* parent = Arcade::Database::GetGame(entry.serial);
+  if (!parent || !parent->parent.empty())
+    return entry;
+
+  const std::string clone_id = GetDefaultVersionForPath(entry.path);
+  if (clone_id.empty())
+    return entry;
+
+  std::string path = GetCloneLaunchPath(entry, clone_id);
+  if (path.empty())
+  {
+    WARNING_LOG("Default version '{}' is unavailable for '{}'; using parent set.", clone_id, entry.path);
+    return entry;
+  }
+
+  Entry resolved = entry;
+  resolved.path = std::move(path);
+  const auto* clone = Arcade::Database::GetGame(clone_id);
+  resolved.serial = clone->id;
+  resolved.title = clone->title;
+  resolved.has_custom_title = false;
+  resolved.is_virtual_arcade_clone = (resolved.path == entry.path);
+  return resolved;
+}
+
 GameList::EntryList GameList::TakeEntryList()
 {
   EntryList ret = std::move(s_entries);
@@ -1314,8 +1373,47 @@ std::string GameList::GetCustomPropertiesFile()
   return Path::Combine(EmuFolders::DataRoot, "custom_properties.ini");
 }
 
+std::string GameList::GetDefaultVersionForPath(const std::string& path)
+{
+  auto lock = GetLock();
+  INISettingsInterface ini(GetCustomPropertiesFile());
+  ini.Load();
+  return ini.GetOptionalStringValue(path.c_str(), "DefaultVersion").value_or(std::string());
+}
+
+bool GameList::SaveDefaultVersionForPath(const std::string& path, const std::string& clone_id)
+{
+  auto lock = GetLock();
+  INISettingsInterface ini(GetCustomPropertiesFile());
+  Error error;
+  if (!ini.Load(&error) && FileSystem::FileExists(ini.GetFileName().c_str()))
+  {
+    ERROR_LOG("Failed to load custom attributes: {}", error.GetDescription());
+    return false;
+  }
+
+  if (clone_id.empty())
+  {
+    ini.DeleteValue(path.c_str(), "DefaultVersion");
+    ini.RemoveEmptySections();
+  }
+  else
+  {
+    ini.SetStringValue(path.c_str(), "DefaultVersion", clone_id.c_str());
+  }
+
+  if (!ini.Save(&error))
+  {
+    ERROR_LOG("Failed to save default version: {}", error.GetDescription());
+    return false;
+  }
+
+  return true;
+}
+
 void GameList::SaveCustomTitleForPath(const std::string& path, const std::string& custom_title)
 {
+  auto lock = GetLock();
   INISettingsInterface custom_attributes_ini(GetCustomPropertiesFile());
   custom_attributes_ini.Load();
 
@@ -1339,7 +1437,6 @@ void GameList::SaveCustomTitleForPath(const std::string& path, const std::string
   if (!custom_title.empty())
   {
     // Can skip the rescan and just update the value directly.
-    auto lock = GetLock();
     Entry* entry = GetMutableEntryForPath(path);
     if (entry)
     {
@@ -1350,6 +1447,7 @@ void GameList::SaveCustomTitleForPath(const std::string& path, const std::string
   else
   {
     // Let the cache update by rescanning. Only need to do this on deletion, to get the original value.
+    lock.unlock();
     RescanCustomAttributesForPath(path, custom_attributes_ini);
   }
 }

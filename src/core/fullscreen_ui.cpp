@@ -9,7 +9,6 @@
 #include "arcade/arcade_control_registry.h"
 #include "arcade/arcade_database.h"
 #include "arcade/arcade_machine_handler.h"
-#include "arcade/arcade_rom_loader.h"
 #include "arcade/arcade_save_state.h"
 #include "game_list.h"
 #include "gpu.h"
@@ -431,7 +430,7 @@ static bool InitializeSaveStateListEntryFromSerial(SaveStateListEntry* li, const
 static bool InitializeSaveStateListEntryFromPath(SaveStateListEntry* li, std::string path, s32 slot, bool global);
 static void ClearSaveStateEntryList();
 static u32 PopulateSaveStateListEntries(const std::string& title, const std::string& serial);
-static bool OpenLoadStateSelectorForGame(const std::string& game_path);
+static bool OpenLoadStateSelectorForGame(const GameList::Entry* entry);
 static bool OpenSaveStateSelector(bool is_loading);
 static void CloseSaveStateSelector();
 static void DrawSaveStateSelector(bool is_loading);
@@ -444,6 +443,7 @@ static void PopulateArcadeSaveStateListEntries(const std::string& serial);
 
 static std::vector<SaveStateListEntry> s_save_state_selector_slots;
 static std::string s_save_state_selector_game_path;
+static std::string s_save_state_selector_game_id;
 static s32 s_save_state_selector_submenu_index = -1;
 static bool s_save_state_selector_open = false;
 static bool s_save_state_selector_loading = true;
@@ -982,6 +982,7 @@ void FullscreenUI::DoResume()
   CloseSaveStateSelector();
   s_save_state_selector_slots.push_back(std::move(slentry));
   s_save_state_selector_game_path = {};
+  s_save_state_selector_game_id = {};
   s_save_state_selector_loading = true;
   s_save_state_selector_open = true;
   s_save_state_selector_resuming = true;
@@ -5663,26 +5664,22 @@ void FullscreenUI::DoSaveNamedState()
                         });
 }
 
-bool FullscreenUI::OpenLoadStateSelectorForGame(const std::string& game_path)
+bool FullscreenUI::OpenLoadStateSelectorForGame(const GameList::Entry* entry)
 {
-  auto lock = GameList::GetLock();
-  const GameList::Entry* entry = GameList::GetEntryForPath(game_path);
-  if (entry)
+  if (!ArcadeGameSupportsSaveStates(GetArcadeGameForEntry(entry)))
   {
-    if (!ArcadeGameSupportsSaveStates(GetArcadeGameForEntry(entry)))
-    {
-      ShowToast({}, System::GetSaveStateUnsupportedMessage());
-      return false;
-    }
+    ShowToast({}, System::GetSaveStateUnsupportedMessage());
+    return false;
+  }
 
-    s_save_state_selector_loading = true;
-    if (PopulateSaveStateListEntries(entry->title, entry->serial) > 0)
-    {
-      s_save_state_selector_open = true;
-      s_save_state_selector_resuming = false;
-      s_save_state_selector_game_path = game_path;
-      return true;
-    }
+  s_save_state_selector_loading = true;
+  if (PopulateSaveStateListEntries(entry->title, entry->serial) > 0)
+  {
+    s_save_state_selector_open = true;
+    s_save_state_selector_resuming = false;
+    s_save_state_selector_game_path = entry->path;
+    s_save_state_selector_game_id = entry->serial;
+    return true;
   }
 
   ShowToast({}, FSUI_STR("No save states found."), 5.0f);
@@ -5698,6 +5695,7 @@ bool FullscreenUI::OpenSaveStateSelector(bool is_loading)
   }
 
   s_save_state_selector_game_path = {};
+  s_save_state_selector_game_id = {};
   s_save_state_selector_loading = is_loading;
   s_save_state_selector_resuming = false;
   if (PopulateSaveStateListEntries(System::GetGameTitle(), System::GetGameSerial()) > 0)
@@ -5721,6 +5719,7 @@ void FullscreenUI::CloseSaveStateSelector()
   s_save_state_selector_loading = false;
   s_save_state_selector_resuming = false;
   s_save_state_selector_game_path = {};
+  s_save_state_selector_game_id = {};
 }
 
 void FullscreenUI::DrawSaveStateSelector(bool is_loading)
@@ -6072,6 +6071,7 @@ bool FullscreenUI::OpenLoadStateSelectorForGameResume(const GameList::Entry* ent
   CloseSaveStateSelector();
   s_save_state_selector_slots.push_back(std::move(slentry));
   s_save_state_selector_game_path = entry->path;
+  s_save_state_selector_game_id = entry->serial;
   s_save_state_selector_loading = true;
   s_save_state_selector_open = true;
   s_save_state_selector_resuming = true;
@@ -6117,13 +6117,13 @@ void FullscreenUI::DrawResumeStateSelector()
 
     if (ActiveButton(FSUI_ICONSTR(ICON_FA_PLAY, "Load State"), false))
     {
-      DoStartPath(s_save_state_selector_game_path, std::move(entry.path));
+      DoStartPath(s_save_state_selector_game_path, std::move(entry.path), s_save_state_selector_game_id);
       is_open = false;
     }
 
     if (ActiveButton(FSUI_ICONSTR(ICON_FA_LIGHTBULB, "Clean Boot"), false))
     {
-      DoStartPath(s_save_state_selector_game_path);
+      DoStartPath(s_save_state_selector_game_path, {}, s_save_state_selector_game_id);
       is_open = false;
     }
 
@@ -6131,7 +6131,7 @@ void FullscreenUI::DrawResumeStateSelector()
     {
       if (FileSystem::DeleteFile(entry.path.c_str()))
       {
-        DoStartPath(s_save_state_selector_game_path);
+        DoStartPath(s_save_state_selector_game_path, {}, s_save_state_selector_game_id);
         is_open = false;
       }
       else
@@ -6160,6 +6160,7 @@ void FullscreenUI::DrawResumeStateSelector()
     s_save_state_selector_loading = false;
     s_save_state_selector_resuming = false;
     s_save_state_selector_game_path = {};
+    s_save_state_selector_game_id = {};
   }
   else
   {
@@ -6169,7 +6170,8 @@ void FullscreenUI::DrawResumeStateSelector()
 
 void FullscreenUI::DoLoadState(std::string path)
 {
-  Host::RunOnCPUThread([boot_path = s_save_state_selector_game_path, path = std::move(path)]() {
+  Host::RunOnCPUThread([boot_path = s_save_state_selector_game_path, game_id = s_save_state_selector_game_id,
+                        path = std::move(path)]() {
     CloseSaveStateSelector();
 
     if (System::IsValid())
@@ -6198,7 +6200,7 @@ void FullscreenUI::DoLoadState(std::string path)
     }
     else
     {
-      DoStartPath(std::move(boot_path), std::move(path));
+      DoStartPath(std::move(boot_path), std::move(path), std::move(game_id));
     }
   });
 }
@@ -6788,8 +6790,9 @@ void FullscreenUI::HandleGameListActivate(const GameList::Entry* entry)
     return;
   }
 
-  if (!OpenLoadStateSelectorForGameResume(entry))
-    DoStartPath(entry->path, {}, entry->serial);
+  const GameList::Entry resolved = GameList::ResolveDefaultVersion(*entry);
+  if (!OpenLoadStateSelectorForGameResume(&resolved))
+    DoStartPath(resolved.path, {}, resolved.serial);
 }
 
 void FullscreenUI::HandleGameListOptions(const GameList::Entry* entry)
@@ -6797,7 +6800,8 @@ void FullscreenUI::HandleGameListOptions(const GameList::Entry* entry)
   const Arcade::Database::GameDefinition* game = GetArcadeGameForEntry(entry);
   if (!game)
     return;
-  const bool supports_save_states = ArcadeGameSupportsSaveStates(game);
+  const GameList::Entry resolved = GameList::ResolveDefaultVersion(*entry);
+  const bool supports_save_states = ArcadeGameSupportsSaveStates(GetArcadeGameForEntry(&resolved));
 
   struct CloneLaunchOption
   {
@@ -6806,27 +6810,27 @@ void FullscreenUI::HandleGameListOptions(const GameList::Entry* entry)
   };
 
   std::vector<CloneLaunchOption> clone_launch_options;
+  const std::string start_label =
+    resolved.serial == entry->serial ? std::string(FSUI_ICONSTR(ICON_FA_PLAY_CIRCLE, "Start Arcade Set")) :
+                                      fmt::format("{} {}", ICON_FA_PLAY_CIRCLE,
+                                                  fmt::format(FSUI_FSTR("Start Arcade Set ({})"), resolved.serial));
   ImGuiFullscreen::ChoiceDialogOptions options = {
     {FSUI_ICONSTR(ICON_FA_WRENCH, "Set Properties"), false},
     {FSUI_ICONSTR(ICON_FA_FOLDER_OPEN, "Open Containing Directory"), false},
     {FSUI_ICONSTR(ICON_FA_PLAY, "Resume Arcade Set"), false},
     {FSUI_ICONSTR(ICON_FA_UNDO, "Load State"), false},
-    {FSUI_ICONSTR(ICON_FA_PLAY_CIRCLE, "Start Arcade Set"), false},
+    {start_label, false},
   };
 
+  const std::string default_version =
+    game->parent.empty() ? GameList::GetDefaultVersionForPath(entry->path) : std::string();
   const Arcade::Database::SystemDefinition* const system = Arcade::Database::GetSystem(game->system_id);
   if (game->parent.empty() && system && Arcade::MachineHandlerSupportsSplitMergedSets(system->machine_handler))
   {
     for (const Arcade::Database::GameDefinition* const clone : Arcade::Database::GetClones(game->id))
     {
-      const bool is_gnet = system->machine_handler == "taito_gnet";
-      std::string clone_path = is_gnet ? GameList::GetGNetGamePath(clone->id) : entry->path;
+      std::string clone_path = GameList::GetCloneLaunchPath(*entry, clone->id);
       if (clone_path.empty())
-        continue;
-
-      const auto search_scope = is_gnet ? Arcade::Database::ROMArchiveSearchScope::AllDirectories :
-                                          Arcade::Database::ROMArchiveSearchScope::SameDirectory;
-      if (Arcade::Database::IsArchivePath(clone_path) && !Arcade::CanResolveGameROMs(clone_path, *clone, search_scope))
         continue;
 
       std::string label = clone->title;
@@ -6837,8 +6841,26 @@ void FullscreenUI::HandleGameListOptions(const GameList::Entry* entry)
       label.append(fmt::format(" [{}]", clone->id));
       options.emplace_back(fmt::format("{} Start Clone: {}", ICON_FA_PLAY_CIRCLE, label), false);
       options.emplace_back(fmt::format("{} Clone Properties: {}", ICON_FA_WRENCH, label), false);
+      options.emplace_back(
+        fmt::format("{} {}", ICON_FA_PLAY_CIRCLE, fmt::format(FSUI_FSTR("Set Default Version: {}"), label)),
+        clone->id == default_version);
       clone_launch_options.push_back({std::move(clone_path), clone->id});
     }
+  }
+
+  const s32 clone_options_end = static_cast<s32>(options.size());
+  s32 default_parent_index = -1;
+  s32 start_parent_index = -1;
+  if (!clone_launch_options.empty() || !default_version.empty())
+  {
+    default_parent_index = static_cast<s32>(options.size());
+    options.emplace_back(FSUI_ICONSTR(ICON_FA_PLAY_CIRCLE, "Set Default Version: Parent Version"),
+                         default_version.empty());
+  }
+  if (!default_version.empty())
+  {
+    start_parent_index = static_cast<s32>(options.size());
+    options.emplace_back(FSUI_ICONSTR(ICON_FA_PLAY_CIRCLE, "Start Parent Version"), false);
   }
 
   const s32 reset_play_time_index = static_cast<s32>(options.size());
@@ -6848,9 +6870,11 @@ void FullscreenUI::HandleGameListOptions(const GameList::Entry* entry)
 
   OpenChoiceDialog(
     game->title.c_str(), false, std::move(options),
-    [entry_path = entry->path, set_name = game->id, supports_save_states,
-     clone_launch_options = std::move(clone_launch_options), reset_play_time_index,
-     close_menu_index](s32 index, const std::string&, bool) mutable {
+    [entry_path = entry->path, set_name = game->id, resolved, supports_save_states,
+     clone_launch_options = std::move(clone_launch_options), clone_options_end, default_parent_index,
+     start_parent_index, reset_play_time_index, close_menu_index](s32 index, const std::string&, bool) mutable {
+      if (index < 0)
+        return;
       switch (index)
       {
         case 0:
@@ -6861,25 +6885,36 @@ void FullscreenUI::HandleGameListOptions(const GameList::Entry* entry)
           break;
         case 2:
           if (supports_save_states)
-            DoStartPath(entry_path, System::GetGameSaveStateFileName(set_name, -1), set_name);
+            DoStartPath(resolved.path, System::GetGameSaveStateFileName(resolved.serial, -1), resolved.serial);
           else
             ShowToast({}, System::GetSaveStateUnsupportedMessage());
           break;
         case 3:
-          OpenLoadStateSelectorForGame(entry_path);
+          OpenLoadStateSelectorForGame(&resolved);
           break;
         case 4:
-          DoStartPath(entry_path, {}, set_name);
+          DoStartPath(resolved.path, {}, resolved.serial);
           break;
         default:
-          if (index >= 5 && index < reset_play_time_index)
+          if (index >= 5 && index < clone_options_end)
           {
             const size_t clone_option = static_cast<size_t>(index - 5);
-            CloneLaunchOption& clone = clone_launch_options[clone_option / 2];
-            if ((clone_option % 2) == 0)
+            CloneLaunchOption& clone = clone_launch_options[clone_option / 3];
+            if ((clone_option % 3) == 0)
               DoStartPath(std::move(clone.path), {}, std::move(clone.game_id));
-            else
+            else if ((clone_option % 3) == 1)
               SwitchToGameSettingsForSet(clone.game_id, clone.path);
+            else if (!GameList::SaveDefaultVersionForPath(entry_path, clone.game_id))
+              ShowToast({}, FSUI_CSTR("Failed to save default version."));
+          }
+          else if (index == default_parent_index)
+          {
+            if (!GameList::SaveDefaultVersionForPath(entry_path, {}))
+              ShowToast({}, FSUI_CSTR("Failed to save default version."));
+          }
+          else if (index == start_parent_index)
+          {
+            DoStartPath(entry_path, {}, set_name);
           }
           else if (index == reset_play_time_index)
           {

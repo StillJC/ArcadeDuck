@@ -29,7 +29,6 @@
 #include "core/arcade/devices/jvs/namco_cyberlead.h"
 #include "core/arcade/systems/konami/system573/konami_system573.h"
 #include "core/arcade/arcade_machine_handler.h"
-#include "core/arcade/arcade_rom_loader.h"
 #include "core/arcade/arcade_save_state.h"
 #include "core/fullscreen_ui.h"
 #include "core/game_list.h"
@@ -1793,7 +1792,12 @@ std::string MainWindow::getSelectedEntryResumeStatePath(std::string* game_path, 
 
   auto lock = GameList::GetLock();
   const GameList::Entry* entry = m_game_list_widget->getSelectedEntry();
-  if (!entry || entry->serial.empty() || !ArcadeGameSupportsSaveStates(GetArcadeGameForEntry(entry)))
+  if (!entry)
+    return {};
+
+  const GameList::Entry resolved = GameList::ResolveDefaultVersion(*entry);
+  entry = &resolved;
+  if (entry->serial.empty() || !ArcadeGameSupportsSaveStates(GetArcadeGameForEntry(entry)))
     return {};
 
   std::string path(System::GetGameSaveStateFileName(entry->serial.c_str(), -1));
@@ -1823,7 +1827,7 @@ void MainWindow::onGameListEntryActivated()
   if (!entry || s_system_valid)
     return;
 
-  const GameList::Entry selected = *entry;
+  const GameList::Entry selected = GameList::ResolveDefaultVersion(*entry);
   entry = &selected;
   std::optional<std::string> save_path;
   if (!entry->serial.empty() && ArcadeGameSupportsSaveStates(GetArcadeGameForEntry(entry)))
@@ -1849,6 +1853,8 @@ void MainWindow::onGameListEntryContextMenuRequested(const QPoint& point)
   const GameList::Entry* entry = m_game_list_widget->getSelectedEntry();
   const std::optional<GameList::Entry> selected = entry ? std::optional<GameList::Entry>(*entry) : std::nullopt;
   entry = selected ? &*selected : nullptr;
+  const std::optional<GameList::Entry> resolved =
+    entry && !s_system_valid ? std::optional<GameList::Entry>(GameList::ResolveDefaultVersion(*entry)) : std::nullopt;
 
   QMenu menu;
 
@@ -1875,11 +1881,15 @@ void MainWindow::onGameListEntryContextMenuRequested(const QPoint& point)
 
     if (!s_system_valid)
     {
-      populateGameListContextMenu(entry, this, &menu);
+      const GameList::Entry* const launch_entry = &*resolved;
+      populateGameListContextMenu(launch_entry, this, &menu);
       menu.addSeparator();
 
-      connect(menu.addAction(tr("Start")), &QAction::triggered, [this, entry]() {
-        g_emu_thread->bootSystem(getSystemBootParameters(entry->path, GetGameListBootID(entry)));
+      const QString start_label = launch_entry->serial == entry->serial ?
+                                    tr("Start") :
+                                    tr("Start (%1)").arg(QString::fromStdString(launch_entry->serial));
+      connect(menu.addAction(start_label), &QAction::triggered, [this, launch_entry]() {
+        g_emu_thread->bootSystem(getSystemBootParameters(launch_entry->path, GetGameListBootID(launch_entry)));
       });
 
       const Arcade::Database::GameDefinition* const parent_game = GetArcadeGameForEntry(entry);
@@ -1919,22 +1929,36 @@ void MainWindow::onGameListEntryContextMenuRequested(const QPoint& point)
           INFO_LOG("Clone launch unavailable for parent '{}': no clones are defined in the arcade database.",
                    parent_game->id);
 
+        const std::string default_version = GameList::GetDefaultVersionForPath(entry->path);
         QMenu* clone_menu = nullptr;
         QMenu* clone_properties_menu = nullptr;
+        QMenu* default_version_menu = nullptr;
+        const auto add_default_version_action = [this, entry, &default_version_menu, &default_version](
+                                                  const QString& label, const std::string& clone_id) {
+          QAction* action = default_version_menu->addAction(label);
+          action->setCheckable(true);
+          action->setChecked(default_version == clone_id);
+          connect(action, &QAction::triggered, [this, path = entry->path, clone_id]() {
+            if (!GameList::SaveDefaultVersionForPath(path, clone_id))
+              QMessageBox::critical(this, tr("Error"), tr("Failed to save default version."));
+            updateResumeAction();
+          });
+        };
+
+        if (!default_version.empty())
+        {
+          connect(menu.addAction(tr("Start Parent Version")), &QAction::triggered, [this, entry]() {
+            g_emu_thread->bootSystem(getSystemBootParameters(entry->path, GetGameListBootID(entry)));
+          });
+        }
+
         for (const Arcade::Database::GameDefinition* const clone : clones)
         {
-          const bool is_gnet = parent_system->machine_handler == "taito_gnet";
-          std::string clone_path = is_gnet ? GameList::GetGNetGamePath(clone->id) : entry->path;
+          std::string clone_path = GameList::GetCloneLaunchPath(*entry, clone->id);
           if (clone_path.empty())
-            continue;
-
-          const auto search_scope = is_gnet ? Arcade::Database::ROMArchiveSearchScope::AllDirectories :
-                                              Arcade::Database::ROMArchiveSearchScope::SameDirectory;
-          if (Arcade::Database::IsArchivePath(clone_path) && !Arcade::CanResolveGameROMs(clone_path, *clone, search_scope))
           {
-            INFO_LOG("Clone '{}' suppressed for parent '{}': required ROMs could not be resolved using archive anchor "
-                     "'{}'.",
-                     clone->id, parent_game->id, clone_path);
+            INFO_LOG("Clone '{}' suppressed for parent '{}': required content could not be resolved.",
+                     clone->id, parent_game->id);
             continue;
           }
 
@@ -1942,6 +1966,8 @@ void MainWindow::onGameListEntryContextMenuRequested(const QPoint& point)
           {
             clone_menu = menu.addMenu(tr("Start Clone"));
             clone_properties_menu = menu.addMenu(tr("Clone Properties"));
+            default_version_menu = menu.addMenu(tr("Set Default Version"));
+            add_default_version_action(tr("Parent Version [%1]").arg(QString::fromStdString(parent_game->id)), {});
           }
 
           QString label = QString::fromStdString(clone->title);
@@ -1950,6 +1976,8 @@ void MainWindow::onGameListEntryContextMenuRequested(const QPoint& point)
           if (!clone->revision.empty())
             label += tr(" - %1").arg(QString::fromStdString(clone->revision));
           label += tr(" [%1]").arg(QString::fromStdString(clone->id));
+
+          add_default_version_action(label, clone->id);
 
           QAction* const clone_properties_action = clone_properties_menu->addAction(label);
           connect(clone_properties_action, &QAction::triggered,
@@ -1962,6 +1990,12 @@ void MainWindow::onGameListEntryContextMenuRequested(const QPoint& point)
                   });
         }
 
+        if (!default_version_menu && !default_version.empty())
+        {
+          default_version_menu = menu.addMenu(tr("Set Default Version"));
+          add_default_version_action(tr("Parent Version [%1]").arg(QString::fromStdString(parent_game->id)), {});
+        }
+
         if (!clone_menu && !clones.empty())
         {
           INFO_LOG("Start Clone menu suppressed for parent '{}': none of {} database clone(s) could resolve their "
@@ -1972,11 +2006,11 @@ void MainWindow::onGameListEntryContextMenuRequested(const QPoint& point)
 
       if (m_ui.menuDebug->menuAction()->isVisible() && !Achievements::IsHardcoreModeActive())
       {
-        connect(menu.addAction(tr("Start and Debug")), &QAction::triggered, [this, entry]() {
+        connect(menu.addAction(tr("Start and Debug")), &QAction::triggered, [this, launch_entry]() {
           m_open_debugger_on_start = true;
 
           std::shared_ptr<SystemBootParameters> boot_params =
-            getSystemBootParameters(entry->path, GetGameListBootID(entry));
+            getSystemBootParameters(launch_entry->path, GetGameListBootID(launch_entry));
           boot_params->override_start_paused = true;
           g_emu_thread->bootSystem(std::move(boot_params));
         });

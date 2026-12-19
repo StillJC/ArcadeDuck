@@ -78,6 +78,11 @@ EntryList GetTreeCloneEntries();
 // Includes scanned G-Net clones hidden under their parent entry.
 std::string GetGNetGamePath(std::string_view serial);
 
+std::string GetCloneLaunchPath(const Entry& parent, std::string_view clone_id);
+Entry ResolveDefaultVersion(const Entry& entry);
+std::string GetDefaultVersionForPath(const std::string& path);
+bool SaveDefaultVersionForPath(const std::string& path, const std::string& clone_id);
+
 bool IsGameListLoaded();
 
 /// Populates the game list with files in the configured directories.
