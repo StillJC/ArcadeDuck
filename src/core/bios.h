@@ -86,7 +86,8 @@ static_assert(sizeof(PSEXEHeader) == 0x800);
 std::optional<Image> LoadImageFromFile(const char* filename, Error* error);
 
 /// Loads and validates the Konami GV BIOS from konamigv.zip or konamigv.7z in a BIOS directory.
-std::optional<Image> LoadKonamiGVImageFromDirectory(const char* directory, Error* error);
+std::optional<Image> LoadKonamiGVImageFromDirectory(const char* directory, Error* error,
+                                                    std::span<const std::string> fallback_paths = {});
 
 /// Loads the Konami GQ BIOS from the logical game's split/merged archive search path.
 std::optional<Image> LoadKonamiGQImageFromArchive(const char* archive_path,

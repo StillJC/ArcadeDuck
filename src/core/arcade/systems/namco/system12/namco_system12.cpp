@@ -3476,6 +3476,7 @@ std::optional<LoadedContent> LoadSystem12Content(const char* archive_path,
 {
   LoadedContent content;
   content.set_name = game.id;
+  content.archive_path = archive_path;
   const std::string* machine_config = FindGameProperty(game, "machineConfig");
   const std::string* state_class = FindGameProperty(game, "stateClass");
   const std::string* input_profile = FindGameProperty(game, "inputProfile");
@@ -3712,7 +3713,8 @@ bool Initialize(LoadedContent content, Error* error)
   runtime.cyberlead_led_enabled =
     runtime.cyberlead_cabinet && g_settings.arcade_namco_system12_cyber_lead_led_hardware_enabled;
   if (runtime.cyberlead_led_enabled)
-    runtime.content.cyberlead_led_firmware = Arcade::JVS::NamcoCyberLead::LoadFactoryLEDFirmware();
+    runtime.content.cyberlead_led_firmware = Arcade::JVS::NamcoCyberLead::LoadFactoryLEDFirmware(
+      runtime.content.archive_path, runtime.content.set_name);
   if (HasLinkBoard(runtime.content))
   {
     runtime.hsc = std::make_unique<Arcade::Namco::System12HSC>();

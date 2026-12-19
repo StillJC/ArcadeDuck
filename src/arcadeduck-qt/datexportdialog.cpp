@@ -44,8 +44,8 @@ DATExportDialog::DATExportDialog(QWidget* parent) : QDialog(parent)
   connect(m_ui.clearAll, &QPushButton::clicked, this, &DATExportDialog::onClearAllClicked);
   connect(m_ui.browse, &QPushButton::clicked, this, &DATExportDialog::onBrowseClicked);
   for (QRadioButton* button : {m_ui.allGames, m_ui.workingGames, m_ui.chdAll, m_ui.chdNoRhythm, m_ui.chdNone,
-                               m_ui.nonMerged, m_ui.split, m_ui.merged, m_ui.outputCombined, m_ui.outputPerSystem,
-                               m_ui.outputBoth})
+                               m_ui.nonMerged, m_ui.fullNonMerged, m_ui.split, m_ui.merged, m_ui.outputCombined,
+                               m_ui.outputPerSystem, m_ui.outputBoth})
   {
     connect(button, &QRadioButton::toggled, this, &DATExportDialog::onOptionsChanged);
   }
@@ -140,6 +140,8 @@ Arcade::DATExport::Options DATExportDialog::getOptions() const
     options.layout = Arcade::DATExport::Layout::Split;
   else if (m_ui.merged->isChecked())
     options.layout = Arcade::DATExport::Layout::Merged;
+  else if (m_ui.fullNonMerged->isChecked())
+    options.layout = Arcade::DATExport::Layout::FullNonMerged;
   options.optional_firmware = m_ui.optionalFirmware->isChecked();
   return options;
 }

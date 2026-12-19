@@ -10,6 +10,7 @@
 #include <array>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -269,12 +270,12 @@ private:
 
 // Loads one validated System 573 BIOS variant from the structured sys573
 // firmware archive definition.
-std::optional<BIOS::Image> LoadFirmwareBIOS(const char* firmware_archive_path,
+std::optional<BIOS::Image> LoadFirmwareBIOS(std::span<const std::string> firmware_paths,
                                             const Arcade::Database::FirmwareDefinition& firmware,
                                             std::string_view bios_variant, Error* error);
 
 // Loads the BIOS-matched 64-byte host-visible H8/3644 self-test response.
-std::optional<H8Response> LoadH8Response(const char* firmware_archive_path,
+std::optional<H8Response> LoadH8Response(std::span<const std::string> firmware_paths,
                                          const Arcade::Database::FirmwareDefinition& firmware,
                                          std::string_view bios_variant, Error* error);
 
@@ -284,7 +285,7 @@ std::optional<LoadedStorage> LoadStorageContent(const char* archive_path,
                                                 const Arcade::Database::GameDefinition& game, Error* error);
 
 // Locates the set's secondary CD images and loads the firmware of each required sub-board.
-// Sub-board archives are searched next to the set archive first, then in bios_directory.
+// Sub-board firmware is searched next to the set, in bios_directory, then in the game/parent archives.
 std::optional<SetPeripherals> LoadPeripherals(std::string_view archive_path, std::string_view bios_directory,
                                               const Arcade::Database::GameDefinition& game,
                                               const Arcade::Database::SystemDefinition& system, Error* error);

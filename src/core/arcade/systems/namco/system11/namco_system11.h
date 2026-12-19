@@ -6,6 +6,7 @@
 #include "core/types.h"
 
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -64,7 +65,7 @@ struct LoadedContent
 
 std::optional<LoadedContent> LoadSystem11Content(const char* archive_path,
                                                const Arcade::Database::GameDefinition& game,
-                                               const char* firmware_archive_path,
+                                               std::span<const std::string> firmware_paths,
                                                const Arcade::Database::FirmwareDefinition& firmware, Error* error);
 
 bool Initialize(LoadedContent content, Error* error);

@@ -39,9 +39,7 @@
 #include "common/file_system.h"
 #include "common/log.h"
 #include "common/md5_digest.h"
-#include "common/minizip_helpers.h"
 #include "common/path.h"
-#include "common/sha1_digest.h"
 #include "common/string_util.h"
 
 #include <algorithm>
@@ -2745,118 +2743,6 @@ const Arcade::Database::ROMDefinition* FindFirmwareROM(const Arcade::Database::F
   return nullptr;
 }
 
-bool LoadROMMember(const char* archive_path, const Arcade::Database::ROMDefinition& rom, std::vector<u8>* data,
-                   Error* error)
-{
-  unzFile zf = MinizipHelpers::OpenUnzFile(archive_path);
-  if (!zf)
-  {
-    Error::SetStringFmt(error, "Failed to open Konami System 573 firmware archive '{}'.", archive_path);
-    return false;
-  }
-
-  if (unzGoToFirstFile(zf) != UNZ_OK)
-  {
-    unzClose(zf);
-    Error::SetStringFmt(error, "Konami System 573 firmware archive '{}' is empty or unreadable.", archive_path);
-    return false;
-  }
-
-  for (;;)
-  {
-    unz_file_info64 file_info = {};
-    char member_name[512] = {};
-    if (unzGetCurrentFileInfo64(zf, &file_info, member_name, sizeof(member_name), nullptr, 0, nullptr, 0) != UNZ_OK)
-    {
-      unzClose(zf);
-      Error::SetStringFmt(error, "Failed reading file information from Konami System 573 firmware archive '{}'.",
-                          archive_path);
-      return false;
-    }
-
-    member_name[sizeof(member_name) - 1] = '\0';
-    if (StringUtil::EqualNoCase(member_name, rom.name))
-    {
-      if (file_info.uncompressed_size != rom.size)
-      {
-        unzClose(zf);
-        Error::SetStringFmt(error, "Konami System 573 firmware ROM '{}' has size {}, expected {} bytes.", rom.name,
-                            file_info.uncompressed_size, rom.size);
-        return false;
-      }
-      if (rom.has_crc32 && static_cast<u32>(file_info.crc) != rom.crc32)
-      {
-        unzClose(zf);
-        Error::SetStringFmt(error, "Konami System 573 firmware ROM '{}' has CRC32 {:08x}, expected {:08x}.", rom.name,
-                            static_cast<u32>(file_info.crc), rom.crc32);
-        return false;
-      }
-      if (unzOpenCurrentFile(zf) != UNZ_OK)
-      {
-        unzClose(zf);
-        Error::SetStringFmt(error, "Failed to decompress Konami System 573 firmware ROM '{}' from '{}'.", rom.name,
-                            archive_path);
-        return false;
-      }
-
-      data->resize(rom.size);
-      size_t read_offset = 0;
-      while (read_offset < data->size())
-      {
-        const int bytes_read = unzReadCurrentFile(zf, data->data() + read_offset,
-                                                  static_cast<unsigned>(data->size() - read_offset));
-        if (bytes_read <= 0)
-        {
-          unzCloseCurrentFile(zf);
-          unzClose(zf);
-          Error::SetStringFmt(error, "Failed reading Konami System 573 firmware ROM '{}' from '{}'.", rom.name,
-                              archive_path);
-          return false;
-        }
-        read_offset += static_cast<size_t>(bytes_read);
-      }
-
-      const int close_result = unzCloseCurrentFile(zf);
-      unzClose(zf);
-      if (close_result != UNZ_OK)
-      {
-        Error::SetStringFmt(error, "CRC validation failed for Konami System 573 firmware ROM '{}' in '{}'.", rom.name,
-                            archive_path);
-        return false;
-      }
-
-      if (!rom.sha1.empty())
-      {
-        auto digest = SHA1Digest::GetDigest(std::span<const u8>(data->data(), data->size()));
-        const std::string digest_string = SHA1Digest::DigestToString(digest);
-        if (!StringUtil::EqualNoCase(digest_string, rom.sha1))
-        {
-          Error::SetStringFmt(error, "Konami System 573 firmware ROM '{}' has SHA-1 {}, expected {}.", rom.name,
-                              digest_string, rom.sha1);
-          return false;
-        }
-      }
-
-      return true;
-    }
-
-    const int next_result = unzGoToNextFile(zf);
-    if (next_result == UNZ_END_OF_LIST_OF_FILE)
-      break;
-    if (next_result != UNZ_OK)
-    {
-      unzClose(zf);
-      Error::SetStringFmt(error, "Failed while reading Konami System 573 firmware archive '{}'.", archive_path);
-      return false;
-    }
-  }
-
-  unzClose(zf);
-  Error::SetStringFmt(error, "Konami System 573 firmware archive '{}' does not contain required ROM '{}'.",
-                      archive_path, rom.name);
-  return false;
-}
-
 enum class StorageDevice : u8
 {
   InternalFlash,
@@ -3107,20 +2993,6 @@ constexpr std::array<SubBoardDescriptor, 9> SUB_BOARDS = {{
       return &descriptor;
   }
   return nullptr;
-}
-
-[[nodiscard]] std::string FindSubBoardArchive(std::string_view archive_path, std::string_view bios_directory,
-                                              std::string_view archive_name)
-{
-  const std::string beside_set = Path::Combine(Path::GetDirectory(archive_path), archive_name);
-  if (FileSystem::FileExists(beside_set.c_str()))
-    return beside_set;
-
-  const std::string in_bios_directory = Path::Combine(bios_directory, archive_name);
-  if (FileSystem::FileExists(in_bios_directory.c_str()))
-    return in_bios_directory;
-
-  return {};
 }
 
 bool PlaceStorageROM(const Arcade::Database::ROMDefinition& rom, std::span<const u8> source,
@@ -3750,7 +3622,7 @@ bool BaseIOASIC::WriteRegister16(u32 byte_offset, u16 value)
   return true;
 }
 
-std::optional<BIOS::Image> LoadFirmwareBIOS(const char* firmware_archive_path,
+std::optional<BIOS::Image> LoadFirmwareBIOS(std::span<const std::string> firmware_paths,
                                             const Arcade::Database::FirmwareDefinition& firmware,
                                             std::string_view bios_variant, Error* error)
 {
@@ -3763,7 +3635,7 @@ std::optional<BIOS::Image> LoadFirmwareBIOS(const char* firmware_archive_path,
   }
 
   std::vector<u8> data;
-  if (!LoadROMMember(firmware_archive_path, *bios_rom, &data, error))
+  if (!Arcade::LoadROMFromArchives(firmware_paths, *bios_rom, &data, error))
     return std::nullopt;
 
   BIOS::Image image{};
@@ -3772,12 +3644,11 @@ std::optional<BIOS::Image> LoadFirmwareBIOS(const char* firmware_archive_path,
   std::memcpy(image.data.data(), data.data(), BIOS::BIOS_SIZE);
   image.hash = MD5Digest::HashData(image.data);
 
-  INFO_LOG("Loaded validated System 573 BIOS archive='{}' member='{}' variant='{}'.", firmware_archive_path,
-           bios_rom->name, bios_variant);
+  INFO_LOG("Loaded validated System 573 BIOS member='{}' variant='{}'.", bios_rom->name, bios_variant);
   return image;
 }
 
-std::optional<H8Response> LoadH8Response(const char* firmware_archive_path,
+std::optional<H8Response> LoadH8Response(std::span<const std::string> firmware_paths,
                                          const Arcade::Database::FirmwareDefinition& firmware,
                                          std::string_view bios_variant, Error* error)
 {
@@ -3790,14 +3661,13 @@ std::optional<H8Response> LoadH8Response(const char* firmware_archive_path,
   }
 
   std::vector<u8> data;
-  if (!LoadROMMember(firmware_archive_path, *h8_rom, &data, error))
+  if (!Arcade::LoadROMFromArchives(firmware_paths, *h8_rom, &data, error))
     return std::nullopt;
 
   H8Response response{};
   std::memcpy(response.data(), data.data(), response.size());
 
-  INFO_LOG("Loaded validated System 573 H8 response archive='{}' member='{}' variant='{}'.", firmware_archive_path,
-           h8_rom->name, bios_variant);
+  INFO_LOG("Loaded validated System 573 H8 response member='{}' variant='{}'.", h8_rom->name, bios_variant);
   return response;
 }
 
@@ -4139,16 +4009,9 @@ std::optional<SetPeripherals> LoadPeripherals(std::string_view archive_path, std
       return std::nullopt;
     }
 
-    // The devices behind these archives are not modelled yet, so an unusable archive is reported
-    // without preventing the set from launching.
-    const std::string archive = FindSubBoardArchive(archive_path, bios_directory, firmware->archive_name);
-    if (archive.empty())
-    {
-      WARNING_LOG("System 573 set '{}' requires sub-board firmware '{}' but '{}' was not found next to the set or in "
-                  "'{}'.",
-                  game.id, firmware->id, firmware->archive_name, bios_directory);
-      continue;
-    }
+    // Missing optional firmware does not prevent the set from launching.
+    const std::vector<std::string> firmware_paths =
+      Arcade::GetFirmwareArchiveSearchPaths(archive_path, game, bios_directory, firmware->archive_name, true);
 
     Error archive_error;
     bool loaded = true;
@@ -4156,7 +4019,7 @@ std::optional<SetPeripherals> LoadPeripherals(std::string_view archive_path, std
     {
       FirmwareImage image;
       image.name = rom.name;
-      if (!LoadROMMember(archive.c_str(), rom, &image.data, &archive_error))
+      if (!Arcade::LoadROMFromArchives(firmware_paths, rom, &image.data, &archive_error))
       {
         WARNING_LOG("System 573 sub-board firmware '{}' is unusable: {}", firmware->id, archive_error.GetDescription());
         loaded = false;

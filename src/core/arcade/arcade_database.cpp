@@ -1593,6 +1593,25 @@ const FirmwareDefinition* ResolveFirmwareProfile(const SystemDefinition& system)
   return system.bios_profile.empty() ? nullptr : GetFirmwareDefinition(system, system.bios_profile);
 }
 
+std::string_view GetGameBIOSVariant(const GameDefinition& game)
+{
+  if (game.system_id == "konami_system573")
+  {
+    for (const Property& property : game.properties)
+    {
+      if (property.name == "biosVariant")
+        return property.value;
+    }
+    return "std";
+  }
+
+  // COH-1000C boots the Japanese mask ROM regardless of game region.
+  if (game.system_id == "capcom_zn1")
+    return "j";
+
+  return {};
+}
+
 std::span<const FirmwareDefinition> GetDeviceFirmware()
 {
   EnsureLoaded();

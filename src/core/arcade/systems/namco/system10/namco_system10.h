@@ -38,6 +38,7 @@ struct MemNLoadedContent
   std::vector<u8> nonlinear_table;
   std::vector<u8> pdrive_firmware;
   std::string cdrom_path;
+  std::string archive_path;
 };
 
 enum class MemMBoardProfile : u8
@@ -52,6 +53,7 @@ struct MemMLoadedContent
   MemMBoardProfile board_profile = MemMBoardProfile::Unknown;
   std::vector<u8> program_flash;
   std::vector<u8> data_rom;
+  std::string archive_path;
 };
 
 struct BoardProfile

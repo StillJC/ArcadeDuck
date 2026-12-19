@@ -95,6 +95,14 @@ class Database:
     def requires_chd(game):
         return any(m.get("type", "").startswith("chd_") and m.get("required", True) for m in game.get("media") or [])
 
+    @staticmethod
+    def bios_variant(game):
+        if game["system"] == "konami_system573":
+            return (game.get("properties") or {}).get("biosVariant", "std")
+        if game["system"] == "capcom_zn1":
+            return "j"
+        return ""
+
     def game_firmware(self, game):
         system = self.systems[game["system"]]
         result = []
@@ -183,7 +191,7 @@ def expected_dat(db, options):
         selected.append(game_id)
 
     chosen = set(selected)
-    if options["layout"] != "nonmerged":
+    if options["layout"] in ("split", "merged"):
         i = 0
         while i < len(selected):
             parent = db.games[selected[i]].get("parent")
@@ -198,7 +206,23 @@ def expected_dat(db, options):
         entry = expected_game(db, game_id)
         parent = game.get("parent")
         bios = db.bios(game["system"])
-        if parent and parent in chosen:
+        if options["layout"] == "fullnonmerged":
+            entry["cloneof"] = entry["romof"] = None
+            roms = {name.lower(): (name, rom) for name, rom in entry["roms"].items()}
+            variant = db.bios_variant(game)
+            for kind, _, firmware in db.game_firmware(game):
+                if firmware.get("optional") and not options["optional_firmware"]:
+                    continue
+                for rom in firmware.get("roms") or []:
+                    if (kind == "bios" and variant and rom.get("biosVariant") and
+                            rom["biosVariant"].lower() != variant.lower()):
+                        continue
+                    add_rom(roms, rom["name"], rom_entry(rom))
+                for rom in firmware.get("undumpedRoms") or []:
+                    if rom.get("required", True):
+                        add_rom(roms, rom["name"], nodump_entry(rom))
+            entry["roms"] = dict(roms.values())
+        elif parent and parent in chosen:
             entry["cloneof"] = entry["romof"] = stem(db.games[parent]["archive"])
         else:
             entry["cloneof"] = None
@@ -206,7 +230,7 @@ def expected_dat(db, options):
         entry["isbios"] = False
         sets[stem(game["archive"])] = entry
 
-    if options["layout"] != "nonmerged":
+    if options["layout"] in ("split", "merged"):
         for entry in sets.values():
             if not entry["cloneof"]:
                 continue
@@ -226,6 +250,9 @@ def expected_dat(db, options):
                     if parent_disk["status"] != "nodump" and parent_disk["sha1"] == disk["sha1"]:
                         disk["merge"] = parent_name
                         break
+
+    if options["layout"] == "fullnonmerged":
+        return sets
 
     for game_id in selected:
         for kind, _, firmware in db.game_firmware(db.games[game_id]):
@@ -287,6 +314,7 @@ def check_structure(f, path, label):
         f.check(header.find("date") is None, f"{label}: header has a date, so output is not reproducible")
         f.check(header.find("clrmamepro") is not None and header.find("romcenter") is not None,
                 f"{label}: clrmamepro/romcenter header elements missing")
+    biosmode = header.find("romcenter").get("biosmode") if header is not None and header.find("romcenter") is not None else None
     f.check(order == sorted(order, key=str.lower), f"{label}: sets are not sorted")
     f.check(len(order) == len(set(n.lower() for n in order)), f"{label}: duplicate set names")
     descriptions = [g.findtext("description", "").lower() for g in root.findall("game")]
@@ -302,7 +330,7 @@ def check_structure(f, path, label):
             else:
                 f.check(rom["crc"] and CRC_RE.match(rom["crc"]), f"{label}: {name}/{rom_name} bad CRC {rom['crc']}")
                 f.check(rom["sha1"] and SHA1_RE.match(rom["sha1"]), f"{label}: {name}/{rom_name} bad SHA-1")
-            f.check(rom_name.lower() != "cl1-leda.ic5" or name == CYBERLEAD_SET,
+            f.check(rom_name.lower() != "cl1-leda.ic5" or name == CYBERLEAD_SET or biosmode == "unmerged",
                     f"{label}: {name} contains the Cyber Lead LED firmware")
         for disk_name, disk in entry["disks"].items():
             f.check(not disk_name.lower().endswith(".chd"), f"{label}: {name}/{disk_name} disk name keeps .chd")
@@ -380,7 +408,8 @@ class Exporter:
 
 
 # Layout: (clrmamepro forcemerging, romcenter rommode) in the DAT header.
-LAYOUTS = {"nonmerged": ("none", "unmerged"), "split": ("split", "split"), "merged": ("full", "merged")}
+LAYOUTS = {"nonmerged": ("none", "unmerged"), "split": ("split", "split"), "merged": ("full", "merged"),
+           "fullnonmerged": ("none", "unmerged")}
 
 
 def cli_args(options, db):
@@ -397,6 +426,8 @@ def cli_args(options, db):
         args.append("-datsplit")
     elif options["layout"] == "merged":
         args.append("-datmerged")
+    elif options["layout"] == "fullnonmerged":
+        args.append("-datfullnonmerged")
     if not options["optional_firmware"]:
         args.append("-datnooptionalfirmware")
     return args
@@ -435,6 +466,9 @@ def main():
             for layout in LAYOUTS:
                 matrix.append(make_options(db, working=working, chd=chd, layout=layout))
     matrix.append(make_options(db, optional_firmware=False))
+    for working in (False, True):
+        for chd in ("all", "rhythm", "none"):
+            matrix.append(make_options(db, working=working, chd=chd, layout="fullnonmerged", optional_firmware=False))
     matrix.append(make_options(db, systems=["namco_system10"]))
     matrix.append(make_options(db, systems=["konami_system573", "namco_system12"], working=True, layout="split"))
     matrix.append(make_options(db, systems=["taito_gnet", "capcom_zn2"], working=True, layout="merged"))
@@ -453,6 +487,9 @@ def main():
         if header is not None and header.find("clrmamepro") is not None and header.find("romcenter") is not None:
             f.check((header.find("clrmamepro").get("forcemerging"), header.find("romcenter").get("rommode"))
                     == LAYOUTS[options["layout"]], f"{label}: header merge mode does not match the layout")
+            expected_biosmode = "unmerged" if options["layout"] == "fullnonmerged" else "split"
+            f.check(header.find("romcenter").get("biosmode") == expected_biosmode,
+                    f"{label}: BIOS merge mode does not match the layout")
         generated[index] = (options, sets, path)
 
     # Determinism: the same options give the same bytes.
@@ -462,6 +499,17 @@ def main():
         f.check(again.exists() and again.read_bytes() == generated[0][2].read_bytes(),
                 "two exports with the same options differ")
 
+    standalone = next(((options, sets, path) for options, sets, path in generated.values()
+                       if options == make_options(db, layout="fullnonmerged")), None)
+    if f.check(standalone is not None, "no Full Non-Merged DAT was generated"):
+        options, sets, path = standalone
+        again = work / "full nonmerged again.dat"
+        exporter.run(*cli_args(options, db), "-exportdat", str(again))
+        f.check(again.exists() and again.read_bytes() == path.read_bytes(),
+                "two Full Non-Merged exports differ")
+        f.check(set(sets) == {stem(game["archive"]) for game in db.games.values()},
+                "Full Non-Merged DAT contains non-game sets or omits games")
+
     # Filters never leave a game that should have been removed.
     for options, sets, _ in generated.values():
         label = " ".join(cli_args(options, db)) or "(defaults)"
@@ -469,7 +517,7 @@ def main():
             game = db.games.get(name)
             if game is None:
                 continue
-            if options["chd"] == "none" and options["layout"] == "nonmerged":
+            if options["chd"] == "none" and options["layout"] in ("nonmerged", "fullnonmerged"):
                 f.check(not entry["disks"], f"{label}: {name} has disks")
 
     # Cyber Lead LED firmware: one standalone set, the exact file, only when a selected game uses it.
@@ -484,8 +532,23 @@ def main():
     for options, sets, _ in generated.values():
         uses = any(db.uses(db.games[n], CYBERLEAD_SET, db.shared_firmware[CYBERLEAD_SET])
                    for n in sets if n in db.games)
-        f.check((CYBERLEAD_SET in sets) == (uses and options["optional_firmware"]),
-                f"{cli_args(options, db)}: Cyber Lead set presence is wrong")
+        if options["layout"] == "fullnonmerged":
+            f.check(CYBERLEAD_SET not in sets, "Full Non-Merged DAT has a standalone Cyber Lead archive")
+            for name, entry in sets.items():
+                game = db.games.get(name)
+                if not game:
+                    continue
+                expected = options["optional_firmware"] and db.uses(
+                    game, CYBERLEAD_SET, db.shared_firmware[CYBERLEAD_SET])
+                f.check((CYBERLEAD_ROM[0] in entry["roms"]) == expected,
+                        f"{name}: embedded Cyber Lead firmware presence is wrong")
+                f.check(not entry["cloneof"] and not entry["romof"] and not entry["isbios"] and
+                        not any(rom["merge"] for rom in entry["roms"].values()) and
+                        not any(disk["merge"] for disk in entry["disks"].values()),
+                        f"{name}: Full Non-Merged set has a dependency")
+        else:
+            f.check((CYBERLEAD_SET in sets) == (uses and options["optional_firmware"]),
+                    f"{cli_args(options, db)}: Cyber Lead set presence is wrong")
 
     # Per-system DATs: same sets as single-system combined exports, and together they cover every game.
     per_system = work / "per system"
@@ -506,6 +569,25 @@ def main():
         covered |= {n for n in sets if n in db.games}
         fixtures[system_id] = {"file": files[0].name, **summarize(sets)}
     f.check(covered == {stem(g["archive"]) for g in db.games.values()}, "per-system DATs do not cover every game")
+
+    # Full Non-Merged per-system exports have distinct filenames and the same standalone contents.
+    standalone_dir = work / "full nonmerged per system"
+    code, output = exporter.run("-datfullnonmerged", "-exportdatdir", str(standalone_dir))
+    f.check(code == 0, f"Full Non-Merged per-system export failed: {output.strip()}")
+    covered = set()
+    for system_id in db.system_ids():
+        files = [p for p in standalone_dir.glob("*.dat")
+                 if f"Systems: {system_id}." in p.read_text(encoding="utf-8")]
+        expected = expected_dat(db, make_options(db, systems=[system_id], layout="fullnonmerged"))
+        if not f.check(len(files) == (1 if expected else 0), f"{system_id}: wrong Full Non-Merged DAT count"):
+            continue
+        if not files:
+            continue
+        f.check(files[0].name.endswith("-Full-Non-Merged.dat"), f"{system_id}: wrong Full Non-Merged filename")
+        _, sets = check_structure(f, files[0], files[0].name)
+        compare_sets(f, files[0].name, sets, expected)
+        covered |= set(sets)
+    f.check(covered == {stem(g["archive"]) for g in db.games.values()}, "Full Non-Merged per-system DATs omit games")
 
     # Genre classification behind the rhythm filter. Step Champ is a party game, not a rhythm game.
     rhythm_options = make_options(db, chd="rhythm")

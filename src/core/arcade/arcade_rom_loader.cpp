@@ -524,6 +524,54 @@ void ClearROMArchiveCache()
   s_seven_zip_archive_cache.clear();
 }
 
+std::vector<std::string> GetFirmwareArchiveSearchPaths(
+  std::string_view archive_path, const Database::GameDefinition& game, std::string_view bios_directory,
+  std::string_view firmware_archive, bool beside_set_first)
+{
+  std::vector<std::string> paths;
+  const auto add_path = [&paths](std::string path) {
+    if (!Database::IsArchivePath(path) || !FileSystem::FileExists(path.c_str()))
+      return;
+    if (std::none_of(paths.begin(), paths.end(),
+                     [&path](const std::string& existing) { return StringUtil::EqualNoCase(existing, path); }))
+    {
+      paths.push_back(std::move(path));
+    }
+  };
+  const auto add_firmware = [&](std::string_view directory) {
+    add_path(Path::Combine(directory, Path::ReplaceExtension(firmware_archive, "zip")));
+    add_path(Path::Combine(directory, Path::ReplaceExtension(firmware_archive, "7z")));
+  };
+
+  const std::string directory(Path::GetDirectory(archive_path));
+  if (beside_set_first)
+    add_firmware(directory);
+  add_firmware(bios_directory);
+  if (!beside_set_first)
+    add_firmware(directory);
+
+  if (archive_path.empty())
+    return paths;
+
+  const auto add_game_paths = [&](std::string_view path) {
+    for (std::string& candidate : Database::GetROMArchiveSearchPaths(path, game))
+      add_path(std::move(candidate));
+  };
+
+  if (Database::IsArchivePath(archive_path))
+  {
+    add_game_paths(archive_path);
+  }
+  else if (StringUtil::EqualNoCase(Path::GetExtension(archive_path), "chd"))
+  {
+    // A G-Net CHD can be launched directly instead of through its set archive.
+    add_game_paths(Path::Combine(directory, game.archive_name));
+    add_game_paths(Path::Combine(Path::GetDirectory(directory), game.archive_name));
+  }
+
+  return paths;
+}
+
 bool LoadROMFromArchive(std::string_view archive_path, const Database::ROMDefinition& rom, std::vector<u8>* data,
                         Error* error)
 {

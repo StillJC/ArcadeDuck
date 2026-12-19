@@ -212,7 +212,8 @@ std::optional<BIOS::Image> BIOS::LoadImageFromFile(const char* filename, Error* 
   return ret;
 }
 
-std::optional<BIOS::Image> BIOS::LoadKonamiGVImageFromDirectory(const char* directory, Error* error)
+std::optional<BIOS::Image> BIOS::LoadKonamiGVImageFromDirectory(const char* directory, Error* error,
+                                                             std::span<const std::string> fallback_paths)
 {
   const Arcade::Database::SystemDefinition* const system = Arcade::Database::GetSystem("konami_gv");
   const Arcade::Database::FirmwareDefinition* const firmware =
@@ -248,16 +249,19 @@ std::optional<BIOS::Image> BIOS::LoadKonamiGVImageFromDirectory(const char* dire
       return StringUtil::EqualNoCase(fd.FileName, seven_zip_archive_name);
     });
   }
-  if (archive_iter == files.end())
+  std::vector<std::string> archive_paths;
+  if (archive_iter != files.end())
+    archive_paths.push_back(Path::Combine(directory, archive_iter->FileName));
+  archive_paths.insert(archive_paths.end(), fallback_paths.begin(), fallback_paths.end());
+  if (archive_paths.empty())
   {
     Error::SetStringFmt(error, "Konami GV BIOS archive '{}' or '{}' was not found in '{}'.", archive_name,
                         seven_zip_archive_name, directory);
     return std::nullopt;
   }
 
-  const std::string archive_path(Path::Combine(directory, archive_iter->FileName));
   std::vector<u8> data;
-  if (!Arcade::LoadROMFromArchive(archive_path, rom, &data, error))
+  if (!Arcade::LoadROMFromArchives(archive_paths, rom, &data, error))
     return std::nullopt;
 
   Image image;
@@ -265,7 +269,7 @@ std::optional<BIOS::Image> BIOS::LoadKonamiGVImageFromDirectory(const char* dire
   std::memcpy(image.data.data(), data.data(), data.size());
   image.hash = MD5Digest::HashData(image.data);
   image.info = nullptr;
-  INFO_LOG("Loaded Konami GV BIOS member '{}' from '{}'.", rom.name, archive_path);
+  INFO_LOG("Loaded Konami GV BIOS member '{}'.", rom.name);
   return image;
 }
 

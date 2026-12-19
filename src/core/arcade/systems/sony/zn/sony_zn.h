@@ -8,6 +8,7 @@
 
 #include <array>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -162,58 +163,58 @@ struct TecmoTPSContent
   std::array<u8, 8> game_cat702_key{};
 };
 
-std::optional<BIOS::Image> LoadFirmwareBIOS(const char* firmware_archive_path,
+std::optional<BIOS::Image> LoadFirmwareBIOS(std::span<const std::string> firmware_paths,
                                             const Arcade::Database::FirmwareDefinition& firmware,
                                             std::string_view bios_variant, Error* error);
 
 std::optional<CapcomZNContent> LoadCapcomZNContent(const char* archive_path,
                                                     const Arcade::Database::GameDefinition& game,
-                                                    const char* firmware_archive_path,
+                                                    std::span<const std::string> firmware_paths,
                                                     const Arcade::Database::FirmwareDefinition& firmware,
                                                     Error* error);
 std::optional<VideoSystemZN1Content> LoadVideoSystemZN1Content(const char* archive_path,
                                                                 const Arcade::Database::GameDefinition& game,
-                                                                const char* firmware_archive_path,
+                                                                std::span<const std::string> firmware_paths,
                                                                 const Arcade::Database::FirmwareDefinition& firmware,
                                                                 Error* error);
 std::optional<AtlusZN1Content> LoadAtlusZN1Content(const char* archive_path,
                                                     const Arcade::Database::GameDefinition& game,
-                                                    const char* firmware_archive_path,
+                                                    std::span<const std::string> firmware_paths,
                                                     const Arcade::Database::FirmwareDefinition& firmware,
                                                     Error* error);
 std::optional<EightingRaizingZN1Content> LoadEightingRaizingZN1Content(
-  const char* archive_path, const Arcade::Database::GameDefinition& game, const char* firmware_archive_path,
+  const char* archive_path, const Arcade::Database::GameDefinition& game, std::span<const std::string> firmware_paths,
   const Arcade::Database::FirmwareDefinition& firmware, Error* error);
 std::optional<BustAMove2ZN1Content> LoadBustAMove2ZN1Content(
-  const char* archive_path, const Arcade::Database::GameDefinition& game, const char* firmware_archive_path,
+  const char* archive_path, const Arcade::Database::GameDefinition& game, std::span<const std::string> firmware_paths,
   const Arcade::Database::FirmwareDefinition& firmware, Error* error);
 std::optional<AcclaimZN1Content> LoadAcclaimZN1Content(const char* archive_path,
                                                       const Arcade::Database::GameDefinition& game,
-                                                      const char* firmware_archive_path,
+                                                      std::span<const std::string> firmware_paths,
                                                       const Arcade::Database::FirmwareDefinition& firmware,
                                                       Error* error);
 std::optional<TimeWarnerZN1Content> LoadTimeWarnerZN1Content(
-  const char* archive_path, const Arcade::Database::GameDefinition& game, const char* firmware_archive_path,
+  const char* archive_path, const Arcade::Database::GameDefinition& game, std::span<const std::string> firmware_paths,
   const Arcade::Database::FirmwareDefinition& firmware, Error* error);
 std::optional<TaitoFX1AContent> LoadTaitoFX1AContent(const char* archive_path,
                                                     const Arcade::Database::GameDefinition& game,
-                                                    const char* firmware_archive_path,
+                                                    std::span<const std::string> firmware_paths,
                                                     const Arcade::Database::FirmwareDefinition& firmware,
                                                     Error* error);
 std::optional<TaitoFX1BContent> LoadTaitoFX1BContent(const char* archive_path,
                                                     const Arcade::Database::GameDefinition& game,
-                                                    const char* firmware_archive_path,
+                                                    std::span<const std::string> firmware_paths,
                                                     const Arcade::Database::FirmwareDefinition& firmware,
                                                     Error* error);
 
 std::optional<TaitoGNetContent> LoadTaitoGNetContent(const char* archive_path,
                                                       const Arcade::Database::GameDefinition& game,
-                                                      const char* firmware_archive_path,
+                                                      std::span<const std::string> firmware_paths,
                                                       const Arcade::Database::FirmwareDefinition& firmware,
                                                       Error* error);
 std::optional<TecmoTPSContent> LoadTecmoTPSContent(const char* archive_path,
                                                   const Arcade::Database::GameDefinition& game,
-                                                  const char* firmware_archive_path,
+                                                  std::span<const std::string> firmware_paths,
                                                   const Arcade::Database::FirmwareDefinition& firmware,
                                                   Error* error);
 

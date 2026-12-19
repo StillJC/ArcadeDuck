@@ -5,13 +5,13 @@
 
 #include "core/arcade/arcade_database.h"
 #include "core/arcade/arcade_input.h"
+#include "core/arcade/arcade_rom_loader.h"
 #include "core/arcade/devices/jvs/jvs_bus.h"
 #include "core/settings.h"
 
 #include "common/error.h"
 #include "common/file_system.h"
 #include "common/log.h"
-#include "common/minizip_helpers.h"
 #include "common/path.h"
 #include "common/sha1_digest.h"
 #include "common/string_util.h"
@@ -67,43 +67,9 @@ bool AppendResponseData(std::array<u8, 256>& response, u32& length, const char* 
   return AppendResponseByte(response, length, UINT8_C(0x00));
 }
 
-std::vector<u8> ReadZipMember(const std::string& archive_path, const char* member, size_t size)
-{
-  std::vector<u8> data;
-  unzFile zf = MinizipHelpers::OpenUnzFile(archive_path.c_str());
-  if (!zf)
-    return data;
-
-  if (unzLocateFile(zf, member, 2) == UNZ_OK && unzOpenCurrentFile(zf) == UNZ_OK)
-  {
-    unz_file_info64 file_info = {};
-    if (unzGetCurrentFileInfo64(zf, &file_info, nullptr, 0, nullptr, 0, nullptr, 0) == UNZ_OK &&
-        file_info.uncompressed_size == size)
-    {
-      data.resize(size);
-      size_t read_offset = 0;
-      while (read_offset < data.size())
-      {
-        const int bytes_read =
-          unzReadCurrentFile(zf, data.data() + read_offset, static_cast<unsigned>(data.size() - read_offset));
-        if (bytes_read <= 0)
-          break;
-        read_offset += static_cast<size_t>(bytes_read);
-      }
-      if (read_offset != data.size())
-        data.clear();
-    }
-    if (unzCloseCurrentFile(zf) != UNZ_OK)
-      data.clear();
-  }
-
-  unzClose(zf);
-  return data;
-}
-
 } // namespace
 
-std::vector<u8> NamcoCyberLead::LoadFactoryLEDFirmware()
+std::vector<u8> NamcoCyberLead::LoadFactoryLEDFirmware(std::string_view archive_path, std::string_view set_name)
 {
   const Arcade::Database::FirmwareDefinition* const definition =
     Arcade::Database::GetDeviceFirmware("namco_cyberlead_led");
@@ -114,42 +80,34 @@ std::vector<u8> NamcoCyberLead::LoadFactoryLEDFirmware()
   }
 
   const Arcade::Database::ROMDefinition& rom = definition->roms.front();
-  std::string path = Path::Combine(EmuFolders::Bios, definition->archive_name);
-  std::vector<u8> firmware = ReadZipMember(path, rom.name.c_str(), rom.size);
-  if (firmware.empty())
+  const std::array<std::string, 2> archives = {
+    Path::Combine(EmuFolders::Bios, Path::ReplaceExtension(definition->archive_name, "zip")),
+    Path::Combine(EmuFolders::Bios, Path::ReplaceExtension(definition->archive_name, "7z"))};
+  std::vector<u8> firmware;
+  if (Arcade::LoadROMFromArchives(archives, rom, &firmware, nullptr) && firmware.size() == LED_FIRMWARE_SIZE)
+    return firmware;
+
+  const std::string loose_path = Path::Combine(EmuFolders::Bios, rom.name);
+  if (const std::optional<DynamicHeapArray<u8>> loose = FileSystem::ReadBinaryFile(loose_path.c_str()))
   {
-    path = Path::Combine(EmuFolders::Bios, rom.name);
-    if (const std::optional<DynamicHeapArray<u8>> loose = FileSystem::ReadBinaryFile(path.c_str()))
-      firmware.assign(loose->cspan().begin(), loose->cspan().end());
+    auto digest = SHA1Digest::GetDigest(loose->cspan());
+    if (loose->size() == LED_FIRMWARE_SIZE && StringUtil::EqualNoCase(SHA1Digest::DigestToString(digest), rom.sha1))
+    {
+      INFO_LOG("CyberLead LED firmware loaded path='{}' size={}", loose_path, loose->size());
+      return std::vector<u8>(loose->cspan().begin(), loose->cspan().end());
+    }
+    WARNING_LOG("CyberLead LED firmware has an incorrect size or SHA-1: '{}'", loose_path);
   }
 
-  if (firmware.empty())
+  if (const Arcade::Database::GameDefinition* const game = Arcade::Database::GetGame(set_name);
+      game && !archive_path.empty() && Arcade::LoadGameROM(archive_path, *game, rom, &firmware, nullptr) &&
+      firmware.size() == LED_FIRMWARE_SIZE)
   {
-    INFO_LOG("CyberLead LED firmware not found. Cabinet LED emulation will remain disabled; "
-             "the game itself will continue normally.");
     return firmware;
   }
 
-  if (firmware.size() != LED_FIRMWARE_SIZE)
-  {
-    WARNING_LOG("CyberLead LED firmware wrong size path='{}' expected={} actual={}; LED disabled", path,
-                LED_FIRMWARE_SIZE, firmware.size());
-    firmware.clear();
-    return firmware;
-  }
-
-  auto digest = SHA1Digest::GetDigest(std::span<const u8>(firmware));
-  const std::string sha1 = SHA1Digest::DigestToString(digest);
-  if (!StringUtil::EqualNoCase(sha1, rom.sha1))
-  {
-    WARNING_LOG("CyberLead LED firmware SHA1 mismatch path='{}' expected={} actual={}; LED disabled", path,
-                rom.sha1, sha1);
-    firmware.clear();
-    return firmware;
-  }
-
-  INFO_LOG("CyberLead LED firmware loaded path='{}' size={}", path, firmware.size());
-  return firmware;
+  INFO_LOG("CyberLead LED firmware not found or invalid; LED disabled.");
+  return {};
 }
 
 // The LED PCB's AT29C020 holds data games program into it, so it is kept with

@@ -48,8 +48,8 @@ bool SetupWizardDialog::canShowNextPage()
       {
         if (QMessageBox::question(
               this, tr("Warning"),
-              tr("No compatible BIOS files were found in the selected folder. ArcadeDuck cannot start supported "
-                 "content until the required BIOS is available. Continue anyway?")) != QMessageBox::Yes)
+              tr("No compatible BIOS files were found in the selected folder. Games with their required BIOS embedded in "
+                 "their ROM archives can still run. Continue anyway?")) != QMessageBox::Yes)
         {
           return false;
         }

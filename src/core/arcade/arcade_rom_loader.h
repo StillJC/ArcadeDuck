@@ -16,6 +16,11 @@ namespace Arcade {
 
 void ClearROMArchiveCache();
 
+// Standalone firmware archives followed by game/parent archives containing embedded firmware.
+std::vector<std::string> GetFirmwareArchiveSearchPaths(
+  std::string_view archive_path, const Database::GameDefinition& game, std::string_view bios_directory,
+  std::string_view firmware_archive, bool beside_set_first = false);
+
 bool LoadROMFromArchive(std::string_view archive_path, const Database::ROMDefinition& rom, std::vector<u8>* data,
                         Error* error);
 bool LoadROMFromArchives(std::span<const std::string> archive_paths, const Database::ROMDefinition& rom,

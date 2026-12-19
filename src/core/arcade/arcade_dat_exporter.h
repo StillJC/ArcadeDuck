@@ -31,6 +31,7 @@ enum class Layout : u8
   NonMerged,
   Split,
   Merged,
+  FullNonMerged,
 };
 
 struct Options

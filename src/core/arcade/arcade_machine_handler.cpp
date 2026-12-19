@@ -4,6 +4,7 @@
 #include "core/arcade/arcade_machine_handler.h"
 
 #include "core/arcade/arcade_database.h"
+#include "core/arcade/arcade_rom_loader.h"
 
 #include "core/arcade/systems/konami/konami.h"
 #include "core/arcade/systems/konami/system573/konami_system573.h"
@@ -57,7 +58,8 @@ public:
       return false;
     }
 
-    m_bios = BIOS::LoadKonamiGVImageFromDirectory(EmuFolders::Bios.c_str(), error);
+    m_bios = BIOS::LoadKonamiGVImageFromDirectory(
+      EmuFolders::Bios.c_str(), error, Database::GetROMArchiveSearchPaths(context.archive_path, *context.game_definition));
     if (!m_bios.has_value())
       return false;
 
@@ -374,24 +376,16 @@ public:
       return false;
     }
 
-    m_bios_variant = "std";
-    for (const Database::Property& property : context.game_definition->properties)
-    {
-      if (property.name == "biosVariant")
-      {
-        m_bios_variant = property.value;
-        break;
-      }
-    }
+    m_bios_variant = Database::GetGameBIOSVariant(*context.game_definition);
 
-    const std::string firmware_archive_path =
-      Path::Combine(EmuFolders::Bios, context.firmware_definition->archive_name);
-    m_bios = KonamiSystem573::LoadFirmwareBIOS(firmware_archive_path.c_str(), *context.firmware_definition,
+    const std::vector<std::string> firmware_paths = GetFirmwareArchiveSearchPaths(
+      context.archive_path, *context.game_definition, EmuFolders::Bios, context.firmware_definition->archive_name);
+    m_bios = KonamiSystem573::LoadFirmwareBIOS(firmware_paths, *context.firmware_definition,
                                                 m_bios_variant, error);
     if (!m_bios.has_value())
       return false;
 
-    m_h8_response = KonamiSystem573::LoadH8Response(firmware_archive_path.c_str(), *context.firmware_definition,
+    m_h8_response = KonamiSystem573::LoadH8Response(firmware_paths, *context.firmware_definition,
                                                     m_bios_variant, error);
     if (!m_h8_response.has_value())
       return false;
@@ -680,11 +674,11 @@ public:
       return false;
     }
 
-    const std::string firmware_archive_path =
-      Path::Combine(EmuFolders::Bios, context.firmware_definition->archive_name);
+    const std::vector<std::string> firmware_paths = GetFirmwareArchiveSearchPaths(
+      context.archive_path, *context.game_definition, EmuFolders::Bios, context.firmware_definition->archive_name);
 
     m_content = NamcoSystem11::LoadSystem11Content(context.archive_path.c_str(), *context.game_definition,
-                                                firmware_archive_path.c_str(), *context.firmware_definition, error);
+                                                firmware_paths, *context.firmware_definition, error);
     return m_content.has_value();
   }
 
@@ -853,17 +847,16 @@ public:
 
     m_use_2mb_vram = supported_coh1002c;
 
-    const std::string firmware_archive_path =
-      Path::Combine(EmuFolders::Bios, context.firmware_definition->archive_name);
+    const std::vector<std::string> firmware_paths = GetFirmwareArchiveSearchPaths(
+      context.archive_path, *context.game_definition, EmuFolders::Bios, context.firmware_definition->archive_name);
 
-    // COH-1000C uses the Japanese mask ROM as the default BIOS. Keep that
-    // selection explicit rather than inferring a BIOS from the game region.
-    m_bios = SonyZN::LoadFirmwareBIOS(firmware_archive_path.c_str(), *context.firmware_definition, "j", error);
+    m_bios = SonyZN::LoadFirmwareBIOS(firmware_paths, *context.firmware_definition,
+                                      Database::GetGameBIOSVariant(*context.game_definition), error);
     if (!m_bios.has_value())
       return false;
 
     m_content = SonyZN::LoadCapcomZNContent(context.archive_path.c_str(), *context.game_definition,
-                                            firmware_archive_path.c_str(), *context.firmware_definition, error);
+                                            firmware_paths, *context.firmware_definition, error);
     return m_content.has_value();
   }
 
@@ -935,15 +928,15 @@ public:
       return false;
     }
 
-    const std::string firmware_archive_path =
-      Path::Combine(EmuFolders::Bios, context.firmware_definition->archive_name);
+    const std::vector<std::string> firmware_paths = GetFirmwareArchiveSearchPaths(
+      context.archive_path, *context.game_definition, EmuFolders::Bios, context.firmware_definition->archive_name);
 
-    m_bios = SonyZN::LoadFirmwareBIOS(firmware_archive_path.c_str(), *context.firmware_definition, "", error);
+    m_bios = SonyZN::LoadFirmwareBIOS(firmware_paths, *context.firmware_definition, "", error);
     if (!m_bios.has_value())
       return false;
 
     m_content = SonyZN::LoadCapcomZNContent(context.archive_path.c_str(), *context.game_definition,
-                                           firmware_archive_path.c_str(), *context.firmware_definition, error);
+                                           firmware_paths, *context.firmware_definition, error);
     return m_content.has_value();
   }
 
@@ -1016,15 +1009,15 @@ public:
       return false;
     }
 
-    const std::string firmware_archive_path =
-      Path::Combine(EmuFolders::Bios, context.firmware_definition->archive_name);
+    const std::vector<std::string> firmware_paths = GetFirmwareArchiveSearchPaths(
+      context.archive_path, *context.game_definition, EmuFolders::Bios, context.firmware_definition->archive_name);
 
-    m_bios = SonyZN::LoadFirmwareBIOS(firmware_archive_path.c_str(), *context.firmware_definition, "", error);
+    m_bios = SonyZN::LoadFirmwareBIOS(firmware_paths, *context.firmware_definition, "", error);
     if (!m_bios.has_value())
       return false;
 
     m_content = SonyZN::LoadTaitoGNetContent(context.archive_path.c_str(), *context.game_definition,
-                                             firmware_archive_path.c_str(), *context.firmware_definition, error);
+                                             firmware_paths, *context.firmware_definition, error);
     return m_content.has_value();
   }
 
@@ -1101,15 +1094,15 @@ public:
       return false;
     }
 
-    const std::string firmware_archive_path =
-      Path::Combine(EmuFolders::Bios, context.firmware_definition->archive_name);
+    const std::vector<std::string> firmware_paths = GetFirmwareArchiveSearchPaths(
+      context.archive_path, *context.game_definition, EmuFolders::Bios, context.firmware_definition->archive_name);
 
-    m_bios = SonyZN::LoadFirmwareBIOS(firmware_archive_path.c_str(), *context.firmware_definition, "", error);
+    m_bios = SonyZN::LoadFirmwareBIOS(firmware_paths, *context.firmware_definition, "", error);
     if (!m_bios.has_value())
       return false;
 
     m_content = SonyZN::LoadVideoSystemZN1Content(context.archive_path.c_str(), *context.game_definition,
-                                                  firmware_archive_path.c_str(), *context.firmware_definition, error);
+                                                  firmware_paths, *context.firmware_definition, error);
     return m_content.has_value();
   }
 
@@ -1179,15 +1172,15 @@ public:
       return false;
     }
 
-    const std::string firmware_archive_path =
-      Path::Combine(EmuFolders::Bios, context.firmware_definition->archive_name);
+    const std::vector<std::string> firmware_paths = GetFirmwareArchiveSearchPaths(
+      context.archive_path, *context.game_definition, EmuFolders::Bios, context.firmware_definition->archive_name);
 
-    m_bios = SonyZN::LoadFirmwareBIOS(firmware_archive_path.c_str(), *context.firmware_definition, "", error);
+    m_bios = SonyZN::LoadFirmwareBIOS(firmware_paths, *context.firmware_definition, "", error);
     if (!m_bios.has_value())
       return false;
 
     m_content = SonyZN::LoadAtlusZN1Content(context.archive_path.c_str(), *context.game_definition,
-                                           firmware_archive_path.c_str(), *context.firmware_definition, error);
+                                           firmware_paths, *context.firmware_definition, error);
     return m_content.has_value();
   }
 
@@ -1274,23 +1267,23 @@ public:
       return false;
     }
 
-    const std::string firmware_archive_path =
-      Path::Combine(EmuFolders::Bios, context.firmware_definition->archive_name);
+    const std::vector<std::string> firmware_paths = GetFirmwareArchiveSearchPaths(
+      context.archive_path, *context.game_definition, EmuFolders::Bios, context.firmware_definition->archive_name);
 
-    m_bios = SonyZN::LoadFirmwareBIOS(firmware_archive_path.c_str(), *context.firmware_definition, "", error);
+    m_bios = SonyZN::LoadFirmwareBIOS(firmware_paths, *context.firmware_definition, "", error);
     if (!m_bios.has_value())
       return false;
 
     if (m_use_bam2)
     {
       m_bam2_content = SonyZN::LoadBustAMove2ZN1Content(
-        context.archive_path.c_str(), *context.game_definition, firmware_archive_path.c_str(),
+        context.archive_path.c_str(), *context.game_definition, firmware_paths,
         *context.firmware_definition, error);
       return m_bam2_content.has_value();
     }
 
     m_content = SonyZN::LoadEightingRaizingZN1Content(context.archive_path.c_str(), *context.game_definition,
-                                                      firmware_archive_path.c_str(), *context.firmware_definition,
+                                                      firmware_paths, *context.firmware_definition,
                                                       error);
     return m_content.has_value();
   }
@@ -1377,15 +1370,15 @@ public:
       return false;
     }
 
-    const std::string firmware_archive_path =
-      Path::Combine(EmuFolders::Bios, context.firmware_definition->archive_name);
+    const std::vector<std::string> firmware_paths = GetFirmwareArchiveSearchPaths(
+      context.archive_path, *context.game_definition, EmuFolders::Bios, context.firmware_definition->archive_name);
 
-    m_bios = SonyZN::LoadFirmwareBIOS(firmware_archive_path.c_str(), *context.firmware_definition, "", error);
+    m_bios = SonyZN::LoadFirmwareBIOS(firmware_paths, *context.firmware_definition, "", error);
     if (!m_bios.has_value())
       return false;
 
     m_content = SonyZN::LoadTimeWarnerZN1Content(context.archive_path.c_str(), *context.game_definition,
-                                                firmware_archive_path.c_str(), *context.firmware_definition, error);
+                                                firmware_paths, *context.firmware_definition, error);
     return m_content.has_value();
   }
 
@@ -1463,15 +1456,15 @@ public:
       return false;
     }
 
-    const std::string firmware_archive_path =
-      Path::Combine(EmuFolders::Bios, context.firmware_definition->archive_name);
+    const std::vector<std::string> firmware_paths = GetFirmwareArchiveSearchPaths(
+      context.archive_path, *context.game_definition, EmuFolders::Bios, context.firmware_definition->archive_name);
 
-    m_bios = SonyZN::LoadFirmwareBIOS(firmware_archive_path.c_str(), *context.firmware_definition, "", error);
+    m_bios = SonyZN::LoadFirmwareBIOS(firmware_paths, *context.firmware_definition, "", error);
     if (!m_bios.has_value())
       return false;
 
     m_content = SonyZN::LoadAcclaimZN1Content(context.archive_path.c_str(), *context.game_definition,
-                                             firmware_archive_path.c_str(), *context.firmware_definition, error);
+                                             firmware_paths, *context.firmware_definition, error);
     return m_content.has_value();
   }
 
@@ -1571,10 +1564,10 @@ public:
       return false;
     }
 
-    const std::string firmware_archive_path =
-      Path::Combine(EmuFolders::Bios, context.firmware_definition->archive_name);
+    const std::vector<std::string> firmware_paths = GetFirmwareArchiveSearchPaths(
+      context.archive_path, *context.game_definition, EmuFolders::Bios, context.firmware_definition->archive_name);
 
-    m_bios = SonyZN::LoadFirmwareBIOS(firmware_archive_path.c_str(), *context.firmware_definition, "", error);
+    m_bios = SonyZN::LoadFirmwareBIOS(firmware_paths, *context.firmware_definition, "", error);
     if (!m_bios.has_value())
       return false;
 
@@ -1582,13 +1575,13 @@ public:
     {
       m_use_eighting_hybrid = true;
       m_eighting_content = SonyZN::LoadEightingRaizingZN1Content(
-        context.archive_path.c_str(), *context.game_definition, firmware_archive_path.c_str(),
+        context.archive_path.c_str(), *context.game_definition, firmware_paths,
         *context.firmware_definition, error);
       return m_eighting_content.has_value();
     }
 
     m_content = SonyZN::LoadTecmoTPSContent(context.archive_path.c_str(), *context.game_definition,
-                                            firmware_archive_path.c_str(), *context.firmware_definition, error);
+                                            firmware_paths, *context.firmware_definition, error);
     if (!m_content.has_value())
       return false;
 
@@ -1720,22 +1713,22 @@ public:
       return false;
     }
 
-    const std::string firmware_archive_path =
-      Path::Combine(EmuFolders::Bios, context.firmware_definition->archive_name);
+    const std::vector<std::string> firmware_paths = GetFirmwareArchiveSearchPaths(
+      context.archive_path, *context.game_definition, EmuFolders::Bios, context.firmware_definition->archive_name);
 
-    m_bios = SonyZN::LoadFirmwareBIOS(firmware_archive_path.c_str(), *context.firmware_definition, "", error);
+    m_bios = SonyZN::LoadFirmwareBIOS(firmware_paths, *context.firmware_definition, "", error);
     if (!m_bios.has_value())
       return false;
 
     if (m_family == Family::FX1A)
     {
       m_fx1a_content = SonyZN::LoadTaitoFX1AContent(context.archive_path.c_str(), *context.game_definition,
-                                                   firmware_archive_path.c_str(), *context.firmware_definition, error);
+                                                   firmware_paths, *context.firmware_definition, error);
       return m_fx1a_content.has_value();
     }
 
     m_fx1b_content = SonyZN::LoadTaitoFX1BContent(context.archive_path.c_str(), *context.game_definition,
-                                                 firmware_archive_path.c_str(), *context.firmware_definition, error);
+                                                 firmware_paths, *context.firmware_definition, error);
     return m_fx1b_content.has_value();
   }
 

@@ -2405,7 +2405,8 @@ void QtHost::PrintCommandLineVersion()
   std::fprintf(stderr, "  -datnochd: Excludes all games that require CHDs.\n");
   std::fprintf(stderr, "  -datsplit: Exports split sets instead of non-merged sets.\n");
   std::fprintf(stderr, "  -datmerged: Exports merged sets instead of non-merged sets.\n");
-  std::fprintf(stderr, "  -datnooptionalfirmware: Omits optional device firmware archives.\n");
+  std::fprintf(stderr, "  -datfullnonmerged: Exports standalone games with BIOS and device firmware embedded.\n");
+  std::fprintf(stderr, "  -datnooptionalfirmware: Omits optional device firmware.\n");
   std::fprintf(stderr, "  --: Signals that no more arguments will follow and the remaining\n"
                        "    parameters make up the filename. Use when the filename contains\n"
                        "    spaces or starts with a dash.\n");
@@ -2558,6 +2559,11 @@ bool QtHost::ParseCommandLineParametersAndInitializeConfig(QApplication& app,
       else if (CHECK_ARG("-datmerged"))
       {
         dat_options.layout = Arcade::DATExport::Layout::Merged;
+        continue;
+      }
+      else if (CHECK_ARG("-datfullnonmerged"))
+      {
+        dat_options.layout = Arcade::DATExport::Layout::FullNonMerged;
         continue;
       }
       else if (CHECK_ARG("-datnooptionalfirmware"))

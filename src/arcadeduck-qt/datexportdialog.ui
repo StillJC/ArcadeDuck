@@ -17,7 +17,7 @@
    <item>
     <widget class="QLabel" name="introLabel">
      <property name="text">
-      <string>Creates Logiqx XML DAT files from the ArcadeDuck game database for ROM managers such as ClrMamePro, RomVault and RomCenter. BIOS and device firmware are written as separate sets. ROM managers should rebuild into a new, empty folder.</string>
+      <string>Creates Logiqx XML DAT files from the ArcadeDuck game database for ROM managers such as ClrMamePro, RomVault and RomCenter. The set layout controls whether BIOS and device firmware are separate or embedded. ROM managers should rebuild into a new, empty folder.</string>
      </property>
      <property name="wordWrap">
       <bool>true</bool>
@@ -159,6 +159,16 @@
             </property>
             <property name="checked">
              <bool>true</bool>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QRadioButton" name="fullNonMerged">
+            <property name="text">
+             <string>Full Non-merged</string>
+            </property>
+            <property name="toolTip">
+             <string>Every game archive contains its own ROMs, required BIOS and applicable device firmware. No separate parent or BIOS archive is needed. CHDs remain separate.</string>
             </property>
            </widget>
           </item>

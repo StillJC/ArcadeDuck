@@ -3287,7 +3287,7 @@ void ClockTaitoWatchdog(RuntimeState& runtime, bool ck)
 
 } // namespace
 
-std::optional<BIOS::Image> LoadFirmwareBIOS(const char* firmware_archive_path,
+std::optional<BIOS::Image> LoadFirmwareBIOS(std::span<const std::string> firmware_paths,
                                             const Arcade::Database::FirmwareDefinition& firmware,
                                             std::string_view bios_variant, Error* error)
 {
@@ -3300,7 +3300,7 @@ std::optional<BIOS::Image> LoadFirmwareBIOS(const char* firmware_archive_path,
   }
 
   std::vector<u8> data;
-  if (!Arcade::LoadROMFromArchive(firmware_archive_path, *bios_rom, &data, error))
+  if (!Arcade::LoadROMFromArchives(firmware_paths, *bios_rom, &data, error))
     return std::nullopt;
 
   BIOS::Image image{};
@@ -3309,14 +3309,14 @@ std::optional<BIOS::Image> LoadFirmwareBIOS(const char* firmware_archive_path,
   std::memcpy(image.data.data(), data.data(), BIOS::BIOS_SIZE);
   image.hash = MD5Digest::HashData(image.data);
 
-  VERBOSE_LOG("SonyZN BIOS loaded archive='{}' member='{}' variant='{}' size={}", firmware_archive_path,
-           bios_rom->name, bios_variant, static_cast<u32>(BIOS::BIOS_SIZE));
+  VERBOSE_LOG("SonyZN BIOS loaded member='{}' variant='{}' size={}", bios_rom->name, bios_variant,
+              static_cast<u32>(BIOS::BIOS_SIZE));
   return image;
 }
 
 std::optional<CapcomZNContent> LoadCapcomZNContent(const char* archive_path,
                                                     const Arcade::Database::GameDefinition& game,
-                                                    const char* firmware_archive_path,
+                                                    std::span<const std::string> firmware_paths,
                                                     const Arcade::Database::FirmwareDefinition& firmware,
                                                     Error* error)
 {
@@ -3366,7 +3366,7 @@ std::optional<CapcomZNContent> LoadCapcomZNContent(const char* archive_path,
   }
 
   std::vector<u8> key_data;
-  if (!Arcade::LoadROMFromArchive(firmware_archive_path, *motherboard_key_rom, &key_data, error))
+  if (!Arcade::LoadROMFromArchives(firmware_paths, *motherboard_key_rom, &key_data, error))
     return std::nullopt;
   std::copy(key_data.begin(), key_data.end(), content.motherboard_cat702_key.begin());
 
@@ -3460,7 +3460,7 @@ std::optional<CapcomZNContent> LoadCapcomZNContent(const char* archive_path,
 }
 
 std::optional<VideoSystemZN1Content> LoadVideoSystemZN1Content(
-  const char* archive_path, const Arcade::Database::GameDefinition& game, const char* firmware_archive_path,
+  const char* archive_path, const Arcade::Database::GameDefinition& game, std::span<const std::string> firmware_paths,
   const Arcade::Database::FirmwareDefinition& firmware, Error* error)
 {
   if (game.hardware_profile != "coh1002v")
@@ -3491,7 +3491,7 @@ std::optional<VideoSystemZN1Content> LoadVideoSystemZN1Content(
   }
 
   std::vector<u8> key_data;
-  if (!Arcade::LoadROMFromArchive(firmware_archive_path, *motherboard_key_rom, &key_data, error))
+  if (!Arcade::LoadROMFromArchives(firmware_paths, *motherboard_key_rom, &key_data, error))
     return std::nullopt;
   std::copy(key_data.begin(), key_data.end(), content.motherboard_cat702_key.begin());
 
@@ -3551,7 +3551,7 @@ std::optional<VideoSystemZN1Content> LoadVideoSystemZN1Content(
 
 std::optional<AtlusZN1Content> LoadAtlusZN1Content(const char* archive_path,
                                                     const Arcade::Database::GameDefinition& game,
-                                                    const char* firmware_archive_path,
+                                                    std::span<const std::string> firmware_paths,
                                                     const Arcade::Database::FirmwareDefinition& firmware,
                                                     Error* error)
 {
@@ -3585,7 +3585,7 @@ std::optional<AtlusZN1Content> LoadAtlusZN1Content(const char* archive_path,
   }
 
   std::vector<u8> key_data;
-  if (!Arcade::LoadROMFromArchive(firmware_archive_path, *motherboard_key_rom, &key_data, error))
+  if (!Arcade::LoadROMFromArchives(firmware_paths, *motherboard_key_rom, &key_data, error))
     return std::nullopt;
   std::copy(key_data.begin(), key_data.end(), content.motherboard_cat702_key.begin());
 
@@ -3657,7 +3657,7 @@ std::optional<AtlusZN1Content> LoadAtlusZN1Content(const char* archive_path,
 }
 
 std::optional<EightingRaizingZN1Content> LoadEightingRaizingZN1Content(
-  const char* archive_path, const Arcade::Database::GameDefinition& game, const char* firmware_archive_path,
+  const char* archive_path, const Arcade::Database::GameDefinition& game, std::span<const std::string> firmware_paths,
   const Arcade::Database::FirmwareDefinition& firmware, Error* error)
 {
   const bool brave_blade = IsBraveBladeSet(game.id);
@@ -3741,7 +3741,7 @@ std::optional<EightingRaizingZN1Content> LoadEightingRaizingZN1Content(
   }
 
   std::vector<u8> key_data;
-  if (!Arcade::LoadROMFromArchive(firmware_archive_path, *motherboard_key_rom, &key_data, error))
+  if (!Arcade::LoadROMFromArchives(firmware_paths, *motherboard_key_rom, &key_data, error))
     return std::nullopt;
   std::copy(key_data.begin(), key_data.end(), content.motherboard_cat702_key.begin());
 
@@ -3841,7 +3841,7 @@ std::optional<EightingRaizingZN1Content> LoadEightingRaizingZN1Content(
 
 
 std::optional<BustAMove2ZN1Content> LoadBustAMove2ZN1Content(
-  const char* archive_path, const Arcade::Database::GameDefinition& game, const char* firmware_archive_path,
+  const char* archive_path, const Arcade::Database::GameDefinition& game, std::span<const std::string> firmware_paths,
   const Arcade::Database::FirmwareDefinition& firmware, Error* error)
 {
   const bool is_hdd = game.id == "bam2" && game.hardware_profile == "bam2hdd";
@@ -3874,7 +3874,7 @@ std::optional<BustAMove2ZN1Content> LoadBustAMove2ZN1Content(
   }
 
   std::vector<u8> key_data;
-  if (!Arcade::LoadROMFromArchive(firmware_archive_path, *motherboard_key_rom, &key_data, error))
+  if (!Arcade::LoadROMFromArchives(firmware_paths, *motherboard_key_rom, &key_data, error))
     return std::nullopt;
   std::copy(key_data.begin(), key_data.end(), content.motherboard_cat702_key.begin());
 
@@ -3935,7 +3935,7 @@ std::optional<BustAMove2ZN1Content> LoadBustAMove2ZN1Content(
 }
 
 std::optional<TimeWarnerZN1Content> LoadTimeWarnerZN1Content(
-  const char* archive_path, const Arcade::Database::GameDefinition& game, const char* firmware_archive_path,
+  const char* archive_path, const Arcade::Database::GameDefinition& game, std::span<const std::string> firmware_paths,
   const Arcade::Database::FirmwareDefinition& firmware, Error* error)
 {
   if (game.id != "primrag2" || game.hardware_profile != "coh1000w")
@@ -3957,7 +3957,7 @@ std::optional<TimeWarnerZN1Content> LoadTimeWarnerZN1Content(
   }
 
   std::vector<u8> key_data;
-  if (!Arcade::LoadROMFromArchive(firmware_archive_path, *motherboard_key_rom, &key_data, error))
+  if (!Arcade::LoadROMFromArchives(firmware_paths, *motherboard_key_rom, &key_data, error))
     return std::nullopt;
   std::copy(key_data.begin(), key_data.end(), content.motherboard_cat702_key.begin());
 
@@ -4053,7 +4053,7 @@ std::optional<TimeWarnerZN1Content> LoadTimeWarnerZN1Content(
 
 std::optional<AcclaimZN1Content> LoadAcclaimZN1Content(const char* archive_path,
                                                       const Arcade::Database::GameDefinition& game,
-                                                      const char* firmware_archive_path,
+                                                      std::span<const std::string> firmware_paths,
                                                       const Arcade::Database::FirmwareDefinition& firmware,
                                                       Error* error)
 {
@@ -4096,7 +4096,7 @@ std::optional<AcclaimZN1Content> LoadAcclaimZN1Content(const char* archive_path,
   }
 
   std::vector<u8> key_data;
-  if (!Arcade::LoadROMFromArchive(firmware_archive_path, *motherboard_key_rom, &key_data, error))
+  if (!Arcade::LoadROMFromArchives(firmware_paths, *motherboard_key_rom, &key_data, error))
     return std::nullopt;
   std::copy(key_data.begin(), key_data.end(), content.motherboard_cat702_key.begin());
 
@@ -4172,7 +4172,7 @@ std::optional<AcclaimZN1Content> LoadAcclaimZN1Content(const char* archive_path,
 
 std::optional<TaitoFX1AContent> LoadTaitoFX1AContent(const char* archive_path,
                                                     const Arcade::Database::GameDefinition& game,
-                                                    const char* firmware_archive_path,
+                                                    std::span<const std::string> firmware_paths,
                                                     const Arcade::Database::FirmwareDefinition& firmware,
                                                     Error* error)
 {
@@ -4209,7 +4209,7 @@ std::optional<TaitoFX1AContent> LoadTaitoFX1AContent(const char* archive_path,
   }
 
   std::vector<u8> key_data;
-  if (!Arcade::LoadROMFromArchive(firmware_archive_path, *motherboard_key_rom, &key_data, error))
+  if (!Arcade::LoadROMFromArchives(firmware_paths, *motherboard_key_rom, &key_data, error))
     return std::nullopt;
   std::copy(key_data.begin(), key_data.end(), content.motherboard_cat702_key.begin());
 
@@ -4279,7 +4279,7 @@ std::optional<TaitoFX1AContent> LoadTaitoFX1AContent(const char* archive_path,
 
 std::optional<TaitoFX1BContent> LoadTaitoFX1BContent(const char* archive_path,
                                                     const Arcade::Database::GameDefinition& game,
-                                                    const char* firmware_archive_path,
+                                                    std::span<const std::string> firmware_paths,
                                                     const Arcade::Database::FirmwareDefinition& firmware,
                                                     Error* error)
 {
@@ -4317,7 +4317,7 @@ std::optional<TaitoFX1BContent> LoadTaitoFX1BContent(const char* archive_path,
   }
 
   std::vector<u8> key_data;
-  if (!Arcade::LoadROMFromArchive(firmware_archive_path, *motherboard_key_rom, &key_data, error))
+  if (!Arcade::LoadROMFromArchives(firmware_paths, *motherboard_key_rom, &key_data, error))
     return std::nullopt;
   std::copy(key_data.begin(), key_data.end(), content.motherboard_cat702_key.begin());
 
@@ -4387,7 +4387,7 @@ std::optional<TaitoFX1BContent> LoadTaitoFX1BContent(const char* archive_path,
 
 std::optional<TecmoTPSContent> LoadTecmoTPSContent(const char* archive_path,
                                                   const Arcade::Database::GameDefinition& game,
-                                                  const char* firmware_archive_path,
+                                                  std::span<const std::string> firmware_paths,
                                                   const Arcade::Database::FirmwareDefinition& firmware,
                                                   Error* error)
 {
@@ -4427,7 +4427,7 @@ std::optional<TecmoTPSContent> LoadTecmoTPSContent(const char* archive_path,
   }
 
   std::vector<u8> key_data;
-  if (!Arcade::LoadROMFromArchive(firmware_archive_path, *motherboard_key_rom, &key_data, error))
+  if (!Arcade::LoadROMFromArchives(firmware_paths, *motherboard_key_rom, &key_data, error))
     return std::nullopt;
   std::copy(key_data.begin(), key_data.end(), content.motherboard_cat702_key.begin());
 
@@ -4603,7 +4603,7 @@ static u16 GetGNetPCCardManufacturerID(std::span<const u8> cis)
 
 std::optional<TaitoGNetContent> LoadTaitoGNetContent(const char* archive_path,
                                                       const Arcade::Database::GameDefinition& game,
-                                                      const char* firmware_archive_path,
+                                                      std::span<const std::string> firmware_paths,
                                                       const Arcade::Database::FirmwareDefinition& firmware,
                                                       Error* error)
 {
@@ -4634,11 +4634,11 @@ std::optional<TaitoGNetContent> LoadTaitoGNetContent(const char* archive_path,
   }
 
   std::vector<u8> member_data;
-  if (!Arcade::LoadROMFromArchive(firmware_archive_path, *motherboard_key_rom, &member_data, error))
+  if (!Arcade::LoadROMFromArchives(firmware_paths, *motherboard_key_rom, &member_data, error))
     return std::nullopt;
   std::copy(member_data.begin(), member_data.end(), content.motherboard_cat702_key.begin());
 
-  if (!Arcade::LoadROMFromArchive(firmware_archive_path, *u30_rom, &content.u30_flash, error))
+  if (!Arcade::LoadROMFromArchives(firmware_paths, *u30_rom, &content.u30_flash, error))
     return std::nullopt;
 
   if (zn1_motherboard)
@@ -4646,13 +4646,13 @@ std::optional<TaitoGNetContent> LoadTaitoGNetContent(const char* archive_path,
     // COH-1002T leaves the F35 service EPROM socket unpopulated.
     content.f35_eprom.assign(GNET_F35_EPROM_SIZE, UINT8_C(0xff));
   }
-  else if (!Arcade::LoadROMFromArchive(firmware_archive_path, *f35_rom, &content.f35_eprom, error))
+  else if (!Arcade::LoadROMFromArchives(firmware_paths, *f35_rom, &content.f35_eprom, error))
   {
     return std::nullopt;
   }
 
   member_data.clear();
-  if (!Arcade::LoadROMFromArchive(firmware_archive_path, *fc_key_rom, &member_data, error))
+  if (!Arcade::LoadROMFromArchives(firmware_paths, *fc_key_rom, &member_data, error))
     return std::nullopt;
   std::copy(member_data.begin(), member_data.end(), content.fc_cat702_key.begin());
 

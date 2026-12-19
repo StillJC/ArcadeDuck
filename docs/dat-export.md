@@ -37,7 +37,7 @@ Choose **Tools > Generate DAT File...**.
 - **CHD Games**: include every game, leave out rhythm and music games that
   need a CHD (most of them are large System 573 and Twinkle titles), or leave
   out every game that needs a CHD.
-- **Set Layout**: *Non-merged* (recommended), *Split* or *Merged*. See
+- **Set Layout**: *Non-merged* (recommended), *Full Non-merged*, *Split* or *Merged*. See
   [Set layouts](#set-layouts).
 - **Include optional device firmware**: firmware for peripherals that games
   run without, such as the System 573 sub-boards and the Cyber Lead LED board.
@@ -75,6 +75,7 @@ ArcadeDuck.exe -exportdatpackage "D:\DATs\ArcadeDuck-DATs"
 | `-datnochd` | Leave out every game that needs a CHD. |
 | `-datsplit` | Split layout instead of non-merged. |
 | `-datmerged` | Merged layout instead of non-merged. |
+| `-datfullnonmerged` | Standalone game archives containing the required BIOS and applicable device firmware. |
 | `-datnooptionalfirmware` | Leave out optional device firmware. |
 
 System ids are the ones used in the database, for example `konami_gv`,
@@ -91,12 +92,12 @@ The files use the Logiqx XML format with `<game>` entries, which all of the
 ROM managers above read.
 
 - **One set per archive.** Each set is named after the archive ArcadeDuck
-  looks for, so `tekken3` describes `tekken3.zip`. Clones refer to their
-  parent with `cloneof`.
-- **BIOS archives are separate sets** marked `isbios="yes"`, such as
+  looks for, so `tekken3` describes `tekken3.zip`. Except in Full Non-merged
+  DATs, clones refer to their parent with `cloneof` when it is included.
+- **BIOS archives are separate sets** (except in Full Non-merged DATs) marked `isbios="yes"`, such as
   `sys573`, `konamigv`, `coh1000c` and `namcoc76`. Games refer to their BIOS
   with `romof` and do not repeat the BIOS files inside their own archive.
-- **Device firmware archives are separate sets.** They are listed once, and
+- **Device firmware archives are separate sets** outside the Full Non-merged layout. They are listed once, and
   only when a selected game uses them. System 573 sub-board firmware
   (`k573_dio`, `k573kara`, `k573mcr`, `k573msu`, `k573npu`) and the Cyber Lead
   LED board (`namco_cyberlead_led`) are optional.
@@ -124,6 +125,13 @@ version and a fingerprint of the game database instead of a date.
 - **Non-merged** (recommended): every game archive holds all of its own
   files. Clones work without their parent. BIOS and device firmware stay in
   their own archives. This is how ArcadeDuck expects sets by default.
+- **Full Non-merged**: each game archive contains the game ROMs, its required
+  BIOS (including the BIOS variant and board-specific firmware) and the device
+  firmware it uses. Optional device firmware is included only when enabled.
+  There are no separate BIOS/device sets or parent dependencies. Clone
+  relationships are recorded in comments instead of archive dependency attributes.
+  CHDs remain separate in their game folders. Per-system DAT filenames have a
+  `-Full-Non-Merged.dat` suffix.
 - **Split**: a clone archive holds only the files that differ from its
   parent, and the parent must be present. ArcadeDuck looks in the parent
   archive for the rest.
@@ -135,7 +143,8 @@ version and a fingerprint of the game database instead of a date.
 In the split and merged layouts, a selected clone always brings its parent
 into the DAT, even if a filter would leave the parent out. Both list clones
 with `merge` attributes; the DAT header tells the ROM manager which layout to
-build. BIOS and device firmware stay in their own archives in every layout.
+build. BIOS and device firmware stay in their own archives except in the Full
+Non-merged layout. Existing separate BIOS archives remain supported when loading games.
 
 To launch a clone from a merged parent archive, see the README.
 
@@ -153,8 +162,10 @@ archives.
 
 ## BIOS and firmware locations
 
-Put BIOS and device firmware archives in the ArcadeDuck **BIOS** folder
-(**Settings > Folders**). Games go in a game folder. ArcadeDuck finds:
+For layouts with separate firmware, put BIOS and device firmware archives in the
+ArcadeDuck **BIOS** folder
+(**Settings > Folders**). Games go in a game folder. With Full Non-merged games the separate archives
+below are not required. ArcadeDuck finds:
 
 | Archive | Used by | Required |
 | --- | --- | --- |

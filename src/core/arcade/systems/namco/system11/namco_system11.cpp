@@ -299,7 +299,7 @@ u32 ReadBytes(std::span<const u8> data, u32 width, u32 offset)
 
 std::optional<LoadedContent> LoadSystem11Content(const char* archive_path,
                                                const Arcade::Database::GameDefinition& game,
-                                               const char* firmware_archive_path,
+                                               std::span<const std::string> firmware_paths,
                                                const Arcade::Database::FirmwareDefinition& firmware, Error* error)
 {
   LoadedContent content;
@@ -437,7 +437,7 @@ std::optional<LoadedContent> LoadSystem11Content(const char* archive_path,
     return std::nullopt;
   }
 
-  if (!Arcade::LoadROMFromArchive(firmware_archive_path, *c76_internal_rom, &content.c76_internal, error))
+  if (!Arcade::LoadROMFromArchives(firmware_paths, *c76_internal_rom, &content.c76_internal, error))
     return std::nullopt;
 
   VERBOSE_LOG(

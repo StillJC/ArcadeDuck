@@ -241,6 +241,7 @@ const ControlLayoutDefinition* GetControlLayout(std::string_view id);
 
 const FirmwareDefinition* GetFirmwareDefinition(const SystemDefinition& system, std::string_view id);
 const FirmwareDefinition* ResolveFirmwareProfile(const SystemDefinition& system);
+std::string_view GetGameBIOSVariant(const GameDefinition& game);
 std::span<const FirmwareDefinition> GetDeviceFirmware();
 const FirmwareDefinition* GetDeviceFirmware(std::string_view id);
 bool GameUsesFirmware(const GameDefinition& game, const FirmwareDefinition& firmware);

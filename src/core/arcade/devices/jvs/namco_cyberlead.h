@@ -46,9 +46,8 @@ public:
   const NamcoCyberLeadLEDDevice& GetLEDDevice() const { return m_led_device; }
   NamcoCyberLeadLEDDevice& GetLEDDevice() { return m_led_device; }
 
-  // Factory image of the LED PCB AT29C020 (cl1-leda.ic5) from the BIOS folder, either loose or
-  // in namco_cyberlead_led.zip. Empty when it is missing or does not match the known dump.
-  static std::vector<u8> LoadFactoryLEDFirmware();
+  // Factory LED PCB image from the BIOS folder or the game archive. Empty if missing or invalid.
+  static std::vector<u8> LoadFactoryLEDFirmware(std::string_view archive_path, std::string_view set_name);
 
   // MAME's NVRAM file name for the LED PCB flash, after its device tag.
   static constexpr const char* LED_FLASH_FILE_NAME = "jvs_namco_cyberlead_rs232_namco_cyberlead_led_flash";

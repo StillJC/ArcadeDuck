@@ -167,7 +167,7 @@ const char* GetCHDFilterName(CHDFilter filter)
 // only in where the ROM manager stores clone files, which the header tells it.
 bool UsesParentSets(Layout layout)
 {
-  return layout != Layout::NonMerged;
+  return layout == Layout::Split || layout == Layout::Merged;
 }
 
 const char* GetLayoutName(Layout layout)
@@ -178,6 +178,8 @@ const char* GetLayoutName(Layout layout)
       return "split";
     case Layout::Merged:
       return "merged";
+    case Layout::FullNonMerged:
+      return "full non-merged";
     default:
       return "non-merged";
   }
@@ -206,7 +208,7 @@ SetEntry BuildGameSet(const Database::GameDefinition& game, Statistics* stats,
   if (game.status != Database::WorkingStatus::Working)
     set.comments.push_back(fmt::format("ArcadeDuck status: {}", Database::GetWorkingStatusName(game.status)));
 
-  // The system BIOS is always read from its own archive, so the copies listed with each game are not needed.
+  // BIOS ROMs are listed separately or added from the firmware definition in the full non-merged layout.
   const Database::SystemDefinition* const system = Database::GetSystem(game.system_id);
   const Database::FirmwareDefinition* const bios = system ? Database::ResolveFirmwareProfile(*system) : nullptr;
   const auto in_bios = [bios](const Database::ROMDefinition& rom) {
@@ -422,6 +424,8 @@ std::string GetScopeName(const std::vector<const Database::SystemDefinition*>& s
     name.append(" (Split)");
   else if (options.layout == Layout::Merged)
     name.append(" (Merged)");
+  else if (options.layout == Layout::FullNonMerged)
+    name.append(" (Full Non-Merged)");
   if (!options.optional_firmware)
     name.append(" (No Optional Firmware)");
   return name;
@@ -562,7 +566,38 @@ bool Generate(const Options& options, Result* result, Error* error)
     const Database::GameDefinition* const parent = game->parent.empty() ? nullptr : Database::GetGame(game->parent);
     const Database::SystemDefinition* const system = Database::GetSystem(game->system_id);
     const Database::FirmwareDefinition* const bios = system ? Database::ResolveFirmwareProfile(*system) : nullptr;
-    if (parent && chosen.contains(parent))
+    if (options.layout == Layout::FullNonMerged)
+    {
+      if (!game->parent.empty())
+      {
+        set.comments.push_back(
+          fmt::format("Clone of '{}'", parent ? GetArchiveTitle(parent->archive_name) : game->parent));
+        if (!parent || !chosen.contains(parent))
+          stats.standalone_clones++;
+      }
+
+      const std::string_view bios_variant = Database::GetGameBIOSVariant(*game);
+      for (const Database::FirmwareDefinition* firmware : Database::GetGameFirmware(*game))
+      {
+        if (firmware->optional && !options.optional_firmware)
+          continue;
+        for (const Database::ROMDefinition& rom : firmware->roms)
+        {
+          if (firmware == bios && !bios_variant.empty() && !rom.bios_variant.empty() &&
+              !StringUtil::EqualNoCase(bios_variant, rom.bios_variant))
+          {
+            continue;
+          }
+          AddROM(&set, MakeROMEntry(rom), &result->warnings);
+        }
+        for (const Database::UndumpedROMDefinition& rom : firmware->undumped_roms)
+        {
+          if (!rom.required.has_value() || rom.required.value())
+            AddROM(&set, MakeNoDumpEntry(rom), &result->warnings);
+        }
+      }
+    }
+    else if (parent && chosen.contains(parent))
     {
       set.cloneof = GetArchiveTitle(parent->archive_name);
       set.romof = set.cloneof;
@@ -605,34 +640,37 @@ bool Generate(const Options& options, Result* result, Error* error)
     }
   }
 
-  std::unordered_set<std::string> firmware_archives;
-  for (const Database::GameDefinition* game : games)
+  if (options.layout != Layout::FullNonMerged)
   {
-    const Database::SystemDefinition* const system = Database::GetSystem(game->system_id);
-    const Database::FirmwareDefinition* const bios = system ? Database::ResolveFirmwareProfile(*system) : nullptr;
-    for (const Database::FirmwareDefinition* firmware : Database::GetGameFirmware(*game))
+    std::unordered_set<std::string> firmware_archives;
+    for (const Database::GameDefinition* game : games)
     {
-      if (firmware->optional && !options.optional_firmware)
-        continue;
-
-      const std::string key = GetLookupKey(GetArchiveTitle(firmware->archive_name));
-      if (!firmware_archives.insert(key).second)
-        continue;
-
-      const bool shared = Database::GetDeviceFirmware(firmware->id) == firmware;
-      const bool is_bios = firmware == bios;
-      if (set_index.contains(key))
+      const Database::SystemDefinition* const system = Database::GetSystem(game->system_id);
+      const Database::FirmwareDefinition* const bios = system ? Database::ResolveFirmwareProfile(*system) : nullptr;
+      for (const Database::FirmwareDefinition* firmware : Database::GetGameFirmware(*game))
       {
-        Error::SetStringFmt(error, "Firmware archive '{}' has the same name as a game set.", firmware->archive_name);
-        return false;
-      }
+        if (firmware->optional && !options.optional_firmware)
+          continue;
 
-      set_index.emplace(key, sets.size());
-      sets.push_back(BuildFirmwareSet(*firmware, shared ? nullptr : system, is_bios, &result->warnings));
-      if (is_bios)
-        stats.bios_sets++;
-      else
-        stats.device_sets++;
+        const std::string key = GetLookupKey(GetArchiveTitle(firmware->archive_name));
+        if (!firmware_archives.insert(key).second)
+          continue;
+
+        const bool shared = Database::GetDeviceFirmware(firmware->id) == firmware;
+        const bool is_bios = firmware == bios;
+        if (set_index.contains(key))
+        {
+          Error::SetStringFmt(error, "Firmware archive '{}' has the same name as a game set.", firmware->archive_name);
+          return false;
+        }
+
+        set_index.emplace(key, sets.size());
+        sets.push_back(BuildFirmwareSet(*firmware, shared ? nullptr : system, is_bios, &result->warnings));
+        if (is_bios)
+          stats.bios_sets++;
+        else
+          stats.device_sets++;
+      }
     }
   }
 
@@ -673,9 +711,11 @@ bool Generate(const Options& options, Result* result, Error* error)
   AppendElement(
     &xml, "\t\t", "comment",
     fmt::format("Generated by ArcadeDuck from arcadedb.yaml {}. Systems: {}. Games: {}. CHD games: {}. Layout: {} "
-                "with separate BIOS and device firmware sets. Optional device firmware: {}.",
+                "{}. Optional device firmware: {}.",
                 Database::GetContentFingerprint(), system_ids, GetGameFilterName(options.games),
                 GetCHDFilterName(options.chd), GetLayoutName(options.layout),
+                options.layout == Layout::FullNonMerged ? "with embedded BIOS and device firmware" :
+                                                          "with separate BIOS and device firmware sets",
                 options.optional_firmware ? "included" : "excluded"));
   const bool merged = (options.layout == Layout::Merged);
   const bool split = (options.layout == Layout::Split);
@@ -684,7 +724,7 @@ bool Generate(const Options& options, Result* result, Error* error)
   AppendAttribute(&xml, "forcenodump", "ignore");
   xml.append("/>\n\t\t<romcenter");
   AppendAttribute(&xml, "rommode", merged ? "merged" : (split ? "split" : "unmerged"));
-  AppendAttribute(&xml, "biosmode", "split");
+  AppendAttribute(&xml, "biosmode", options.layout == Layout::FullNonMerged ? "unmerged" : "split");
   xml.append("/>\n\t</header>\n");
 
   for (const SetEntry& set : sets)
@@ -798,7 +838,9 @@ static bool ForEachSystemDAT(const Options& options, const std::string& director
     if (result.stats.games == 0)
       continue;
 
-    if (!func(Path::Combine(directory, GetSystemFilename(*system)), result.xml))
+    const std::string filename = options.layout == Layout::FullNonMerged ?
+      fmt::format("{}-Full-Non-Merged.dat", Path::StripExtension(GetSystemFilename(*system))) : GetSystemFilename(*system);
+    if (!func(Path::Combine(directory, filename), result.xml))
       return false;
   }
   return true;
@@ -832,6 +874,8 @@ std::string GetCombinedFilename(const Options& options)
     suffix += "-Split";
   else if (options.layout == Layout::Merged)
     suffix += "-Merged";
+  else if (options.layout == Layout::FullNonMerged)
+    suffix += "-Full-Non-Merged";
   return fmt::format("{}{}.dat", base, suffix);
 }
 

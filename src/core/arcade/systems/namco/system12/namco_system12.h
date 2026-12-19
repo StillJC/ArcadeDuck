@@ -44,6 +44,7 @@ struct LoadedContent
   std::string cdxa_cdrom_path;
   bool alternate_bank = false;
   bool requires_ram_preserving_boot_reset = false;
+  std::string archive_path;
 };
 
 std::optional<LoadedContent> LoadSystem12Content(const char* archive_path,
