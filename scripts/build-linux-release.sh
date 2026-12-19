@@ -70,8 +70,14 @@ export ARCADEDUCK_CI_CLEAN=1
 VERSION_ID=$(bash "$ROOT/src/scmversion/gen_scmversion.sh" --version-id)
 
 check_version() {
-    strings -a "$1" | grep -Fx "$VERSION_ID"
-    strings -a "$1" | grep -Fx "$REVISION"
+    if ! strings -a "$1" | grep -Fx -- "ArcadeDuck v$VERSION_ID"; then
+        echo "Version mismatch in $1: expected ArcadeDuck v$VERSION_ID" >&2
+        return 1
+    fi
+    if ! strings -a "$1" | grep -Fx -- "$REVISION"; then
+        echo "Revision mismatch in $1: expected $REVISION" >&2
+        return 1
+    fi
 }
 
 check_metainfo() {
