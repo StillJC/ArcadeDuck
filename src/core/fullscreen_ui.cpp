@@ -366,7 +366,8 @@ static void DrawEnumSetting(SettingsInterface* bsi, const char* title, const cha
                             const char* (*to_string_function)(DataType value),
                             const char* (*to_display_string_function)(DataType value), SizeType option_count,
                             bool enabled = true, float height = ImGuiFullscreen::LAYOUT_MENU_BUTTON_HEIGHT,
-                            ImFont* font = g_large_font, ImFont* summary_font = g_medium_font);
+                            ImFont* font = g_large_font, ImFont* summary_font = g_medium_font,
+                            const char* inherit_label = nullptr);
 static void DrawFloatListSetting(SettingsInterface* bsi, const char* title, const char* summary, const char* section,
                                  const char* key, float default_value, const char* const* options,
                                  const float* option_values, size_t option_count, bool translate_options,
@@ -2218,23 +2219,24 @@ void FullscreenUI::DrawEnumSetting(SettingsInterface* bsi, const char* title, co
                                    const char* (*to_display_string_function)(DataType value), SizeType option_count,
                                    bool enabled /*= true*/,
                                    float height /*= ImGuiFullscreen::LAYOUT_MENU_BUTTON_HEIGHT*/,
-                                   ImFont* font /*= g_large_font*/, ImFont* summary_font /*= g_medium_font*/)
+                                   ImFont* font /*= g_large_font*/, ImFont* summary_font /*= g_medium_font*/,
+                                   const char* inherit_label /*= nullptr*/)
 {
   const bool game_settings = IsEditingGameSettings(bsi);
+  const char* inherited_label = inherit_label ? inherit_label : FSUI_CSTR("Use Global Setting");
   const std::optional<SmallString> value(bsi->GetOptionalSmallStringValue(
     section, key, game_settings ? std::nullopt : std::optional<const char*>(to_string_function(default_value))));
 
   const std::optional<DataType> typed_value(value.has_value() ? from_string_function(value->c_str()) : std::nullopt);
 
   if (MenuButtonWithValue(title, summary,
-                          typed_value.has_value() ? to_display_string_function(typed_value.value()) :
-                                                    FSUI_CSTR("Use Global Setting"),
+                          typed_value.has_value() ? to_display_string_function(typed_value.value()) : inherited_label,
                           enabled, height, font, summary_font))
   {
     ImGuiFullscreen::ChoiceDialogOptions cd_options;
     cd_options.reserve(static_cast<u32>(option_count) + 1);
     if (game_settings)
-      cd_options.emplace_back(FSUI_CSTR("Use Global Setting"), !value.has_value());
+      cd_options.emplace_back(inherited_label, !value.has_value());
     for (u32 i = 0; i < static_cast<u32>(option_count); i++)
       cd_options.emplace_back(to_display_string_function(static_cast<DataType>(i)),
                               (typed_value.has_value() && i == static_cast<u32>(typed_value.value())));
@@ -4381,12 +4383,28 @@ void FullscreenUI::DrawGraphicsSettingsPage()
     "Display", "Alignment", Settings::DEFAULT_DISPLAY_ALIGNMENT, &Settings::ParseDisplayAlignment,
     &Settings::GetDisplayAlignmentName, &Settings::GetDisplayAlignmentDisplayName, DisplayAlignment::Count);
 
+  const Arcade::Database::GameDefinition* const arcade_game =
+    game_settings ? GetArcadeGameForEntry(s_game_settings_entry.get()) : nullptr;
+  const bool arcade_default_rotation = arcade_game && arcade_game->display.GetDefaultRotation().has_value();
   DrawEnumSetting(
     bsi, FSUI_CSTR("Screen Rotation"),
-    FSUI_CSTR("Rotates the displayed arcade image. No Rotation is the default; choose another orientation only for "
-              "games or cabinets mounted that way."),
+    FSUI_CSTR("Rotates the displayed arcade image. Arcade database defaults take priority over global rotation. "
+              "Select an explicit per-game rotation to override the database and Vertical Rotation (TATE)."),
     "Display", "Rotation", Settings::DEFAULT_DISPLAY_ROTATION, &Settings::ParseDisplayRotation,
-    &Settings::GetDisplayRotationName, &Settings::GetDisplayRotationDisplayName, DisplayRotation::Count);
+    &Settings::GetDisplayRotationName, &Settings::GetDisplayRotationDisplayName, DisplayRotation::Count,
+    true, LAYOUT_MENU_BUTTON_HEIGHT, g_large_font, g_medium_font,
+    arcade_default_rotation ? FSUI_CSTR("Use Arcade Default") : nullptr);
+
+  if (!game_settings)
+  {
+    DrawEnumSetting(
+      bsi, FSUI_CSTR("Vertical Rotation (TATE)"),
+      FSUI_CSTR("Rotates only vertical arcade games relative to their upright database orientation. Explicit per-game "
+                "rotation takes priority."),
+      "Display", "VerticalRotation", Settings::DEFAULT_DISPLAY_VERTICAL_ROTATION,
+      &Settings::ParseDisplayVerticalRotation, &Settings::GetDisplayVerticalRotationName,
+      &Settings::GetDisplayVerticalRotationDisplayName, DisplayVerticalRotation::Count);
+  }
 
   if (is_hardware)
   {
@@ -7721,7 +7739,8 @@ TRANSLATE_NOOP("FullscreenUI", "Rewind for {0} frames, lasting {1:.2f} seconds w
 TRANSLATE_NOOP("FullscreenUI", "Rewind is disabled because runahead is enabled. Runahead will significantly increase system requirements.");
 TRANSLATE_NOOP("FullscreenUI", "Rewind is not enabled. Please note that enabling rewind may significantly increase system requirements.");
 TRANSLATE_NOOP("FullscreenUI", "Rich presence inactive or unsupported.");
-TRANSLATE_NOOP("FullscreenUI", "Rotates the displayed arcade image. No Rotation is the default; choose another orientation only for games or cabinets mounted that way.");
+TRANSLATE_NOOP("FullscreenUI", "Rotates only vertical arcade games relative to their upright database orientation. Explicit per-game rotation takes priority.");
+TRANSLATE_NOOP("FullscreenUI", "Rotates the displayed arcade image. Arcade database defaults take priority over global rotation. Select an explicit per-game rotation to override the database and Vertical Rotation (TATE).");
 TRANSLATE_NOOP("FullscreenUI", "Round Upscaled Texture Coordinates");
 TRANSLATE_NOOP("FullscreenUI", "Runahead");
 TRANSLATE_NOOP("FullscreenUI", "Runahead/Rewind");
@@ -7858,8 +7877,10 @@ TRANSLATE_NOOP("FullscreenUI", "Unknown");
 TRANSLATE_NOOP("FullscreenUI", "Unlimited");
 TRANSLATE_NOOP("FullscreenUI", "Use Blit Swap Chain");
 TRANSLATE_NOOP("FullscreenUI", "Use Debug GPU Device");
+TRANSLATE_NOOP("FullscreenUI", "Use Arcade Default");
 TRANSLATE_NOOP("FullscreenUI", "Use Global Setting");
 TRANSLATE_NOOP("FullscreenUI", "Use Global Settings");
+TRANSLATE_NOOP("FullscreenUI", "Vertical Rotation (TATE)");
 TRANSLATE_NOOP("FullscreenUI", "Use Light Theme");
 TRANSLATE_NOOP("FullscreenUI", "Use Old MDEC Routines");
 TRANSLATE_NOOP("FullscreenUI", "Use Software Renderer For Readbacks");

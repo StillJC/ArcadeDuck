@@ -322,6 +322,11 @@ void Settings::Load(SettingsInterface& si, SettingsInterface& controller_si)
     ParseDisplayRotation(
       si.GetStringValue("Display", "Rotation", GetDisplayRotationName(DEFAULT_DISPLAY_ROTATION)).c_str())
       .value_or(DEFAULT_DISPLAY_ROTATION);
+  display_vertical_rotation =
+    ParseDisplayVerticalRotation(
+      si.GetStringValue("Display", "VerticalRotation", GetDisplayVerticalRotationName(DEFAULT_DISPLAY_VERTICAL_ROTATION))
+        .c_str())
+      .value_or(DEFAULT_DISPLAY_VERTICAL_ROTATION);
   display_scaling =
     ParseDisplayScaling(si.GetStringValue("Display", "Scaling", GetDisplayScalingName(DEFAULT_DISPLAY_SCALING)).c_str())
       .value_or(DEFAULT_DISPLAY_SCALING);
@@ -660,6 +665,7 @@ void Settings::Save(SettingsInterface& si, bool ignore_base) const
   si.SetStringValue("Display", "AspectRatio", GetDisplayAspectRatioName(display_aspect_ratio));
   si.SetStringValue("Display", "Alignment", GetDisplayAlignmentName(display_alignment));
   si.SetStringValue("Display", "Rotation", GetDisplayRotationName(display_rotation));
+  si.SetStringValue("Display", "VerticalRotation", GetDisplayVerticalRotationName(display_vertical_rotation));
   si.SetStringValue("Display", "Scaling", GetDisplayScalingName(display_scaling));
   si.SetBoolValue("Display", "OptimalFramePacing", display_optimal_frame_pacing);
   si.SetBoolValue("Display", "PreFrameSleep", display_pre_frame_sleep);
@@ -1575,6 +1581,37 @@ const char* Settings::GetDisplayRotationName(DisplayRotation rotation)
 const char* Settings::GetDisplayRotationDisplayName(DisplayRotation rotation)
 {
   return Host::TranslateToCString("Settings", s_display_rotation_display_names[static_cast<size_t>(rotation)]);
+}
+
+static constexpr const std::array s_display_vertical_rotation_names = {"Off", "Rotate90", "Rotate270"};
+static constexpr const std::array s_display_vertical_rotation_display_names = {
+  TRANSLATE_NOOP("Settings", "Off"),
+  TRANSLATE_NOOP("Settings", "Rotate 90° (Clockwise)"),
+  TRANSLATE_NOOP("Settings", "Rotate 270° (Clockwise)"),
+};
+
+std::optional<DisplayVerticalRotation> Settings::ParseDisplayVerticalRotation(const char* str)
+{
+  int index = 0;
+  for (const char* name : s_display_vertical_rotation_names)
+  {
+    if (StringUtil::Strcasecmp(name, str) == 0)
+      return static_cast<DisplayVerticalRotation>(index);
+
+    index++;
+  }
+
+  return std::nullopt;
+}
+
+const char* Settings::GetDisplayVerticalRotationName(DisplayVerticalRotation rotation)
+{
+  return s_display_vertical_rotation_names[static_cast<size_t>(rotation)];
+}
+
+const char* Settings::GetDisplayVerticalRotationDisplayName(DisplayVerticalRotation rotation)
+{
+  return Host::TranslateToCString("Settings", s_display_vertical_rotation_display_names[static_cast<size_t>(rotation)]);
 }
 
 static constexpr const std::array s_display_scaling_names = {

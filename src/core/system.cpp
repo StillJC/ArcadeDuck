@@ -1378,19 +1378,24 @@ void System::LoadSettings(bool display_osd_messages)
   if (arcade_game)
   {
     SettingsInterface* const game_settings = Host::Internal::GetGameSettingsLayer();
-    if (!game_settings || !game_settings->ContainsValue("Display", "Rotation"))
+    std::string rotation_name;
+    const std::optional<DisplayRotation> game_rotation =
+      (game_settings && game_settings->GetStringValue("Display", "Rotation", &rotation_name)) ?
+        Settings::ParseDisplayRotation(rotation_name.c_str()) :
+        std::nullopt;
+    if (game_rotation.has_value())
     {
-      if (arcade_game->display.rotation.has_value())
-      {
-        g_settings.display_rotation = arcade_game->display.rotation.value();
-        INFO_LOG("Arcade display rotation game='{}' database='{}'.", arcade_game->id,
-                 Settings::GetDisplayRotationName(g_settings.display_rotation));
-      }
-      else if (arcade_game->display.orientation == Arcade::Database::Orientation::Vertical)
-      {
-        g_settings.display_rotation = DisplayRotation::Rotate90;
-        INFO_LOG("Arcade display orientation game='{}' orientation='vertical' rotation='Rotate90'.", arcade_game->id);
-      }
+      g_settings.display_rotation = game_rotation.value();
+      INFO_LOG("Arcade display rotation game='{}' override='{}'.", arcade_game->id,
+               Settings::GetDisplayRotationName(g_settings.display_rotation));
+    }
+    else if (const auto default_rotation = arcade_game->display.GetDefaultRotation(g_settings.display_vertical_rotation);
+             default_rotation.has_value())
+    {
+      g_settings.display_rotation = default_rotation.value();
+      INFO_LOG("Arcade display rotation game='{}' rotation='{}' vertical_rotation='{}'.", arcade_game->id,
+               Settings::GetDisplayRotationName(g_settings.display_rotation),
+               Settings::GetDisplayVerticalRotationName(g_settings.display_vertical_rotation));
     }
 
     if (!game_settings || !game_settings->ContainsValue("Display", "ArcadeMonitorCropTop"))
@@ -4773,6 +4778,7 @@ void System::CheckForSettingsChanges(const Settings& old_settings)
         g_settings.display_24bit_chroma_smoothing != old_settings.display_24bit_chroma_smoothing ||
         g_settings.display_crop_mode != old_settings.display_crop_mode ||
         g_settings.display_aspect_ratio != old_settings.display_aspect_ratio ||
+        g_settings.display_rotation != old_settings.display_rotation ||
         g_settings.display_scaling != old_settings.display_scaling ||
         g_settings.display_show_gpu_usage != old_settings.display_show_gpu_usage ||
         g_settings.gpu_pgxp_enable != old_settings.gpu_pgxp_enable ||

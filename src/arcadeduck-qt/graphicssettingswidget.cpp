@@ -134,6 +134,24 @@ GraphicsSettingsWidget::GraphicsSettingsWidget(SettingsWindow* dialog, QWidget* 
   SettingWidgetBinder::BindWidgetToEnumSetting(sif, m_ui.displayRotation, "Display", "Rotation",
                                                &Settings::ParseDisplayRotation, &Settings::GetDisplayRotationName,
                                                Settings::DEFAULT_DISPLAY_ROTATION);
+  const Arcade::Database::GameDefinition* const arcade_game =
+    sif ? Arcade::Database::GetGame(dialog->getGameSerial()) : nullptr;
+  const bool arcade_default_rotation = arcade_game && arcade_game->display.GetDefaultRotation().has_value();
+  if (arcade_default_rotation)
+    m_ui.displayRotation->setItemText(0, tr("Use Arcade Default"));
+
+  if (!sif)
+  {
+    SettingWidgetBinder::BindWidgetToEnumSetting(
+      sif, m_ui.displayVerticalRotation, "Display", "VerticalRotation", &Settings::ParseDisplayVerticalRotation,
+      &Settings::GetDisplayVerticalRotationName, Settings::DEFAULT_DISPLAY_VERTICAL_ROTATION);
+  }
+  else
+  {
+    m_ui.displayVerticalRotationLabel->hide();
+    m_ui.displayVerticalRotation->hide();
+  }
+
   SettingWidgetBinder::BindWidgetToBoolSetting(sif, m_ui.gpuThread, "GPU", "UseThread", true);
   SettingWidgetBinder::BindWidgetToBoolSetting(sif, m_ui.threadedPresentation, "GPU", "ThreadedPresentation",
                                                Settings::DEFAULT_THREADED_PRESENTATION);
@@ -399,9 +417,15 @@ GraphicsSettingsWidget::GraphicsSettingsWidget(SettingsWindow* dialog, QWidget* 
        "default."));
   dialog->registerWidgetHelp(
     m_ui.displayRotation, tr("Rotation"),
-    QString::fromUtf8(Settings::GetDisplayRotationDisplayName(Settings::DEFAULT_DISPLAY_ROTATION)),
-    tr("Rotates the displayed arcade image. No Rotation is the default; choose another orientation only for games or "
-       "cabinets mounted that way."));
+    arcade_default_rotation ?
+      tr("Use Arcade Default") :
+      QString::fromUtf8(Settings::GetDisplayRotationDisplayName(Settings::DEFAULT_DISPLAY_ROTATION)),
+    tr("Rotates the displayed arcade image. Arcade database defaults take priority over global rotation. Select an "
+       "explicit rotation in Game Properties to override the database and Vertical Rotation (TATE)."));
+  dialog->registerWidgetHelp(
+    m_ui.displayVerticalRotation, tr("Vertical Rotation (TATE)"), tr("Off"),
+    tr("Rotates only vertical arcade games relative to their upright database orientation, for a physically rotated "
+       "monitor. Explicit rotation settings in Game Properties take priority."));
   dialog->registerWidgetHelp(m_ui.gpuThread, tr("Threaded Rendering"), tr("Checked"),
                              tr("Processes rendering work on a separate thread. It is recommended and enabled by "
                                 "default because it generally improves performance without changing emulation "
@@ -789,6 +813,12 @@ void GraphicsSettingsWidget::setupAdditionalUi()
   {
     m_ui.displayRotation->addItem(
       QString::fromUtf8(Settings::GetDisplayRotationDisplayName(static_cast<DisplayRotation>(i))));
+  }
+
+  for (u32 i = 0; i < static_cast<u32>(DisplayVerticalRotation::Count); i++)
+  {
+    m_ui.displayVerticalRotation->addItem(
+      QString::fromUtf8(Settings::GetDisplayVerticalRotationDisplayName(static_cast<DisplayVerticalRotation>(i))));
   }
 
   for (u32 i = 0; i < static_cast<u32>(GPULineDetectMode::Count); i++)

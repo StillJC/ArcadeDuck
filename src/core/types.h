@@ -165,6 +165,14 @@ enum class DisplayRotation : u8
   Count
 };
 
+enum class DisplayVerticalRotation : u8
+{
+  Off,
+  Rotate90,
+  Rotate270,
+  Count
+};
+
 enum class DisplayScalingMode : u8
 {
   Nearest,

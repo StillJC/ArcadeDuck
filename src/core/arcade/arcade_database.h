@@ -173,6 +173,20 @@ struct DisplayDefinition
   u8 monitor_crop_bottom = 0;
   s8 monitor_offset_x = 0;
   float refresh_hz = 0.0f;
+
+  std::optional<DisplayRotation> GetDefaultRotation(DisplayVerticalRotation tate = DisplayVerticalRotation::Off) const
+  {
+    if (orientation != Orientation::Vertical)
+      return rotation;
+
+    const DisplayRotation upright = rotation.value_or(DisplayRotation::Rotate90);
+    if (tate == DisplayVerticalRotation::Off)
+      return upright;
+
+    const u32 offset = (tate == DisplayVerticalRotation::Rotate90) ? 1 : 3;
+    return static_cast<DisplayRotation>((static_cast<u32>(upright) + offset) %
+                                        static_cast<u32>(DisplayRotation::Count));
+  }
 };
 
 struct GameDefinition
