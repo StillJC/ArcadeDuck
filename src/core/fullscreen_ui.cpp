@@ -8,7 +8,6 @@
 #include "achievements.h"
 #include "arcade/arcade_control_registry.h"
 #include "arcade/arcade_database.h"
-#include "arcade/arcade_input.h"
 #include "arcade/arcade_machine_handler.h"
 #include "arcade/arcade_save_state.h"
 #include "game_list.h"
@@ -1792,7 +1791,7 @@ void FullscreenUI::DrawIntRangeSetting(SettingsInterface* bsi, const char* title
   if (MenuButtonWithValue(title, summary, value_text.c_str(), enabled, height, font, summary_font))
     ImGui::OpenPopup(title);
 
-  ImGui::SetNextWindowSize(LayoutScale(500.0f, 192.0f));
+  ImGui::SetNextWindowSize(LayoutScale(500.0f, game_settings ? 256.0f : 192.0f));
   ImGui::SetNextWindowPos(ImGui::GetIO().DisplaySize * 0.5f, ImGuiCond_Always, ImVec2(0.5f, 0.5f));
 
   ImGui::PushFont(g_large_font);
@@ -1810,18 +1809,23 @@ void FullscreenUI::DrawIntRangeSetting(SettingsInterface* bsi, const char* title
 
     const float end = ImGui::GetCurrentWindow()->WorkRect.GetWidth();
     ImGui::SetNextItemWidth(end);
-    s32 dlg_value = static_cast<s32>(value.value_or(default_value));
+    s32 dlg_value = value.has_value() ? value.value() : GetEffectiveIntSetting(bsi, section, key, default_value);
     if (ImGui::SliderInt("##value", &dlg_value, min_value, max_value, format, ImGuiSliderFlags_NoInput))
     {
-      if (game_settings && dlg_value == default_value)
-        bsi->DeleteValue(section, key);
-      else
-        bsi->SetIntValue(section, key, dlg_value);
+      bsi->SetIntValue(section, key, dlg_value);
 
       SetSettingsChanged(bsi);
     }
 
     ImGui::SetCursorPosY(ImGui::GetCursorPosY() + LayoutScale(10.0f));
+    if (game_settings &&
+        MenuButtonWithoutSummary(FSUI_CSTR("Use Global Setting"), value.has_value(), LAYOUT_MENU_BUTTON_HEIGHT_NO_SUMMARY,
+                                 g_large_font, ImVec2(0.5f, 0.0f)))
+    {
+      bsi->DeleteValue(section, key);
+      SetSettingsChanged(bsi);
+      ImGui::CloseCurrentPopup();
+    }
     if (MenuButtonWithoutSummary(FSUI_CSTR("OK"), true, LAYOUT_MENU_BUTTON_HEIGHT_NO_SUMMARY, g_large_font,
                                  ImVec2(0.5f, 0.0f)))
     {
@@ -1851,7 +1855,7 @@ void FullscreenUI::DrawFloatRangeSetting(SettingsInterface* bsi, const char* tit
   if (MenuButtonWithValue(title, summary, value_text.c_str(), enabled, height, font, summary_font))
     ImGui::OpenPopup(title);
 
-  ImGui::SetNextWindowSize(LayoutScale(500.0f, 192.0f));
+  ImGui::SetNextWindowSize(LayoutScale(500.0f, game_settings ? 256.0f : 192.0f));
   ImGui::SetNextWindowPos(ImGui::GetIO().DisplaySize * 0.5f, ImGuiCond_Always, ImVec2(0.5f, 0.5f));
 
   ImGui::PushFont(g_large_font);
@@ -1869,21 +1873,27 @@ void FullscreenUI::DrawFloatRangeSetting(SettingsInterface* bsi, const char* tit
 
     const float end = ImGui::GetCurrentWindow()->WorkRect.GetWidth();
     ImGui::SetNextItemWidth(end);
-    float dlg_value = value.value_or(default_value) * multiplier;
+    float dlg_value =
+      (value.has_value() ? value.value() : GetEffectiveFloatSetting(bsi, section, key, default_value)) * multiplier;
     if (ImGui::SliderFloat("##value", &dlg_value, min_value * multiplier, max_value * multiplier, format,
                            ImGuiSliderFlags_NoInput))
     {
       dlg_value /= multiplier;
 
-      if (game_settings && dlg_value == default_value)
-        bsi->DeleteValue(section, key);
-      else
-        bsi->SetFloatValue(section, key, dlg_value);
+      bsi->SetFloatValue(section, key, dlg_value);
 
       SetSettingsChanged(bsi);
     }
 
     ImGui::SetCursorPosY(ImGui::GetCursorPosY() + LayoutScale(10.0f));
+    if (game_settings &&
+        MenuButtonWithoutSummary(FSUI_CSTR("Use Global Setting"), value.has_value(), LAYOUT_MENU_BUTTON_HEIGHT_NO_SUMMARY,
+                                 g_large_font, ImVec2(0.5f, 0.0f)))
+    {
+      bsi->DeleteValue(section, key);
+      SetSettingsChanged(bsi);
+      ImGui::CloseCurrentPopup();
+    }
     if (MenuButtonWithoutSummary(FSUI_CSTR("OK"), true, LAYOUT_MENU_BUTTON_HEIGHT_NO_SUMMARY, g_large_font,
                                  ImVec2(0.5f, 0.0f)))
     {
@@ -2882,6 +2892,9 @@ void FullscreenUI::DrawInterfaceSettingsPage()
     FSUI_CSTR("Determines whether a prompt will be displayed to confirm shutting down the emulator/game "
               "when the hotkey is pressed."),
     "Main", "ConfirmPowerOff", true);
+  DrawToggleSetting(bsi, FSUI_ICONSTR(ICON_FA_SAVE, "Save State For Resume"),
+                    FSUI_CSTR("Saves a resume state when shutting down a supported game."), "Main",
+                    "SaveStateOnExit", false);
   if (!IsEditingGameSettings(bsi))
   {
     DrawToggleSetting(bsi, FSUI_ICONSTR(ICON_FA_WINDOW_MAXIMIZE, "Start Fullscreen"),
@@ -2891,6 +2904,15 @@ void FullscreenUI::DrawInterfaceSettingsPage()
   DrawToggleSetting(bsi, FSUI_ICONSTR(ICON_FA_MOUSE, "Double-Click Toggles Fullscreen"),
                     FSUI_CSTR("Switches between full screen and windowed when the window is double-clicked."), "Main",
                     "DoubleClickTogglesFullscreen", true);
+  DrawToggleSetting(bsi, FSUI_ICONSTR(ICON_FA_WINDOW_MAXIMIZE, "Render To Separate Window"),
+                    FSUI_CSTR("Renders the game in a separate window instead of the main window."), "Main",
+                    "RenderToSeparateWindow", false);
+  DrawToggleSetting(bsi, FSUI_ICONSTR(ICON_FA_DESKTOP, "Hide Main Window When Running"),
+                    FSUI_CSTR("Hides the main window when the game is running in a separate window."), "Main",
+                    "HideMainWindowWhenRunning", false,
+                    GetEffectiveBoolSetting(bsi, "Main", "RenderToSeparateWindow", false));
+  DrawToggleSetting(bsi, FSUI_ICONSTR(ICON_FA_WINDOW_MAXIMIZE, "Disable Window Resizing"),
+                    FSUI_CSTR("Prevents resizing the game window."), "Main", "DisableWindowResize", false);
   DrawToggleSetting(bsi, FSUI_ICONSTR(ICON_FA_MOUSE_POINTER, "Hide Cursor In Fullscreen"),
                     FSUI_CSTR("Hides the mouse pointer/cursor when the emulator is in fullscreen mode."), "Main",
                     "HideCursorInFullscreen", true);
@@ -2899,14 +2921,15 @@ void FullscreenUI::DrawInterfaceSettingsPage()
     FSUI_CSTR("Prevents the screen saver from activating and the host from sleeping while emulation is running."),
     "Main", "InhibitScreensaver", true);
 
-  if (DrawToggleSetting(bsi, FSUI_ICONSTR(ICON_FA_PAINT_BRUSH, "Use Light Theme"),
-                        FSUI_CSTR("Uses a light coloured theme instead of the default dark theme."), "Main",
-                        "UseLightFullscreenUITheme", false))
+  if (!IsEditingGameSettings(bsi))
   {
-    ImGuiFullscreen::SetTheme(bsi->GetBoolValue("Main", "UseLightFullscreenUITheme", false));
-  }
+    if (DrawToggleSetting(bsi, FSUI_ICONSTR(ICON_FA_PAINT_BRUSH, "Use Light Theme"),
+                          FSUI_CSTR("Uses a light coloured theme instead of the default dark theme."), "Main",
+                          "UseLightFullscreenUITheme", false))
+    {
+      ImGuiFullscreen::SetTheme(bsi->GetBoolValue("Main", "UseLightFullscreenUITheme", false));
+    }
 
-  {
     // Have to do this the annoying way, because it's host-derived.
     const auto language_list = Host::GetAvailableLanguageList();
     TinyString current_language = bsi->GetTinyStringValue("Main", "Language", "");
@@ -3064,6 +3087,43 @@ void FullscreenUI::DrawMachineSettingsPage()
                   &Settings::GetCPUExecutionModeName, &Settings::GetCPUExecutionModeDisplayName,
                   CPUExecutionMode::Count);
 
+  MenuHeading(FSUI_CSTR("Latency Control"));
+  DrawToggleSetting(bsi, FSUI_ICONSTR(ICON_FA_TV, "Vertical Sync (VSync)"),
+                    FSUI_CSTR("Synchronizes presentation of emulated frames to the host. GSync/FreeSync users "
+                              "should enable Optimal Frame Pacing instead."),
+                    "Display", "VSync", false);
+
+  DrawToggleSetting(
+    bsi, FSUI_ICONSTR(ICON_FA_LIGHTBULB, "Sync To Host Refresh Rate"),
+    FSUI_CSTR("Adjusts emulation speed so the arcade display refresh rate matches the host when VSync is enabled."),
+    "Main", "SyncToHostRefreshRate", false);
+
+  DrawToggleSetting(
+    bsi, FSUI_ICONSTR(ICON_FA_TACHOMETER_ALT, "Optimal Frame Pacing"),
+    FSUI_CSTR("Ensures every frame generated is displayed for optimal pacing. Enable for variable refresh displays, "
+              "such as GSync/FreeSync. Disable if you are having speed or sound issues."),
+    "Display", "OptimalFramePacing", false);
+
+  const bool optimal_frame_pacing_active = GetEffectiveBoolSetting(bsi, "Display", "OptimalFramePacing", false);
+  DrawToggleSetting(
+    bsi, FSUI_ICONSTR(ICON_FA_STOPWATCH_20, "Reduce Input Latency"),
+    FSUI_CSTR("Reduces input latency by delaying the start of frame until closer to the presentation time."), "Display",
+    "PreFrameSleep", false, optimal_frame_pacing_active);
+
+  DrawToggleSetting(
+    bsi, FSUI_ICONSTR(ICON_FA_CHARGING_STATION, "Skip Duplicate Frame Display"),
+    FSUI_CSTR("Skips the presentation/display of frames that are not unique. Can result in worse frame pacing."),
+    "Display", "SkipPresentingDuplicateFrames", false,
+    !(GetEffectiveBoolSetting(bsi, "Display", "VSync", false) &&
+      GetEffectiveBoolSetting(bsi, "Main", "SyncToHostRefreshRate", false)));
+
+  const bool pre_frame_sleep_active =
+    (optimal_frame_pacing_active && GetEffectiveBoolSetting(bsi, "Display", "PreFrameSleep", false));
+  DrawFloatRangeSetting(
+    bsi, FSUI_ICONSTR(ICON_FA_BATTERY_FULL, "Frame Time Buffer"),
+    FSUI_CSTR("Specifies the amount of buffer time added, which reduces the additional sleep time introduced."),
+    "Display", "PreFrameSleepBuffer", Settings::DEFAULT_DISPLAY_PRE_FRAME_SLEEP_BUFFER, 0.0f, 20.0f, "%.1f", 1.0f,
+    pre_frame_sleep_active);
 
   EndMenuButtons();
 }
@@ -3123,44 +3183,6 @@ void FullscreenUI::DrawEmulationSettingsPage()
     FSUI_CSTR("Sets the turbo speed. It is not guaranteed that this speed will be reached on all systems."), "Main",
     "TurboSpeed", 2.0f, emulation_speed_titles.data(), emulation_speed_values.data(), emulation_speed_titles.size(),
     true);
-
-  MenuHeading(FSUI_CSTR("Latency Control"));
-  DrawToggleSetting(bsi, FSUI_ICONSTR(ICON_FA_TV, "Vertical Sync (VSync)"),
-                    FSUI_CSTR("Synchronizes presentation of emulated frames to the host. GSync/FreeSync users "
-                              "should enable Optimal Frame Pacing instead."),
-                    "Display", "VSync", false);
-
-  DrawToggleSetting(
-    bsi, FSUI_ICONSTR(ICON_FA_LIGHTBULB, "Sync To Host Refresh Rate"),
-    FSUI_CSTR("Adjusts emulation speed so the arcade display refresh rate matches the host when VSync is enabled."),
-    "Main", "SyncToHostRefreshRate", false);
-
-  DrawToggleSetting(
-    bsi, FSUI_ICONSTR(ICON_FA_TACHOMETER_ALT, "Optimal Frame Pacing"),
-    FSUI_CSTR("Ensures every frame generated is displayed for optimal pacing. Enable for variable refresh displays, "
-              "such as GSync/FreeSync. Disable if you are having speed or sound issues."),
-    "Display", "OptimalFramePacing", false);
-
-  const bool optimal_frame_pacing_active = GetEffectiveBoolSetting(bsi, "Display", "OptimalFramePacing", false);
-  DrawToggleSetting(
-    bsi, FSUI_ICONSTR(ICON_FA_STOPWATCH_20, "Reduce Input Latency"),
-    FSUI_CSTR("Reduces input latency by delaying the start of frame until closer to the presentation time."), "Display",
-    "PreFrameSleep", false, optimal_frame_pacing_active);
-
-  DrawToggleSetting(
-    bsi, FSUI_ICONSTR(ICON_FA_CHARGING_STATION, "Skip Duplicate Frame Display"),
-    FSUI_CSTR("Skips the presentation/display of frames that are not unique. Can result in worse frame pacing."),
-    "Display", "SkipPresentingDuplicateFrames", false,
-    !(GetEffectiveBoolSetting(bsi, "Display", "VSync", false) &&
-      GetEffectiveBoolSetting(bsi, "Main", "SyncToHostRefreshRate", false)));
-
-  const bool pre_frame_sleep_active =
-    (optimal_frame_pacing_active && GetEffectiveBoolSetting(bsi, "Display", "PreFrameSleep", false));
-  DrawFloatRangeSetting(
-    bsi, FSUI_ICONSTR(ICON_FA_BATTERY_FULL, "Frame Time Buffer"),
-    FSUI_CSTR("Specifies the amount of buffer time added, which reduces the additional sleep time introduced."),
-    "Display", "PreFrameSleepBuffer", Settings::DEFAULT_DISPLAY_PRE_FRAME_SLEEP_BUFFER, 0.0f, 20.0f, "%.1f", 1.0f,
-    pre_frame_sleep_active);
 
   MenuHeading(FSUI_CSTR("Runahead/Rewind"));
 
@@ -3301,28 +3323,9 @@ void FullscreenUI::DoLoadInputProfile()
                      }
 
                      auto lock = Host::GetSettingsLock();
-                     SettingsInterface* dsi = GetEditingSettingsInterface();
-                     if (IsEditingGameSettings(dsi))
-                     {
-                       const Arcade::ArcadeGameControlProfile* const profile =
-                         s_game_settings_entry ?
-                           Arcade::GetArcadeGameControlProfile(s_game_settings_entry->serial) : nullptr;
-                       if (!profile)
-                       {
-                         CloseChoiceDialog();
-                         return;
-                       }
-
-                       for (u32 port = 0; port < Arcade::NUM_ARCADE_CONTROLLER_PORTS; port++)
-                         dsi->ClearSection(TinyString::from_format("ArcadeControllerPort{}", port + 1));
-                       ArcadeInput::CopyControllerConfiguration(dsi, ssi, profile);
-                       ArcadeInput::NormalizeGameControllerConfiguration(*dsi, *profile);
-                     }
-                     else
-                     {
-                       InputManager::CopyConfiguration(dsi, ssi, true, true, false);
-                       CopyArcadeInputConfiguration(dsi, ssi);
-                     }
+                     SettingsInterface* dsi = GetEditingSettingsInterface(false);
+                     InputManager::CopyConfiguration(dsi, ssi, true, true, false);
+                     CopyArcadeInputConfiguration(dsi, ssi);
                      SetSettingsChanged(dsi);
                      ShowToast(std::string(), fmt::format(FSUI_FSTR("Input profile '{}' loaded."), title));
                      CloseChoiceDialog();
@@ -3334,8 +3337,8 @@ void FullscreenUI::DoSaveInputProfile(const std::string& name)
   INISettingsInterface dsi(System::GetInputProfilePath(name));
 
   auto lock = Host::GetSettingsLock();
-  SettingsInterface* ssi = GetEditingSettingsInterface();
-  InputManager::CopyConfiguration(&dsi, *ssi, true, true, IsEditingGameSettings(ssi));
+  SettingsInterface* ssi = GetEditingSettingsInterface(false);
+  InputManager::CopyConfiguration(&dsi, *ssi, true, true, false);
   CopyArcadeInputConfiguration(&dsi, *ssi);
   if (dsi.Save())
     ShowToast(std::string(), fmt::format(FSUI_FSTR("Input profile '{}' saved."), name));
@@ -3595,24 +3598,20 @@ void FullscreenUI::DrawControlsSettingsPage()
   const bool game_settings = IsEditingGameSettings(bsi);
 
   BeginMenuButtons();
-  MenuHeading(FSUI_CSTR("Arcade Control Profile"));
 
   if (!game_settings)
   {
+    MenuHeading(FSUI_CSTR("Arcade Control Profile"));
     if (MenuButton(FSUI_ICONSTR(ICON_FA_DUMPSTER_FIRE, "Reset Arcade Controls"),
                    FSUI_CSTR("Clears shared arcade port configuration and bindings.")))
       ResetControllerSettings();
-  }
+    if (MenuButton(FSUI_ICONSTR(ICON_FA_FOLDER_OPEN, "Load Profile"),
+                   FSUI_CSTR("Replaces these arcade controls with a saved input profile.")))
+      DoLoadInputProfile();
+    if (MenuButton(FSUI_ICONSTR(ICON_FA_SAVE, "Save Profile"),
+                   FSUI_CSTR("Stores these arcade controls in an input profile.")))
+      DoSaveInputProfile();
 
-  if (MenuButton(FSUI_ICONSTR(ICON_FA_FOLDER_OPEN, "Load Profile"),
-                 FSUI_CSTR("Replaces these arcade controls with a saved input profile.")))
-    DoLoadInputProfile();
-  if (MenuButton(FSUI_ICONSTR(ICON_FA_SAVE, "Save Profile"),
-                 FSUI_CSTR("Stores these arcade controls in an input profile.")))
-    DoSaveInputProfile();
-
-  if (!game_settings)
-  {
     MenuHeading(FSUI_CSTR("Input Sources"));
     DrawToggleSetting(bsi, FSUI_ICONSTR(ICON_FA_COG, "Enable SDL Input"),
                       FSUI_CSTR("Enables SDL controllers and joysticks."), "InputSources", "SDL", true, true, false);
@@ -4923,7 +4922,7 @@ void FullscreenUI::DrawAudioSettingsPage()
                       0, 200, "%d%%");
   DrawIntRangeSetting(bsi, FSUI_CSTR("Fast Forward Volume"),
                       FSUI_CSTR("Controls the volume of the audio played on the host when fast forwarding."), "Audio",
-                      "FastForwardVolume", 200, 0, 100, "%d%%");
+                      "FastForwardVolume", 100, 0, 200, "%d%%");
   DrawIntRangeSetting(
     bsi, FSUI_CSTR("Arcade Gain Adjustment"),
     FSUI_CSTR("Adjusts arcade playback level relative to ArcadeDuck's cabinet-normalized default. 0 dB is the "
@@ -7386,6 +7385,7 @@ TRANSLATE_NOOP("FullscreenUI", "Disable All Enhancements");
 TRANSLATE_NOOP("FullscreenUI", "Disable Interlacing");
 TRANSLATE_NOOP("FullscreenUI", "Disable Mailbox Presentation");
 TRANSLATE_NOOP("FullscreenUI", "Disable Subdirectory Scanning");
+TRANSLATE_NOOP("FullscreenUI", "Disable Window Resizing");
 TRANSLATE_NOOP("FullscreenUI", "Disable on 2D Polygons");
 TRANSLATE_NOOP("FullscreenUI", "Disabled");
 TRANSLATE_NOOP("FullscreenUI", "Disables low-latency mailbox presentation and uses a fallback presentation path. This can increase latency or worsen frame pacing. Leave disabled unless required by a specific GPU driver or display.");
@@ -7485,6 +7485,8 @@ TRANSLATE_NOOP("FullscreenUI", "Hardware");
 TRANSLATE_NOOP("FullscreenUI", "Hardware copied to clipboard.");
 TRANSLATE_NOOP("FullscreenUI", "Hardware: %s");
 TRANSLATE_NOOP("FullscreenUI", "Hide Cursor In Fullscreen");
+TRANSLATE_NOOP("FullscreenUI", "Hide Main Window When Running");
+TRANSLATE_NOOP("FullscreenUI", "Hides the main window when the game is running in a separate window.");
 TRANSLATE_NOOP("FullscreenUI", "Hides the mouse pointer/cursor when the emulator is in fullscreen mode.");
 TRANSLATE_NOOP("FullscreenUI", "Host IPv4 Address");
 TRANSLATE_NOOP("FullscreenUI", "Hotkeys");
@@ -7610,6 +7612,7 @@ TRANSLATE_NOOP("FullscreenUI", "Power Off Without Saving");
 TRANSLATE_NOOP("FullscreenUI", "Preload Replacement Textures");
 TRANSLATE_NOOP("FullscreenUI", "Presents frames on a background thread when fast forwarding or vsync is disabled.");
 TRANSLATE_NOOP("FullscreenUI", "Preserve Projection Precision");
+TRANSLATE_NOOP("FullscreenUI", "Prevents resizing the game window.");
 TRANSLATE_NOOP("FullscreenUI", "Prevents the emulator from producing any audible sound.");
 TRANSLATE_NOOP("FullscreenUI", "Prevents the screen saver from activating and the host from sleeping while emulation is running.");
 TRANSLATE_NOOP("FullscreenUI", "Processes rendering work on a separate thread. It is recommended and enabled by default because it generally improves performance without changing emulation behavior.");
@@ -7633,7 +7636,9 @@ TRANSLATE_NOOP("FullscreenUI", "Remove From Chain");
 TRANSLATE_NOOP("FullscreenUI", "Remove From List");
 TRANSLATE_NOOP("FullscreenUI", "Removed stage {} ({}).");
 TRANSLATE_NOOP("FullscreenUI", "Removes this shader from the chain.");
+TRANSLATE_NOOP("FullscreenUI", "Render To Separate Window");
 TRANSLATE_NOOP("FullscreenUI", "Rendering");
+TRANSLATE_NOOP("FullscreenUI", "Renders the game in a separate window instead of the main window.");
 TRANSLATE_NOOP("FullscreenUI", "Replaces the original 15-bit color and dithering with higher-precision color. Leave disabled for hardware-accurate arcade presentation.");
 TRANSLATE_NOOP("FullscreenUI", "Replaces these arcade controls with a saved input profile.");
 TRANSLATE_NOOP("FullscreenUI", "Rescan All Games");
@@ -7662,8 +7667,10 @@ TRANSLATE_NOOP("FullscreenUI", "Runahead/Rewind");
 TRANSLATE_NOOP("FullscreenUI", "Save Profile");
 TRANSLATE_NOOP("FullscreenUI", "Save Screenshot");
 TRANSLATE_NOOP("FullscreenUI", "Save State");
+TRANSLATE_NOOP("FullscreenUI", "Save State For Resume");
 TRANSLATE_NOOP("FullscreenUI", "Save States Directory");
 TRANSLATE_NOOP("FullscreenUI", "Saved {:%c}");
+TRANSLATE_NOOP("FullscreenUI", "Saves a resume state when shutting down a supported game.");
 TRANSLATE_NOOP("FullscreenUI", "Saves state periodically so you can rewind any mistakes while playing.");
 TRANSLATE_NOOP("FullscreenUI", "Scaled Dithering");
 TRANSLATE_NOOP("FullscreenUI", "Scales relative horizontal pointer movement.");

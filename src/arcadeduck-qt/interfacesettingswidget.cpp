@@ -85,14 +85,21 @@ InterfaceSettingsWidget::InterfaceSettingsWidget(SettingsWindow* dialog, QWidget
   connect(m_ui.renderToSeparateWindow, &QCheckBox::checkStateChanged, this,
           &InterfaceSettingsWidget::onRenderToSeparateWindowChanged);
 
-  SettingWidgetBinder::BindWidgetToEnumSetting(sif, m_ui.theme, "UI", "Theme", THEME_NAMES, THEME_VALUES,
-                                               QtHost::GetDefaultThemeName(), "MainWindow");
-  connect(m_ui.theme, QOverload<int>::of(&QComboBox::currentIndexChanged), [this]() { emit themeChanged(); });
+  if (!m_dialog->isPerGameSettings())
+  {
+    SettingWidgetBinder::BindWidgetToEnumSetting(sif, m_ui.theme, "UI", "Theme", THEME_NAMES, THEME_VALUES,
+                                                 QtHost::GetDefaultThemeName(), "MainWindow");
+    connect(m_ui.theme, QOverload<int>::of(&QComboBox::currentIndexChanged), [this]() { emit themeChanged(); });
 
-  populateLanguageDropdown(m_ui.language);
-  SettingWidgetBinder::BindWidgetToStringSetting(sif, m_ui.language, "Main", "Language", QtHost::GetDefaultLanguage());
-  connect(m_ui.language, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
-          &InterfaceSettingsWidget::onLanguageChanged);
+    populateLanguageDropdown(m_ui.language);
+    SettingWidgetBinder::BindWidgetToStringSetting(sif, m_ui.language, "Main", "Language", QtHost::GetDefaultLanguage());
+    connect(m_ui.language, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
+            &InterfaceSettingsWidget::onLanguageChanged);
+  }
+  else
+  {
+    m_ui.appearanceGroup->hide();
+  }
 
   onRenderToSeparateWindowChanged();
 
@@ -150,6 +157,8 @@ InterfaceSettingsWidget::InterfaceSettingsWidget(SettingsWindow* dialog, QWidget
     m_ui.autoUpdateTag->setEnabled(false);
     m_ui.checkForUpdates->setEnabled(false);
     m_ui.updatesGroup->setEnabled(false);
+    if (m_dialog->isPerGameSettings())
+      m_ui.updatesGroup->hide();
   }
 }
 
