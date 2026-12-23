@@ -192,6 +192,11 @@ std::span<const std::pair<const char*, const char*>> Host::GetAvailableLanguageL
   return {};
 }
 
+std::vector<std::string> Host::GetDisplayMonitorNames()
+{
+  return {};
+}
+
 bool Host::ChangeLanguage(const char* new_language)
 {
   return false;

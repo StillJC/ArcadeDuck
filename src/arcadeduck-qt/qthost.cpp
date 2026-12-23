@@ -62,7 +62,9 @@
 #include <QtCore/QTimer>
 #include <QtGui/QClipboard>
 #include <QtGui/QFontDatabase>
+#include <QtGui/QGuiApplication>
 #include <QtGui/QKeyEvent>
+#include <QtGui/QScreen>
 #include <QtWidgets/QFileDialog>
 #include <QtWidgets/QMenu>
 #include <QtWidgets/QMessageBox>
@@ -73,6 +75,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <memory>
+#include <mutex>
 
 Log_SetChannel(QtHost);
 
@@ -132,8 +135,30 @@ static bool s_cleanup_after_update = false;
 static int s_command_line_exit_code = EXIT_FAILURE;
 static QString s_exo2_font_family;
 static QString s_deferred_startup_warning;
+static std::mutex s_display_monitors_mutex;
+static std::vector<std::string> s_display_monitor_names;
 
 EmuThread* g_emu_thread = nullptr;
+
+static void UpdateDisplayMonitorNames()
+{
+  std::vector<std::string> names;
+  const QList<QScreen*> screens = QGuiApplication::screens();
+  names.reserve(screens.size());
+  for (const QScreen* screen : screens)
+    names.push_back(screen->name().toStdString());
+
+  // Keep the Qt screen objects on the UI thread. Fullscreen settings can read
+  // this copy while holding the settings lock without waiting for the UI thread.
+  std::lock_guard lock(s_display_monitors_mutex);
+  s_display_monitor_names = std::move(names);
+}
+
+std::vector<std::string> Host::GetDisplayMonitorNames()
+{
+  std::lock_guard lock(s_display_monitors_mutex);
+  return s_display_monitor_names;
+}
 
 static bool IsSaveStateUnsupportedError(const Error& error)
 {
@@ -2787,6 +2812,9 @@ int main(int argc, char* argv[])
   QtHost::RegisterTypes();
 
   QApplication app(argc, argv);
+  UpdateDisplayMonitorNames();
+  QObject::connect(&app, &QGuiApplication::screenAdded, &app, [](QScreen*) { UpdateDisplayMonitorNames(); });
+  QObject::connect(&app, &QGuiApplication::screenRemoved, &app, [](QScreen*) { UpdateDisplayMonitorNames(); });
 
   // ParseCommandLineParametersAndInitializeConfig() performs the authoritative
   // command-line parse below. Pre-detect only -nogui here so early nonfatal

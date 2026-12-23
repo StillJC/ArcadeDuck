@@ -73,6 +73,9 @@ void ReportDebuggerMessage(std::string_view message);
 /// Returns a list of supported languages and codes (suffixes for translation files).
 std::span<const std::pair<const char*, const char*>> GetAvailableLanguageList();
 
+/// Returns the screen names used by the host for separate cabinet LED windows.
+std::vector<std::string> GetDisplayMonitorNames();
+
 /// Refreshes the UI when the language is changed.
 bool ChangeLanguage(const char* new_language);
 

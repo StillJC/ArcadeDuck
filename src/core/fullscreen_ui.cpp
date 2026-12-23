@@ -10,6 +10,8 @@
 #include "arcade/arcade_database.h"
 #include "arcade/arcade_machine_handler.h"
 #include "arcade/arcade_save_state.h"
+#include "arcade/devices/jvs/namco_cyberlead.h"
+#include "arcade/systems/konami/system573/konami_system573.h"
 #include "game_list.h"
 #include "gpu.h"
 #include "host.h"
@@ -44,6 +46,7 @@
 #include <atomic>
 #include <bitset>
 #include <cctype>
+#include <span>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -296,6 +299,7 @@ static void DrawPostProcessingSettingsPage();
 static void DrawAudioSettingsPage();
 static void DrawControlsSettingsPage();
 static void DrawOperatorSettingsPage();
+static void DrawCabinetLEDSettings(SettingsInterface* bsi, const Arcade::Database::GameDefinition& game, bool punch);
 static void DrawSystemLinkSettingsPage();
 static void DrawHotkeySettingsPage();
 static void DrawAchievementsSettingsPage();
@@ -384,7 +388,7 @@ static void BeginInputBinding(SettingsInterface* bsi, InputBindingInfo::Type typ
 static void DrawInputBindingWindow();
 static void DrawInputBindingButton(SettingsInterface* bsi, InputBindingInfo::Type type, const char* section,
                                    const char* name, const char* display_name, const char* icon_name,
-                                   bool show_type = true);
+                                   bool show_type = true, bool enabled = true);
 static void ClearInputBindingVariables();
 
 static SettingsPage s_settings_page = SettingsPage::Interface;
@@ -1449,7 +1453,7 @@ TinyString FullscreenUI::GetEffectiveTinyStringSetting(SettingsInterface* bsi, c
 
 void FullscreenUI::DrawInputBindingButton(SettingsInterface* bsi, InputBindingInfo::Type type, const char* section,
                                           const char* name, const char* display_name, const char* icon_name,
-                                          bool show_type)
+                                          bool show_type, bool enabled)
 {
   if (type == InputBindingInfo::Type::Pointer)
     return;
@@ -1462,7 +1466,7 @@ void FullscreenUI::DrawInputBindingButton(SettingsInterface* bsi, InputBindingIn
 
   ImRect bb;
   bool visible, hovered, clicked;
-  clicked = MenuButtonFrame(title, true,
+  clicked = MenuButtonFrame(title, enabled,
                             oneline ? ImGuiFullscreen::LAYOUT_MENU_BUTTON_HEIGHT_NO_SUMMARY :
                                       ImGuiFullscreen::LAYOUT_MENU_BUTTON_HEIGHT,
                             &visible, &hovered, &bb.Min, &bb.Max);
@@ -1504,6 +1508,9 @@ void FullscreenUI::DrawInputBindingButton(SettingsInterface* bsi, InputBindingIn
 
   const float midpoint = bb.Min.y + g_large_font->FontSize + LayoutScale(4.0f);
 
+  if (!enabled)
+    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+
   if (oneline)
   {
     ImGui::PushFont(g_large_font);
@@ -1532,6 +1539,12 @@ void FullscreenUI::DrawInputBindingButton(SettingsInterface* bsi, InputBindingIn
     ImGui::RenderTextClipped(summary_bb.Min, summary_bb.Max, value.empty() ? FSUI_CSTR("No Binding") : value.c_str(),
                              nullptr, nullptr, ImVec2(0.0f, 0.0f), &summary_bb);
     ImGui::PopFont();
+  }
+
+  if (!enabled)
+  {
+    ImGui::PopStyleColor();
+    return;
   }
 
   if (clicked)
@@ -1574,12 +1587,22 @@ void FullscreenUI::BeginInputBinding(SettingsInterface* bsi, InputBindingInfo::T
 
   const bool game_settings = IsEditingGameSettings(bsi);
 
-  InputManager::SetHook([game_settings](InputBindingKey key, float value) -> InputInterceptHook::CallbackResult {
+  const std::string game_serial =
+    (game_settings && s_game_settings_entry) ? s_game_settings_entry->serial : std::string();
+
+  InputManager::SetHook([game_settings, game_serial](InputBindingKey key, float value) -> InputInterceptHook::CallbackResult {
     if (s_input_binding_type == InputBindingInfo::Type::Unknown)
       return InputInterceptHook::CallbackResult::StopProcessingEvent;
 
     // holding the settings lock here will protect the input binding list
     auto lock = Host::GetSettingsLock();
+
+    if (game_settings && (!s_game_settings_interface || !s_game_settings_entry ||
+                          s_game_settings_entry->serial != game_serial))
+    {
+      ClearInputBindingVariables();
+      return InputInterceptHook::CallbackResult::RemoveHookAndStopProcessingEvent;
+    }
 
     if (s_input_binding_section != "Hotkeys" && !s_input_binding_new_bindings.empty() &&
         s_input_binding_new_bindings.front().MaskDirection() != key.MaskDirection())
@@ -2544,6 +2567,7 @@ void FullscreenUI::DrawSettingsWindow()
     static constexpr SettingsPageEntry per_game_pages[] = {
       {SettingsPage::Interface, "fullscreenui/settings/settings-3-line.png", FSUI_NSTR("Interface")},
       {SettingsPage::Machine, "fullscreenui/settings/chip-2-line.png", FSUI_NSTR("Machine")},
+      {SettingsPage::Operator, "fullscreenui/settings/chip-line.png", FSUI_NSTR("Operator")},
       {SettingsPage::Controls, "fullscreenui/settings/arcade-cabinet-100.png", FSUI_NSTR("Controls")},
       {SettingsPage::Graphics, "fullscreenui/settings/image-fill.png", FSUI_NSTR("Graphics")},
       {SettingsPage::PostProcessing, "fullscreenui/settings/sun-fill.png", FSUI_NSTR("Post-Processing")},
@@ -2552,6 +2576,7 @@ void FullscreenUI::DrawSettingsWindow()
     static constexpr SettingsPageEntry per_game_link_pages[] = {
       {SettingsPage::Interface, "fullscreenui/settings/settings-3-line.png", FSUI_NSTR("Interface")},
       {SettingsPage::Machine, "fullscreenui/settings/chip-2-line.png", FSUI_NSTR("Machine")},
+      {SettingsPage::Operator, "fullscreenui/settings/chip-line.png", FSUI_NSTR("Operator")},
       {SettingsPage::Controls, "fullscreenui/settings/arcade-cabinet-100.png", FSUI_NSTR("Controls")},
       {SettingsPage::SystemLink, "fullscreenui/settings/global-line.png", FSUI_NSTR("System Link")},
       {SettingsPage::Graphics, "fullscreenui/settings/image-fill.png", FSUI_NSTR("Graphics")},
@@ -3955,11 +3980,296 @@ void FullscreenUI::DrawControlsSettingsPage()
   EndMenuButtons();
 }
 
+void FullscreenUI::DrawCabinetLEDSettings(SettingsInterface* bsi, const Arcade::Database::GameDefinition& game,
+                                         bool punch)
+{
+  using Arcade::JVS::NamcoCyberLead;
+
+  const auto draw_choice = [&game](const char* title, const char* summary, const char* key, int value,
+                                  std::span<const char* const> names, int offset, bool enabled) {
+    const int selected = std::clamp(value - offset, 0, static_cast<int>(names.size()) - 1);
+    if (!MenuButtonWithValue(title, summary, names[selected], enabled))
+      return;
+
+    ImGuiFullscreen::ChoiceDialogOptions options;
+    for (int i = 0; i < static_cast<int>(names.size()); i++)
+      options.emplace_back(names[i], i == selected);
+
+    OpenChoiceDialog(title, false, std::move(options),
+                     [key, offset, serial = game.id](s32 index, const std::string&, bool) {
+                       if (index < 0)
+                         return;
+
+                       auto lock = Host::GetSettingsLock();
+                       if (s_game_settings_interface && s_game_settings_entry &&
+                           s_game_settings_entry->serial == serial)
+                       {
+                         s_game_settings_interface->SetIntValue("ArcadeMachine", key, index + offset);
+                         SetSettingsChanged(s_game_settings_interface.get());
+                       }
+                       CloseChoiceDialog();
+                     });
+  };
+
+  const char* mode_key = punch ? "PunchMatrixMode" : "NamcoSystem12CyberLeadLEDMode";
+  const char* size_key = punch ? "PunchMatrixSize" : "NamcoSystem12CyberLeadLEDSize";
+  const char* monitor_key = punch ? "PunchMatrixMonitor" : "NamcoSystem12CyberLeadLEDMonitor";
+  const char* borderless_key = punch ? "PunchMatrixBorderlessFullscreen" : "NamcoSystem12CyberLeadLEDBorderlessFullscreen";
+
+  MenuHeading(punch ? FSUI_CSTR("Punch Mania LED Panel") : FSUI_CSTR("Namco Cyber Lead LED Panel"));
+
+  bool hardware_enabled = true;
+  if (!punch)
+  {
+    const bool compatible = NamcoCyberLead::GetCabinetSupport(game.id) == NamcoCyberLead::CabinetSupport::Compatible;
+    DrawToggleSetting(bsi, FSUI_CSTR("Enable LED Hardware Emulation"),
+                      compatible ?
+                        FSUI_CSTR("Attaches the cabinet JVS I/O and LED firmware board. Restart the game after changing.") :
+                        FSUI_CSTR("Runs LED firmware. Cabinet JVS controls remain available. Restart after changing."),
+                      "ArcadeMachine", "NamcoSystem12CyberLeadLEDHardwareEnabled", false, true, false);
+    hardware_enabled = bsi->GetBoolValue("ArcadeMachine", "NamcoSystem12CyberLeadLEDHardwareEnabled", false);
+
+    const char* behavior = FSUI_CSTR("Unknown");
+    switch (NamcoCyberLead::GetLEDCapability(game.id))
+    {
+      case NamcoCyberLead::LEDCapability::Upload:
+        behavior = FSUI_CSTR("Game uploads LED graphics");
+        break;
+      case NamcoCyberLead::LEDCapability::Enable:
+        behavior = FSUI_CSTR("Game enables factory display");
+        break;
+      case NamcoCyberLead::LEDCapability::Control:
+        behavior = FSUI_CSTR("Game selects LED scenes");
+        break;
+      case NamcoCyberLead::LEDCapability::None:
+        behavior = FSUI_CSTR("Factory display after setup timeout");
+        break;
+    }
+    MenuButtonWithValue(FSUI_CSTR("LED Firmware"),
+                        FSUI_CSTR("Requires namco_cyberlead_led.zip or loose cl1-leda.ic5 in the BIOS folder."),
+                        behavior, false);
+  }
+
+  int mode = bsi->GetIntValue("ArcadeMachine", mode_key, 0);
+  if (!punch && !bsi->ContainsValue("ArcadeMachine", mode_key) &&
+      bsi->ContainsValue("ArcadeMachine", "NamcoSystem12CyberLeadLEDPosition"))
+  {
+    mode = (bsi->GetIntValue("ArcadeMachine", "NamcoSystem12CyberLeadLEDPosition", 1) == 0) ? 0 : 1;
+  }
+  mode = std::clamp(mode, 0, 3);
+
+  const char* const modes[] = {FSUI_CSTR("Off"), FSUI_CSTR("Above Game"), FSUI_CSTR("Below Game"),
+                               FSUI_CSTR("Separate Window")};
+  draw_choice(FSUI_CSTR("LED Display Mode"),
+              FSUI_CSTR("Places the LED panel above or below the game, or in a separate window."),
+              mode_key, mode, modes, 0, hardware_enabled);
+
+  const char* const sizes[] = {FSUI_CSTR("Small"), FSUI_CSTR("Medium"), FSUI_CSTR("Large")};
+  draw_choice(FSUI_CSTR("LED Display Size"),
+              FSUI_CSTR("Controls the attached panel height and initial separate window size."),
+              size_key, std::clamp(bsi->GetIntValue("ArcadeMachine", size_key, 2), 1, 3), sizes, 1,
+              hardware_enabled && (!punch || mode != 0));
+
+  if (!punch)
+  {
+    const char* const colors[] = {FSUI_CSTR("Amber"), FSUI_CSTR("Red"), FSUI_CSTR("Orange"), FSUI_CSTR("Yellow"),
+                                  FSUI_CSTR("Green"), FSUI_CSTR("Cyan"), FSUI_CSTR("Blue"), FSUI_CSTR("Violet"),
+                                  FSUI_CSTR("White")};
+    draw_choice(FSUI_CSTR("LED Color"), FSUI_CSTR("Selects the tint for the LED firmware display."),
+                "NamcoSystem12CyberLeadLEDColor", bsi->GetIntValue("ArcadeMachine", "NamcoSystem12CyberLeadLEDColor", 0),
+                colors, 0, hardware_enabled);
+
+    DrawInputBindingButton(bsi, InputBindingInfo::Type::Button, "ArcadeMachine", "NamcoSystem12CyberLeadLEDModeA",
+                           FSUI_CSTR("LED Mode A"), nullptr, false, hardware_enabled);
+    DrawInputBindingButton(bsi, InputBindingInfo::Type::Button, "ArcadeMachine", "NamcoSystem12CyberLeadLEDModeB",
+                           FSUI_CSTR("LED Mode B"), nullptr, false, hardware_enabled);
+  }
+
+  const bool separate_window = hardware_enabled && mode == 3;
+  const std::string monitor_name = bsi->GetStringValue("ArcadeMachine", monitor_key, "");
+  if (MenuButtonWithValue(FSUI_CSTR("LED Display Monitor"), FSUI_CSTR("Selects the monitor for Separate Window mode."),
+                          monitor_name.empty() ? FSUI_CSTR("Default / Current Monitor") : monitor_name.c_str(),
+                          separate_window))
+  {
+    std::vector<std::string> monitors = Host::GetDisplayMonitorNames();
+    ImGuiFullscreen::ChoiceDialogOptions options;
+    options.emplace_back(FSUI_CSTR("Default / Current Monitor"), monitor_name.empty());
+    for (size_t i = 0; i < monitors.size(); i++)
+      options.emplace_back(fmt::format(FSUI_FSTR("Monitor {} - {}"), i + 1, monitors[i]), monitors[i] == monitor_name);
+
+    OpenChoiceDialog(FSUI_CSTR("LED Display Monitor"), false, std::move(options),
+                     [monitor_key, serial = game.id, monitors = std::move(monitors)](s32 index, const std::string&, bool) {
+                       if (index < 0)
+                         return;
+
+                       auto lock = Host::GetSettingsLock();
+                       if (s_game_settings_interface && s_game_settings_entry &&
+                           s_game_settings_entry->serial == serial && static_cast<size_t>(index) <= monitors.size())
+                       {
+                         s_game_settings_interface->SetStringValue("ArcadeMachine", monitor_key,
+                                                                   index == 0 ? "" : monitors[index - 1].c_str());
+                         SetSettingsChanged(s_game_settings_interface.get());
+                       }
+                       CloseChoiceDialog();
+                     });
+  }
+
+  DrawToggleSetting(bsi, FSUI_CSTR("Borderless Fullscreen"),
+                    FSUI_CSTR("Fills the selected monitor with the LED window."),
+                    "ArcadeMachine", borderless_key, false, separate_window, false);
+}
+
 void FullscreenUI::DrawOperatorSettingsPage()
 {
   BeginMenuButtons();
 
-  SettingsInterface* bsi = GetEditingSettingsInterface(false);
+  SettingsInterface* bsi = GetEditingSettingsInterface();
+  if (IsEditingGameSettings(bsi))
+  {
+    const Arcade::Database::GameDefinition* const game =
+      s_game_settings_entry ? Arcade::Database::GetGame(s_game_settings_entry->serial) : nullptr;
+    if (!game)
+    {
+      EndMenuButtons();
+      return;
+    }
+
+    const auto draw_switch = [bsi, game](const char* title, const char* key, bool default_value,
+                                         const char* off_name, const char* on_name, const char* summary) {
+      const bool value = bsi->GetBoolValue("ArcadeMachine", key, default_value);
+      if (!MenuButtonWithValue(title, summary, value ? on_name : off_name))
+        return;
+
+      ImGuiFullscreen::ChoiceDialogOptions options;
+      options.emplace_back(off_name, !value);
+      options.emplace_back(on_name, value);
+      OpenChoiceDialog(title, false, std::move(options),
+                       [key, serial = game->id](s32 index, const std::string&, bool) {
+                         if (index < 0)
+                           return;
+
+                         auto lock = Host::GetSettingsLock();
+                         if (s_game_settings_interface && s_game_settings_entry &&
+                             s_game_settings_entry->serial == serial)
+                         {
+                           s_game_settings_interface->SetBoolValue("ArcadeMachine", key, index != 0);
+                           SetSettingsChanged(s_game_settings_interface.get());
+                         }
+                         CloseChoiceDialog();
+                       });
+    };
+
+    const std::string_view system_id = game->system_id;
+    const bool is_bust_a_move_2 = game->id == "bam2" || game->id == "bam2a";
+    const bool is_punch_matrix_game = KonamiSystem573::IsPunchMatrixGame(game->id);
+    const bool is_sony_zn =
+      system_id == "capcom_zn1" || system_id == "taito_fx1" || system_id == "acclaim_zn1" ||
+      system_id == "time_warner_zn1" || system_id == "atlus_zn1" || system_id == "video_system_zn1" ||
+      system_id == "eighting_raizing_zn1" || system_id == "tecmo_tps";
+
+    if (game->id == "cryptklr")
+    {
+      MenuHeading(FSUI_CSTR("Crypt Killer GQ420 DIP Switches"));
+      draw_switch(FSUI_CSTR("Sound Output"), "CryptKillerStereo", true, FSUI_CSTR("Mono"), FSUI_CSTR("Stereo"),
+                  FSUI_CSTR("Physical DIP switch 1. Selects stereo or mono cabinet audio output."));
+      draw_switch(FSUI_CSTR("Stage Set"), "CryptKillerEndlessStages", false, FSUI_CSTR("6 Stage End"),
+                  FSUI_CSTR("Endless"), FSUI_CSTR("Physical DIP switch 2. Selects normal or endless play."));
+      draw_switch(FSUI_CSTR("Mirror"), "CryptKillerMirror", false, FSUI_CSTR("No"), FSUI_CSTR("Yes"),
+                  FSUI_CSTR("Physical DIP switch 3. Enables the cabinet mirror configuration."));
+      draw_switch(FSUI_CSTR("Woofer"), "CryptKillerWoofer", false, FSUI_CSTR("No"), FSUI_CSTR("Yes"),
+                  FSUI_CSTR("Physical DIP switch 4. Enables the cabinet woofer configuration."));
+      draw_switch(FSUI_CSTR("Number of Players"), "CryptKillerThreePlayers", true, "2", "3",
+                  FSUI_CSTR("Physical DIP switch 5. Selects a two-player or three-player cabinet."));
+      draw_switch(FSUI_CSTR("Coin Mechanism (2-player only)"), "CryptKillerCommonCoinMechanism", true,
+                  FSUI_CSTR("Independent"), FSUI_CSTR("Common"),
+                  FSUI_CSTR("Physical DIP switch 6. Selects common or independent coin mechanisms in two-player mode."));
+    }
+    else if (system_id == "namco_system11")
+    {
+      MenuHeading(FSUI_CSTR("Namco System 11 DIP Switches"));
+      draw_switch(FSUI_CSTR("DIP1 Test (SW2:1)"), "NamcoSystem11DIPTest", false, FSUI_CSTR("Off"), FSUI_CSTR("On"),
+                  FSUI_CSTR("Physical DIP SW2:1. This is separate from the cabinet Test switch/hotkey."));
+      draw_switch(FSUI_CSTR("DIP2 Freeze (SW2:2)"), "NamcoSystem11DIPFreeze", false, FSUI_CSTR("Off"),
+                  FSUI_CSTR("On"), FSUI_CSTR("Physical DIP SW2:2. Freezes game execution."));
+    }
+    else if (system_id == "video_system_zn1")
+    {
+      MenuHeading(FSUI_CSTR("Video System COH-1002V DIP Switches"));
+      draw_switch(FSUI_CSTR("BIOS Service Mode (S551:2)"), "VideoSystemZN1BIOSServiceMode", false,
+                  FSUI_CSTR("Off"), FSUI_CSTR("On"), FSUI_CSTR("Forces the ZN BIOS service/test configuration."));
+      draw_switch(FSUI_CSTR("Game Test Mode (S551:3)"), "VideoSystemZN1TestMode", false,
+                  FSUI_CSTR("Off"), FSUI_CSTR("On"), FSUI_CSTR("Enables the game software test mode."));
+      draw_switch(FSUI_CSTR("Save (S551:4)"), "VideoSystemZN1Save", true, FSUI_CSTR("No"), FSUI_CSTR("Yes"),
+                  FSUI_CSTR("Yes is the normal setting; No disables the game's save setting."));
+    }
+    else if (is_bust_a_move_2)
+    {
+      MenuHeading(FSUI_CSTR("Bust-A-Move 2 COH-1002E DIP Switches"));
+      MenuButtonWithValue(FSUI_CSTR("Cabinet Type (S551:1)"),
+                          FSUI_CSTR("Generic cabinet support is unavailable for this game."),
+                          FSUI_CSTR("Dedicated Cab"), false);
+      draw_switch(FSUI_CSTR("BIOS Service Mode (S551:2)"), "SonyZNBIOSServiceMode", false,
+                  FSUI_CSTR("Off"), FSUI_CSTR("On"), FSUI_CSTR("Forces the ZN BIOS service/test configuration."));
+
+      const char* const regions[] = {FSUI_CSTR("English"), FSUI_CSTR("Japanese (2)"), FSUI_CSTR("Korean"),
+                                     FSUI_CSTR("Japanese")};
+      int region = bsi->GetIntValue("ArcadeMachine", "BustAMove2Region", 3);
+      if (region < 0 || region >= static_cast<int>(std::size(regions)))
+        region = 3;
+
+      if (MenuButtonWithValue(FSUI_CSTR("Region (S551:3-4)"), FSUI_CSTR("Physical motherboard region encoding."),
+                              regions[region]))
+      {
+        ImGuiFullscreen::ChoiceDialogOptions options;
+        for (int i = 0; i < static_cast<int>(std::size(regions)); i++)
+          options.emplace_back(regions[i], i == region);
+        OpenChoiceDialog(FSUI_CSTR("Region (S551:3-4)"), false, std::move(options),
+                         [serial = game->id](s32 index, const std::string&, bool) {
+                           if (index < 0)
+                             return;
+
+                           auto lock = Host::GetSettingsLock();
+                           if (s_game_settings_interface && s_game_settings_entry &&
+                               s_game_settings_entry->serial == serial)
+                           {
+                             s_game_settings_interface->SetIntValue("ArcadeMachine", "BustAMove2Region", index);
+                             SetSettingsChanged(s_game_settings_interface.get());
+                           }
+                           CloseChoiceDialog();
+                         });
+      }
+    }
+    else if (is_sony_zn)
+    {
+      MenuHeading(FSUI_CSTR("Sony ZN Motherboard DIP Switches"));
+      draw_switch(FSUI_CSTR("BIOS Service Mode (S551:2)"), "SonyZNBIOSServiceMode", false,
+                  FSUI_CSTR("Off"), FSUI_CSTR("On"), FSUI_CSTR("Forces the ZN BIOS service/test configuration."));
+      if (system_id == "taito_fx1" || game->hardware_profile == "coh1002e")
+      {
+        draw_switch(FSUI_CSTR("Game Test Mode (S551:4)"), "SonyZNGameTestMode", false,
+                    FSUI_CSTR("Off"), FSUI_CSTR("On"), FSUI_CSTR("Enables the game software test mode."));
+      }
+    }
+    else if (is_punch_matrix_game || Arcade::JVS::NamcoCyberLead::IsCyberLeadGame(game->id))
+    {
+      DrawCabinetLEDSettings(bsi, *game, is_punch_matrix_game);
+      EndMenuButtons();
+      return;
+    }
+    else
+    {
+      ActiveButton(FSUI_CSTR("No physical DIP switch settings are available for this game."), false, false,
+                   LAYOUT_MENU_BUTTON_HEIGHT_NO_SUMMARY);
+      EndMenuButtons();
+      return;
+    }
+
+    ActiveButton(FSUI_CSTR("Restart the game after changing a DIP switch."), false, false,
+                 LAYOUT_MENU_BUTTON_HEIGHT_NO_SUMMARY);
+    EndMenuButtons();
+    return;
+  }
+
   MenuHeading(FSUI_CSTR("Operator Controls"));
   DrawInputBindingButton(bsi, InputBindingInfo::Type::Button, "ArcadeOperator", "Test", "Test Switch", nullptr, false);
   DrawInputBindingButton(bsi, InputBindingInfo::Type::Button, "ArcadeOperator", "Service", "Service Button", nullptr,
@@ -7832,5 +8142,54 @@ TRANSLATE_NOOP("FullscreenUI", "{:%H:%M}");
 TRANSLATE_NOOP("FullscreenUI", "{:%Y-%m-%d %H:%M:%S}");
 TRANSLATE_NOOP("FullscreenUI", "{} deleted.");
 TRANSLATE_NOOP("FullscreenUI", "{} does not exist.");
+TRANSLATE_NOOP("FullscreenUI", "6 Stage End");
+TRANSLATE_NOOP("FullscreenUI", "BIOS Service Mode (S551:2)");
+TRANSLATE_NOOP("FullscreenUI", "Bust-A-Move 2 COH-1002E DIP Switches");
+TRANSLATE_NOOP("FullscreenUI", "Cabinet Type (S551:1)");
+TRANSLATE_NOOP("FullscreenUI", "Coin Mechanism (2-player only)");
+TRANSLATE_NOOP("FullscreenUI", "Common");
+TRANSLATE_NOOP("FullscreenUI", "Crypt Killer GQ420 DIP Switches");
+TRANSLATE_NOOP("FullscreenUI", "DIP1 Test (SW2:1)");
+TRANSLATE_NOOP("FullscreenUI", "DIP2 Freeze (SW2:2)");
+TRANSLATE_NOOP("FullscreenUI", "Dedicated Cab");
+TRANSLATE_NOOP("FullscreenUI", "Enables the game software test mode.");
+TRANSLATE_NOOP("FullscreenUI", "Endless");
+TRANSLATE_NOOP("FullscreenUI", "English");
+TRANSLATE_NOOP("FullscreenUI", "Forces the ZN BIOS service/test configuration.");
+TRANSLATE_NOOP("FullscreenUI", "Game Test Mode (S551:3)");
+TRANSLATE_NOOP("FullscreenUI", "Game Test Mode (S551:4)");
+TRANSLATE_NOOP("FullscreenUI", "Generic cabinet support is unavailable for this game.");
+TRANSLATE_NOOP("FullscreenUI", "Independent");
+TRANSLATE_NOOP("FullscreenUI", "Japanese");
+TRANSLATE_NOOP("FullscreenUI", "Japanese (2)");
+TRANSLATE_NOOP("FullscreenUI", "Korean");
+TRANSLATE_NOOP("FullscreenUI", "Mirror");
+TRANSLATE_NOOP("FullscreenUI", "Mono");
+TRANSLATE_NOOP("FullscreenUI", "Namco System 11 DIP Switches");
+TRANSLATE_NOOP("FullscreenUI", "No");
+TRANSLATE_NOOP("FullscreenUI", "No physical DIP switch settings are available for this game.");
+TRANSLATE_NOOP("FullscreenUI", "Number of Players");
+TRANSLATE_NOOP("FullscreenUI", "Off");
+TRANSLATE_NOOP("FullscreenUI", "On");
+TRANSLATE_NOOP("FullscreenUI", "Physical DIP SW2:1. This is separate from the cabinet Test switch/hotkey.");
+TRANSLATE_NOOP("FullscreenUI", "Physical DIP SW2:2. Freezes game execution.");
+TRANSLATE_NOOP("FullscreenUI", "Physical DIP switch 1. Selects stereo or mono cabinet audio output.");
+TRANSLATE_NOOP("FullscreenUI", "Physical DIP switch 2. Selects normal or endless play.");
+TRANSLATE_NOOP("FullscreenUI", "Physical DIP switch 3. Enables the cabinet mirror configuration.");
+TRANSLATE_NOOP("FullscreenUI", "Physical DIP switch 4. Enables the cabinet woofer configuration.");
+TRANSLATE_NOOP("FullscreenUI", "Physical DIP switch 5. Selects a two-player or three-player cabinet.");
+TRANSLATE_NOOP("FullscreenUI", "Physical DIP switch 6. Selects common or independent coin mechanisms in two-player mode.");
+TRANSLATE_NOOP("FullscreenUI", "Physical motherboard region encoding.");
+TRANSLATE_NOOP("FullscreenUI", "Region (S551:3-4)");
+TRANSLATE_NOOP("FullscreenUI", "Restart the game after changing a DIP switch.");
+TRANSLATE_NOOP("FullscreenUI", "Save (S551:4)");
+TRANSLATE_NOOP("FullscreenUI", "Sony ZN Motherboard DIP Switches");
+TRANSLATE_NOOP("FullscreenUI", "Sound Output");
+TRANSLATE_NOOP("FullscreenUI", "Stage Set");
+TRANSLATE_NOOP("FullscreenUI", "Stereo");
+TRANSLATE_NOOP("FullscreenUI", "Video System COH-1002V DIP Switches");
+TRANSLATE_NOOP("FullscreenUI", "Woofer");
+TRANSLATE_NOOP("FullscreenUI", "Yes");
+TRANSLATE_NOOP("FullscreenUI", "Yes is the normal setting; No disables the game's save setting.");
 // TRANSLATION-STRING-AREA-END
 #endif
