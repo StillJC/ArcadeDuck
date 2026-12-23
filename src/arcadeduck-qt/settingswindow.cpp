@@ -922,8 +922,9 @@ void SettingsWindow::onCopyGlobalSettingsClicked()
 
   {
     auto lock = Host::GetSettingsLock();
+    SettingsInterface& base_si = *Host::Internal::GetBaseSettingsLayer();
     Settings temp;
-    temp.Load(*Host::Internal::GetBaseSettingsLayer(), *Host::Internal::GetBaseSettingsLayer());
+    temp.Load(base_si, base_si, base_si);
     temp.Save(*m_sif.get(), true);
   }
   saveAndReloadGameSettings();

@@ -1316,8 +1316,9 @@ std::unique_ptr<INISettingsInterface> System::LoadGameSettings(std::string_view 
     }
     else
     {
-      WARNING_LOG("Could not import arcade input profile '{}' for '{}': {}. Keeping local bindings.",
-                  profile_name, game->id, profile_error.GetDescription());
+      Error::SetStringFmt(error, "Could not import arcade input profile '{}' for '{}': {}",
+                          profile_name, game->id, profile_error.GetDescription());
+      return nullptr;
     }
   }
 
@@ -1405,7 +1406,7 @@ void System::LoadSettings(bool display_osd_messages)
   SettingsInterface& si = *Host::GetSettingsInterface();
   LayeredSettingsInterface controller_si = GetControllerSettingsLayers(lock);
   LayeredSettingsInterface hotkey_si = GetHotkeySettingsLayer(lock);
-  g_settings.Load(si, controller_si);
+  g_settings.Load(si, controller_si, *Host::Internal::GetBaseSettingsLayer());
 
   const Arcade::Database::GameDefinition* const arcade_game = Arcade::Database::GetGame(s_running_game_serial);
   const Arcade::Database::SystemDefinition* const arcade_system =
@@ -1582,7 +1583,7 @@ void System::SetDefaultSettings(SettingsInterface& si)
   si.SetUIntValue("MediaCapture", "VideoBitrate", Settings::DEFAULT_MEDIA_CAPTURE_VIDEO_BITRATE);
   si.SetStringValue("MediaCapture", "VideoCodec", "");
   si.SetBoolValue("MediaCapture", "VideoCodecUseArgs", false);
-  si.SetStringValue("MediaCapture", "AudioCodecArgs", "");
+  si.SetStringValue("MediaCapture", "VideoCodecArgs", "");
   si.SetBoolValue("MediaCapture", "AudioCapture", true);
   si.SetUIntValue("MediaCapture", "AudioBitrate", Settings::DEFAULT_MEDIA_CAPTURE_AUDIO_BITRATE);
   si.SetStringValue("MediaCapture", "AudioCodec", "");
@@ -5577,8 +5578,8 @@ std::string System::GetNewMediaCapturePath(const std::string_view title, const s
 
 bool System::StartMediaCapture(std::string path)
 {
-  const bool capture_video = Host::GetBoolSettingValue("MediaCapture", "VideoCapture", true);
-  const bool capture_audio = Host::GetBoolSettingValue("MediaCapture", "AudioCapture", true);
+  const bool capture_video = Host::GetBaseBoolSettingValue("MediaCapture", "VideoCapture", true);
+  const bool capture_audio = Host::GetBaseBoolSettingValue("MediaCapture", "AudioCapture", true);
   return StartMediaCapture(std::move(path), capture_video, capture_audio);
 }
 
@@ -5592,16 +5593,16 @@ bool System::StartMediaCapture(std::string path, bool capture_video, bool captur
 
   // Need to work out the size.
   u32 capture_width =
-    Host::GetUIntSettingValue("MediaCapture", "VideoWidth", Settings::DEFAULT_MEDIA_CAPTURE_VIDEO_WIDTH);
+    Host::GetBaseUIntSettingValue("MediaCapture", "VideoWidth", Settings::DEFAULT_MEDIA_CAPTURE_VIDEO_WIDTH);
   u32 capture_height =
-    Host::GetUIntSettingValue("MediaCapture", "VideoHeight", Settings::DEFAULT_MEDIA_CAPTURE_VIDEO_HEIGHT);
+    Host::GetBaseUIntSettingValue("MediaCapture", "VideoHeight", Settings::DEFAULT_MEDIA_CAPTURE_VIDEO_HEIGHT);
   const GPUTexture::Format capture_format =
     g_gpu_device->HasSurface() ? g_gpu_device->GetWindowFormat() : GPUTexture::Format::RGBA8;
   const float fps = System::GetThrottleFrequency();
   if (capture_video)
   {
     // TODO: This will be a mess with GPU thread.
-    if (Host::GetBoolSettingValue("MediaCapture", "VideoAutoSize", false))
+    if (Host::GetBaseBoolSettingValue("MediaCapture", "VideoAutoSize", false))
     {
       GSVector4i unused_display_rect, unused_draw_rect;
       g_gpu->CalculateScreenshotSize(DisplayScreenshotMode::InternalResolution, &capture_width, &capture_height,
@@ -5616,15 +5617,15 @@ bool System::StartMediaCapture(std::string path, bool capture_video, bool captur
 
   if (path.empty())
   {
-    path =
-      GetNewMediaCapturePath(GetGameTitle(), Host::GetStringSettingValue("MediaCapture", "Container",
-                                                                         Settings::DEFAULT_MEDIA_CAPTURE_CONTAINER));
+    path = GetNewMediaCapturePath(
+      GetGameTitle(),
+      Host::GetBaseStringSettingValue("MediaCapture", "Container", Settings::DEFAULT_MEDIA_CAPTURE_CONTAINER));
   }
 
   const MediaCaptureBackend backend =
     MediaCapture::ParseBackendName(
-      Host::GetStringSettingValue("MediaCapture", "Backend",
-                                  MediaCapture::GetBackendName(Settings::DEFAULT_MEDIA_CAPTURE_BACKEND))
+      Host::GetBaseStringSettingValue("MediaCapture", "Backend",
+                                      MediaCapture::GetBackendName(Settings::DEFAULT_MEDIA_CAPTURE_BACKEND))
         .c_str())
       .value_or(Settings::DEFAULT_MEDIA_CAPTURE_BACKEND);
 
@@ -5633,15 +5634,15 @@ bool System::StartMediaCapture(std::string path, bool capture_video, bool captur
   if (!s_media_capture ||
       !s_media_capture->BeginCapture(
         fps, aspect, capture_width, capture_height, capture_format, SPU::SAMPLE_RATE, std::move(path), capture_video,
-        Host::GetSmallStringSettingValue("MediaCapture", "VideoCodec"),
-        Host::GetUIntSettingValue("MediaCapture", "VideoBitrate", Settings::DEFAULT_MEDIA_CAPTURE_VIDEO_BITRATE),
-        Host::GetBoolSettingValue("MediaCapture", "VideoCodecUseArgs", false) ?
-          Host::GetStringSettingValue("MediaCapture", "AudioCodecArgs") :
+        Host::GetBaseSmallStringSettingValue("MediaCapture", "VideoCodec"),
+        Host::GetBaseUIntSettingValue("MediaCapture", "VideoBitrate", Settings::DEFAULT_MEDIA_CAPTURE_VIDEO_BITRATE),
+        Host::GetBaseBoolSettingValue("MediaCapture", "VideoCodecUseArgs", false) ?
+          Host::GetBaseStringSettingValue("MediaCapture", "VideoCodecArgs") :
           std::string(),
-        capture_audio, Host::GetSmallStringSettingValue("MediaCapture", "AudioCodec"),
-        Host::GetUIntSettingValue("MediaCapture", "AudioBitrate", Settings::DEFAULT_MEDIA_CAPTURE_AUDIO_BITRATE),
-        Host::GetBoolSettingValue("MediaCapture", "AudioCodecUseArgs", false) ?
-          Host::GetStringSettingValue("MediaCapture", "AudioCodecArgs") :
+        capture_audio, Host::GetBaseSmallStringSettingValue("MediaCapture", "AudioCodec"),
+        Host::GetBaseUIntSettingValue("MediaCapture", "AudioBitrate", Settings::DEFAULT_MEDIA_CAPTURE_AUDIO_BITRATE),
+        Host::GetBaseBoolSettingValue("MediaCapture", "AudioCodecUseArgs", false) ?
+          Host::GetBaseStringSettingValue("MediaCapture", "AudioCodecArgs") :
           std::string(),
         &error))
   {

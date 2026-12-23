@@ -224,47 +224,54 @@ GraphicsSettingsWidget::GraphicsSettingsWidget(SettingsWindow* dialog, QWidget* 
   SettingWidgetBinder::BindWidgetToBoolSetting(sif, m_ui.showFrameTimes, "Display", "ShowFrameTimes", false);
   SettingWidgetBinder::BindWidgetToBoolSetting(sif, m_ui.showSettings, "Display", "ShowEnhancements", false);
 
-  // Capture Tab
+  if (!dialog->isPerGameSettings())
+  {
+    // Capture Tab
 
-  SettingWidgetBinder::BindWidgetToEnumSetting(
-    sif, m_ui.screenshotSize, "Display", "ScreenshotMode", &Settings::ParseDisplayScreenshotMode,
-    &Settings::GetDisplayScreenshotModeName, Settings::DEFAULT_DISPLAY_SCREENSHOT_MODE);
-  SettingWidgetBinder::BindWidgetToEnumSetting(
-    sif, m_ui.screenshotFormat, "Display", "ScreenshotFormat", &Settings::ParseDisplayScreenshotFormat,
-    &Settings::GetDisplayScreenshotFormatName, Settings::DEFAULT_DISPLAY_SCREENSHOT_FORMAT);
-  SettingWidgetBinder::BindWidgetToIntSetting(sif, m_ui.screenshotQuality, "Display", "ScreenshotQuality",
-                                              Settings::DEFAULT_DISPLAY_SCREENSHOT_QUALITY);
+    SettingWidgetBinder::BindWidgetToEnumSetting(
+      sif, m_ui.screenshotSize, "Display", "ScreenshotMode", &Settings::ParseDisplayScreenshotMode,
+      &Settings::GetDisplayScreenshotModeName, Settings::DEFAULT_DISPLAY_SCREENSHOT_MODE);
+    SettingWidgetBinder::BindWidgetToEnumSetting(
+      sif, m_ui.screenshotFormat, "Display", "ScreenshotFormat", &Settings::ParseDisplayScreenshotFormat,
+      &Settings::GetDisplayScreenshotFormatName, Settings::DEFAULT_DISPLAY_SCREENSHOT_FORMAT);
+    SettingWidgetBinder::BindWidgetToIntSetting(sif, m_ui.screenshotQuality, "Display", "ScreenshotQuality",
+                                                Settings::DEFAULT_DISPLAY_SCREENSHOT_QUALITY);
 
-  SettingWidgetBinder::BindWidgetToEnumSetting(sif, m_ui.mediaCaptureBackend, "MediaCapture", "Backend",
-                                               &MediaCapture::ParseBackendName, &MediaCapture::GetBackendName,
-                                               Settings::DEFAULT_MEDIA_CAPTURE_BACKEND);
-  SettingWidgetBinder::BindWidgetToBoolSetting(sif, m_ui.enableVideoCapture, "MediaCapture", "VideoCapture", true);
-  SettingWidgetBinder::BindWidgetToIntSetting(sif, m_ui.videoCaptureWidth, "MediaCapture", "VideoWidth",
-                                              Settings::DEFAULT_MEDIA_CAPTURE_VIDEO_WIDTH);
-  SettingWidgetBinder::BindWidgetToIntSetting(sif, m_ui.videoCaptureHeight, "MediaCapture", "VideoHeight",
-                                              Settings::DEFAULT_MEDIA_CAPTURE_VIDEO_HEIGHT);
-  SettingWidgetBinder::BindWidgetToBoolSetting(sif, m_ui.videoCaptureResolutionAuto, "MediaCapture", "VideoAutoSize",
-                                               false);
-  SettingWidgetBinder::BindWidgetToIntSetting(sif, m_ui.videoCaptureBitrate, "MediaCapture", "VideoBitrate",
-                                              Settings::DEFAULT_MEDIA_CAPTURE_VIDEO_BITRATE);
-  SettingWidgetBinder::BindWidgetToBoolSetting(sif, m_ui.enableVideoCaptureArguments, "MediaCapture",
-                                               "VideoCodecUseArgs", false);
-  SettingWidgetBinder::BindWidgetToStringSetting(sif, m_ui.videoCaptureArguments, "MediaCapture", "AudioCodecArgs");
-  SettingWidgetBinder::BindWidgetToBoolSetting(sif, m_ui.enableAudioCapture, "MediaCapture", "AudioCapture", true);
-  SettingWidgetBinder::BindWidgetToIntSetting(sif, m_ui.audioCaptureBitrate, "MediaCapture", "AudioBitrate",
-                                              Settings::DEFAULT_MEDIA_CAPTURE_AUDIO_BITRATE);
-  SettingWidgetBinder::BindWidgetToBoolSetting(sif, m_ui.enableVideoCaptureArguments, "MediaCapture",
-                                               "VideoCodecUseArgs", false);
-  SettingWidgetBinder::BindWidgetToStringSetting(sif, m_ui.audioCaptureArguments, "MediaCapture", "AudioCodecArgs");
+    SettingWidgetBinder::BindWidgetToEnumSetting(sif, m_ui.mediaCaptureBackend, "MediaCapture", "Backend",
+                                                 &MediaCapture::ParseBackendName, &MediaCapture::GetBackendName,
+                                                 Settings::DEFAULT_MEDIA_CAPTURE_BACKEND);
+    SettingWidgetBinder::BindWidgetToBoolSetting(sif, m_ui.enableVideoCapture, "MediaCapture", "VideoCapture", true);
+    SettingWidgetBinder::BindWidgetToIntSetting(sif, m_ui.videoCaptureWidth, "MediaCapture", "VideoWidth",
+                                                Settings::DEFAULT_MEDIA_CAPTURE_VIDEO_WIDTH);
+    SettingWidgetBinder::BindWidgetToIntSetting(sif, m_ui.videoCaptureHeight, "MediaCapture", "VideoHeight",
+                                                Settings::DEFAULT_MEDIA_CAPTURE_VIDEO_HEIGHT);
+    SettingWidgetBinder::BindWidgetToBoolSetting(sif, m_ui.videoCaptureResolutionAuto, "MediaCapture", "VideoAutoSize",
+                                                 false);
+    SettingWidgetBinder::BindWidgetToIntSetting(sif, m_ui.videoCaptureBitrate, "MediaCapture", "VideoBitrate",
+                                                Settings::DEFAULT_MEDIA_CAPTURE_VIDEO_BITRATE);
+    SettingWidgetBinder::BindWidgetToBoolSetting(sif, m_ui.enableVideoCaptureArguments, "MediaCapture",
+                                                 "VideoCodecUseArgs", false);
+    SettingWidgetBinder::BindWidgetToStringSetting(sif, m_ui.videoCaptureArguments, "MediaCapture", "VideoCodecArgs");
+    SettingWidgetBinder::BindWidgetToBoolSetting(sif, m_ui.enableAudioCapture, "MediaCapture", "AudioCapture", true);
+    SettingWidgetBinder::BindWidgetToIntSetting(sif, m_ui.audioCaptureBitrate, "MediaCapture", "AudioBitrate",
+                                                Settings::DEFAULT_MEDIA_CAPTURE_AUDIO_BITRATE);
+    SettingWidgetBinder::BindWidgetToBoolSetting(sif, m_ui.enableAudioCaptureArguments, "MediaCapture",
+                                                 "AudioCodecUseArgs", false);
+    SettingWidgetBinder::BindWidgetToStringSetting(sif, m_ui.audioCaptureArguments, "MediaCapture", "AudioCodecArgs");
 
-  connect(m_ui.mediaCaptureBackend, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
-          &GraphicsSettingsWidget::onMediaCaptureBackendChanged);
-  connect(m_ui.enableVideoCapture, &QCheckBox::checkStateChanged, this,
-          &GraphicsSettingsWidget::onMediaCaptureVideoEnabledChanged);
-  connect(m_ui.videoCaptureResolutionAuto, &QCheckBox::checkStateChanged, this,
-          &GraphicsSettingsWidget::onMediaCaptureVideoAutoResolutionChanged);
-  connect(m_ui.enableAudioCapture, &QCheckBox::checkStateChanged, this,
-          &GraphicsSettingsWidget::onMediaCaptureAudioEnabledChanged);
+    connect(m_ui.mediaCaptureBackend, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
+            &GraphicsSettingsWidget::onMediaCaptureBackendChanged);
+    connect(m_ui.enableVideoCapture, &QCheckBox::checkStateChanged, this,
+            &GraphicsSettingsWidget::onMediaCaptureVideoEnabledChanged);
+    connect(m_ui.videoCaptureResolutionAuto, &QCheckBox::checkStateChanged, this,
+            &GraphicsSettingsWidget::onMediaCaptureVideoAutoResolutionChanged);
+    connect(m_ui.enableAudioCapture, &QCheckBox::checkStateChanged, this,
+            &GraphicsSettingsWidget::onMediaCaptureAudioEnabledChanged);
+  }
+  else
+  {
+    m_ui.tabs->setTabVisible(m_ui.tabs->indexOf(m_ui.captureTab), false);
+  }
 
   // Texture Replacements Tab
 
@@ -305,9 +312,13 @@ GraphicsSettingsWidget::GraphicsSettingsWidget(SettingsWindow* dialog, QWidget* 
   onAspectRatioChanged();
   onDownsampleModeChanged();
   updateResolutionDependentOptions();
-  onMediaCaptureBackendChanged();
-  onMediaCaptureAudioEnabledChanged();
-  onMediaCaptureVideoEnabledChanged();
+  if (!dialog->isPerGameSettings())
+  {
+    onMediaCaptureBackendChanged();
+    onMediaCaptureAudioEnabledChanged();
+    onMediaCaptureVideoEnabledChanged();
+  }
+
   onEnableAnyTextureReplacementsChanged();
   onEnableVRAMWriteDumpingChanged();
   onShowDebugSettingsChanged(QtHost::ShouldShowDebugOptions());

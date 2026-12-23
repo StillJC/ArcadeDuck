@@ -24,65 +24,67 @@ AudioSettingsWidget::AudioSettingsWidget(SettingsWindow* dialog, QWidget* parent
 
   m_ui.setupUi(this);
 
-  if (dialog->isArcadeGameSettings())
+  if (dialog->isPerGameSettings())
   {
     m_ui.groupBox->setVisible(false);
     m_ui.groupBox_2->setTitle(tr("Game Audio"));
   }
-
-  for (u32 i = 0; i < static_cast<u32>(AudioBackend::Count); i++)
-    m_ui.audioBackend->addItem(QString::fromUtf8(AudioStream::GetBackendDisplayName(static_cast<AudioBackend>(i))));
-
-  for (u32 i = 0; i < static_cast<u32>(AudioExpansionMode::Count); i++)
+  else
   {
-    m_ui.expansionMode->addItem(
-      QString::fromUtf8(AudioStream::GetExpansionModeDisplayName(static_cast<AudioExpansionMode>(i))));
-  }
+    for (u32 i = 0; i < static_cast<u32>(AudioBackend::Count); i++)
+      m_ui.audioBackend->addItem(QString::fromUtf8(AudioStream::GetBackendDisplayName(static_cast<AudioBackend>(i))));
 
-  for (u32 i = 0; i < static_cast<u32>(AudioStretchMode::Count); i++)
-  {
-    m_ui.stretchMode->addItem(
-      QString::fromUtf8(AudioStream::GetStretchModeDisplayName(static_cast<AudioStretchMode>(i))));
-  }
+    for (u32 i = 0; i < static_cast<u32>(AudioExpansionMode::Count); i++)
+    {
+      m_ui.expansionMode->addItem(
+        QString::fromUtf8(AudioStream::GetExpansionModeDisplayName(static_cast<AudioExpansionMode>(i))));
+    }
 
-  SettingWidgetBinder::BindWidgetToEnumSetting(sif, m_ui.audioBackend, "Audio", "Backend",
-                                               &AudioStream::ParseBackendName, &AudioStream::GetBackendName,
-                                               AudioStream::DEFAULT_BACKEND);
-  SettingWidgetBinder::BindWidgetToEnumSetting(sif, m_ui.expansionMode, "Audio", "ExpansionMode",
-                                               &AudioStream::ParseExpansionMode, &AudioStream::GetExpansionModeName,
-                                               AudioStreamParameters::DEFAULT_EXPANSION_MODE);
-  SettingWidgetBinder::BindWidgetToEnumSetting(sif, m_ui.stretchMode, "Audio", "StretchMode",
-                                               &AudioStream::ParseStretchMode, &AudioStream::GetStretchModeName,
-                                               AudioStreamParameters::DEFAULT_STRETCH_MODE);
-  SettingWidgetBinder::BindWidgetToIntSetting(sif, m_ui.bufferMS, "Audio", "BufferMS",
-                                              AudioStreamParameters::DEFAULT_BUFFER_MS);
-  SettingWidgetBinder::BindWidgetToIntSetting(sif, m_ui.lowLatencyBufferMS, "Audio", "LowLatencyBufferMS",
-                                              AudioStreamParameters::DEFAULT_LOW_LATENCY_BUFFER_MS);
-  SettingWidgetBinder::BindWidgetToIntSetting(sif, m_ui.outputLatencyMS, "Audio", "OutputLatencyMS",
-                                              AudioStreamParameters::DEFAULT_OUTPUT_LATENCY_MS);
-  SettingWidgetBinder::BindWidgetToBoolSetting(sif, m_ui.outputLatencyMinimal, "Audio", "OutputLatencyMinimal",
-                                               AudioStreamParameters::DEFAULT_OUTPUT_LATENCY_MINIMAL);
-  SettingWidgetBinder::BindWidgetToBoolSetting(sif, m_ui.wasapiRawOutput, "Audio", "WasapiRawOutput",
-                                               AudioStreamParameters::DEFAULT_WASAPI_RAW_OUTPUT);
+    for (u32 i = 0; i < static_cast<u32>(AudioStretchMode::Count); i++)
+    {
+      m_ui.stretchMode->addItem(
+        QString::fromUtf8(AudioStream::GetStretchModeDisplayName(static_cast<AudioStretchMode>(i))));
+    }
+
+    SettingWidgetBinder::BindWidgetToEnumSetting(sif, m_ui.audioBackend, "Audio", "Backend",
+                                                 &AudioStream::ParseBackendName, &AudioStream::GetBackendName,
+                                                 AudioStream::DEFAULT_BACKEND);
+    SettingWidgetBinder::BindWidgetToEnumSetting(sif, m_ui.expansionMode, "Audio", "ExpansionMode",
+                                                 &AudioStream::ParseExpansionMode, &AudioStream::GetExpansionModeName,
+                                                 AudioStreamParameters::DEFAULT_EXPANSION_MODE);
+    SettingWidgetBinder::BindWidgetToEnumSetting(sif, m_ui.stretchMode, "Audio", "StretchMode",
+                                                 &AudioStream::ParseStretchMode, &AudioStream::GetStretchModeName,
+                                                 AudioStreamParameters::DEFAULT_STRETCH_MODE);
+    SettingWidgetBinder::BindWidgetToIntSetting(sif, m_ui.bufferMS, "Audio", "BufferMS",
+                                                AudioStreamParameters::DEFAULT_BUFFER_MS);
+    SettingWidgetBinder::BindWidgetToIntSetting(sif, m_ui.lowLatencyBufferMS, "Audio", "LowLatencyBufferMS",
+                                                AudioStreamParameters::DEFAULT_LOW_LATENCY_BUFFER_MS);
+    SettingWidgetBinder::BindWidgetToIntSetting(sif, m_ui.outputLatencyMS, "Audio", "OutputLatencyMS",
+                                                AudioStreamParameters::DEFAULT_OUTPUT_LATENCY_MS);
+    SettingWidgetBinder::BindWidgetToBoolSetting(sif, m_ui.outputLatencyMinimal, "Audio", "OutputLatencyMinimal",
+                                                 AudioStreamParameters::DEFAULT_OUTPUT_LATENCY_MINIMAL);
+    SettingWidgetBinder::BindWidgetToBoolSetting(sif, m_ui.wasapiRawOutput, "Audio", "WasapiRawOutput",
+                                                 AudioStreamParameters::DEFAULT_WASAPI_RAW_OUTPUT);
 #ifndef _WIN32
-  m_ui.label_wasapiRawOutput->setVisible(false);
-  m_ui.wasapiRawOutput->setVisible(false);
+    m_ui.label_wasapiRawOutput->setVisible(false);
+    m_ui.wasapiRawOutput->setVisible(false);
 #endif
-  connect(m_ui.audioBackend, &QComboBox::currentIndexChanged, this, &AudioSettingsWidget::updateDriverNames);
-  connect(m_ui.expansionMode, &QComboBox::currentIndexChanged, this, &AudioSettingsWidget::onExpansionModeChanged);
-  connect(m_ui.expansionSettings, &QToolButton::clicked, this, &AudioSettingsWidget::onExpansionSettingsClicked);
-  connect(m_ui.stretchMode, &QComboBox::currentIndexChanged, this, &AudioSettingsWidget::onStretchModeChanged);
-  connect(m_ui.stretchSettings, &QToolButton::clicked, this, &AudioSettingsWidget::onStretchSettingsClicked);
-  onExpansionModeChanged();
-  onStretchModeChanged();
-  updateDriverNames();
+    connect(m_ui.audioBackend, &QComboBox::currentIndexChanged, this, &AudioSettingsWidget::updateDriverNames);
+    connect(m_ui.expansionMode, &QComboBox::currentIndexChanged, this, &AudioSettingsWidget::onExpansionModeChanged);
+    connect(m_ui.expansionSettings, &QToolButton::clicked, this, &AudioSettingsWidget::onExpansionSettingsClicked);
+    connect(m_ui.stretchMode, &QComboBox::currentIndexChanged, this, &AudioSettingsWidget::onStretchModeChanged);
+    connect(m_ui.stretchSettings, &QToolButton::clicked, this, &AudioSettingsWidget::onStretchSettingsClicked);
+    onExpansionModeChanged();
+    onStretchModeChanged();
+    updateDriverNames();
 
-  connect(m_ui.bufferMS, &QSlider::valueChanged, this, &AudioSettingsWidget::updateLatencyLabel);
-  connect(m_ui.lowLatencyBufferMS, &QSlider::valueChanged, this, &AudioSettingsWidget::updateLatencyLabel);
-  connect(m_ui.outputLatencyMS, &QSlider::valueChanged, this, &AudioSettingsWidget::updateLatencyLabel);
-  connect(m_ui.outputLatencyMinimal, &QCheckBox::checkStateChanged, this,
-          &AudioSettingsWidget::onMinimalOutputLatencyChecked);
-  updateLatencyLabel();
+    connect(m_ui.bufferMS, &QSlider::valueChanged, this, &AudioSettingsWidget::updateLatencyLabel);
+    connect(m_ui.lowLatencyBufferMS, &QSlider::valueChanged, this, &AudioSettingsWidget::updateLatencyLabel);
+    connect(m_ui.outputLatencyMS, &QSlider::valueChanged, this, &AudioSettingsWidget::updateLatencyLabel);
+    connect(m_ui.outputLatencyMinimal, &QCheckBox::checkStateChanged, this,
+            &AudioSettingsWidget::onMinimalOutputLatencyChecked);
+    updateLatencyLabel();
+  }
 
   SettingWidgetBinder::BindWidgetAndLabelToIntSetting(
     sif, m_ui.arcadeCabinetGain, m_ui.arcadeCabinetGainLabel, tr(" dB"), "Audio", "ArcadeGainAdjustmentDB", 0);

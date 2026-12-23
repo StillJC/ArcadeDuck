@@ -117,7 +117,7 @@ void Settings::UpdateOverclockActive()
   cpu_overclock_active = (cpu_overclock_enable && (cpu_overclock_numerator != 1 || cpu_overclock_denominator != 1));
 }
 
-void Settings::Load(SettingsInterface& si, SettingsInterface& controller_si)
+void Settings::Load(SettingsInterface& si, SettingsInterface& controller_si, SettingsInterface& base_si)
 {
   (void)controller_si;
   region =
@@ -338,16 +338,17 @@ void Settings::Load(SettingsInterface& si, SettingsInterface& controller_si)
       .value_or(DEFAULT_DISPLAY_EXCLUSIVE_FULLSCREEN_CONTROL);
   display_screenshot_mode =
     ParseDisplayScreenshotMode(
-      si.GetStringValue("Display", "ScreenshotMode", GetDisplayScreenshotModeName(DEFAULT_DISPLAY_SCREENSHOT_MODE))
+      base_si.GetStringValue("Display", "ScreenshotMode", GetDisplayScreenshotModeName(DEFAULT_DISPLAY_SCREENSHOT_MODE))
         .c_str())
       .value_or(DEFAULT_DISPLAY_SCREENSHOT_MODE);
   display_screenshot_format =
-    ParseDisplayScreenshotFormat(si.GetStringValue("Display", "ScreenshotFormat",
-                                                   GetDisplayScreenshotFormatName(DEFAULT_DISPLAY_SCREENSHOT_FORMAT))
-                                   .c_str())
+    ParseDisplayScreenshotFormat(
+      base_si.GetStringValue("Display", "ScreenshotFormat",
+                             GetDisplayScreenshotFormatName(DEFAULT_DISPLAY_SCREENSHOT_FORMAT))
+        .c_str())
       .value_or(DEFAULT_DISPLAY_SCREENSHOT_FORMAT);
   display_screenshot_quality = static_cast<u8>(
-    std::clamp<u32>(si.GetUIntValue("Display", "ScreenshotQuality", DEFAULT_DISPLAY_SCREENSHOT_QUALITY), 1, 100));
+    std::clamp<u32>(base_si.GetUIntValue("Display", "ScreenshotQuality", DEFAULT_DISPLAY_SCREENSHOT_QUALITY), 1, 100));
   display_optimal_frame_pacing = si.GetBoolValue("Display", "OptimalFramePacing", false);
   display_pre_frame_sleep = si.GetBoolValue("Display", "PreFrameSleep", false);
   display_pre_frame_sleep_buffer =
@@ -413,11 +414,11 @@ void Settings::Load(SettingsInterface& si, SettingsInterface& controller_si)
 
   audio_backend =
     AudioStream::ParseBackendName(
-      si.GetStringValue("Audio", "Backend", AudioStream::GetBackendName(AudioStream::DEFAULT_BACKEND)).c_str())
+      base_si.GetStringValue("Audio", "Backend", AudioStream::GetBackendName(AudioStream::DEFAULT_BACKEND)).c_str())
       .value_or(AudioStream::DEFAULT_BACKEND);
-  audio_driver = si.GetStringValue("Audio", "Driver");
-  audio_output_device = si.GetStringValue("Audio", "OutputDevice");
-  audio_stream_parameters.Load(si, "Audio");
+  audio_driver = base_si.GetStringValue("Audio", "Driver");
+  audio_output_device = base_si.GetStringValue("Audio", "OutputDevice");
+  audio_stream_parameters.Load(base_si, "Audio");
   audio_output_volume = si.GetUIntValue("Audio", "OutputVolume", 100);
   audio_fast_forward_volume = si.GetUIntValue("Audio", "FastForwardVolume", 100);
   if (si.ContainsValue("Audio", "ArcadeGainAdjustmentDB"))
@@ -675,9 +676,13 @@ void Settings::Save(SettingsInterface& si, bool ignore_base) const
   si.SetBoolValue("Display", "DisableMailboxPresentation", display_disable_mailbox_presentation);
   si.SetStringValue("Display", "ExclusiveFullscreenControl",
                     GetDisplayExclusiveFullscreenControlName(display_exclusive_fullscreen_control));
-  si.SetStringValue("Display", "ScreenshotMode", GetDisplayScreenshotModeName(display_screenshot_mode));
-  si.SetStringValue("Display", "ScreenshotFormat", GetDisplayScreenshotFormatName(display_screenshot_format));
-  si.SetUIntValue("Display", "ScreenshotQuality", display_screenshot_quality);
+  if (!ignore_base)
+  {
+    si.SetStringValue("Display", "ScreenshotMode", GetDisplayScreenshotModeName(display_screenshot_mode));
+    si.SetStringValue("Display", "ScreenshotFormat", GetDisplayScreenshotFormatName(display_screenshot_format));
+    si.SetUIntValue("Display", "ScreenshotQuality", display_screenshot_quality);
+  }
+
   si.SetIntValue("Display", "CustomAspectRatioNumerator", display_aspect_ratio_custom_numerator);
   si.GetIntValue("Display", "CustomAspectRatioDenominator", display_aspect_ratio_custom_denominator);
   if (!ignore_base)
@@ -708,10 +713,14 @@ void Settings::Save(SettingsInterface& si, bool ignore_base) const
   si.SetIntValue("CDROM", "ReadSpeedup", cdrom_read_speedup);
   si.SetIntValue("CDROM", "SeekSpeedup", cdrom_seek_speedup);
 
-  si.SetStringValue("Audio", "Backend", AudioStream::GetBackendName(audio_backend));
-  si.SetStringValue("Audio", "Driver", audio_driver.c_str());
-  si.SetStringValue("Audio", "OutputDevice", audio_output_device.c_str());
-  audio_stream_parameters.Save(si, "Audio");
+  if (!ignore_base)
+  {
+    si.SetStringValue("Audio", "Backend", AudioStream::GetBackendName(audio_backend));
+    si.SetStringValue("Audio", "Driver", audio_driver.c_str());
+    si.SetStringValue("Audio", "OutputDevice", audio_output_device.c_str());
+    audio_stream_parameters.Save(si, "Audio");
+  }
+
   si.SetUIntValue("Audio", "OutputVolume", audio_output_volume);
   si.SetUIntValue("Audio", "FastForwardVolume", audio_fast_forward_volume);
   si.SetIntValue("Audio", "ArcadeGainAdjustmentDB", audio_arcade_gain_adjustment_db);

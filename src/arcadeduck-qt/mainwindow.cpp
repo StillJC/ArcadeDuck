@@ -3349,7 +3349,7 @@ void MainWindow::onToolsMediaCaptureToggled(bool checked)
   }
 
   const std::string container =
-    Host::GetStringSettingValue("MediaCapture", "Container", Settings::DEFAULT_MEDIA_CAPTURE_CONTAINER);
+    Host::GetBaseStringSettingValue("MediaCapture", "Container", Settings::DEFAULT_MEDIA_CAPTURE_CONTAINER);
   const QString qcontainer = QString::fromStdString(container);
   const QString filter(tr("%1 Files (*.%2)").arg(qcontainer.toUpper()).arg(qcontainer));
 
