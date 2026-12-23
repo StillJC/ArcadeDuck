@@ -1259,56 +1259,91 @@ std::unique_ptr<INISettingsInterface> System::LoadGameSettings(std::string_view 
 {
   auto settings_lock = Host::GetSettingsLock();
   auto settings = std::make_unique<INISettingsInterface>(GetGameSettingsPath(game_serial));
-  if (FileSystem::FileExists(settings->GetFileName().c_str()))
+  const bool exists = FileSystem::FileExists(settings->GetFileName().c_str());
+  if (exists)
   {
     INFO_LOG("Loading game settings from '{}'...", Path::GetFileName(settings->GetFileName()));
-    return settings->Load(error) ? std::move(settings) : nullptr;
+    if (!settings->Load(error))
+      return nullptr;
   }
 
   const Arcade::Database::GameDefinition* game = Arcade::Database::GetGame(game_serial);
-  if (!game)
+  const Arcade::ArcadeGameControlProfile* profile = game ? Arcade::GetArcadeGameControlProfile(game->id) : nullptr;
+  if (!profile)
     return settings;
 
-  const SettingsInterface* controls = Host::Internal::GetBaseSettingsLayer();
-  std::unique_ptr<INISettingsInterface> parent_settings;
-  std::unique_ptr<INISettingsInterface> legacy_profile;
-  if (!game->parent.empty())
+  bool changed = !exists;
+  const Arcade::ArcadeGameControlProfile* parent_profile = nullptr;
+  if (!exists && !game->parent.empty())
   {
     const std::string parent_path = GetGameSettingsPath(game->parent);
     if (FileSystem::FileExists(parent_path.c_str()))
     {
-      parent_settings = std::make_unique<INISettingsInterface>(parent_path);
-      if (!parent_settings->Load(error))
+      INISettingsInterface parent_settings(parent_path);
+      if (!parent_settings.Load(error))
       {
         Error::AddPrefixFmt(error, "Failed to load settings for parent '{}': ", game->parent);
         return nullptr;
       }
 
-      settings->CopyFrom(*parent_settings);
-      if (parent_settings->GetBoolValue("ArcadeProfiles", "UseGameSettingsForArcadeInput", false))
+      parent_profile = Arcade::GetArcadeGameControlProfile(game->parent);
+      settings->CopyFrom(parent_settings);
+      for (u32 port = 0; port < Arcade::NUM_ARCADE_CONTROLLER_PORTS; port++)
+        settings->ClearSection(fmt::format("ArcadeControllerPort{}", port + 1).c_str());
+      ArcadeInput::CopyControllerConfiguration(settings.get(), parent_settings, profile);
+    }
+  }
+
+  if (!settings->GetKeyValueList("ControllerPorts").empty() || !settings->GetKeyValueList("Pad").empty())
+  {
+    Settings::RemoveStandardControllerConfig(*settings);
+    changed = true;
+  }
+
+  // Import a formerly active profile once, without seeding controls from global settings.
+  const std::string profile_name = settings->GetStringValue("ArcadeProfiles", "InputProfileName", "");
+  if (!settings->GetBoolValue("ArcadeProfiles", "UseGameSettingsForArcadeInput", false) && !profile_name.empty())
+  {
+    INISettingsInterface legacy_profile(GetInputProfilePath(profile_name));
+    Error profile_error;
+    if (legacy_profile.Load(&profile_error))
+    {
+      for (u32 port = 0; port < Arcade::NUM_ARCADE_CONTROLLER_PORTS; port++)
+        settings->ClearSection(fmt::format("ArcadeControllerPort{}", port + 1).c_str());
+      ArcadeInput::CopyControllerConfiguration(settings.get(), legacy_profile, profile);
+      INFO_LOG("Imported arcade input profile '{}' for '{}'.", profile_name, game->id);
+      changed = true;
+    }
+    else
+    {
+      WARNING_LOG("Could not import arcade input profile '{}' for '{}': {}. Keeping local bindings.",
+                  profile_name, game->id, profile_error.GetDescription());
+    }
+  }
+
+  if (parent_profile)
+  {
+    for (u32 port = 0; port < Arcade::NUM_ARCADE_CONTROLLER_PORTS; port++)
+    {
+      const Arcade::ArcadePortProfile& source_port = parent_profile->ports[port];
+      const Arcade::ArcadePortProfile& target_port = profile->ports[port];
+      if (source_port.controller_type != target_port.controller_type ||
+          source_port.game_layout_key != target_port.game_layout_key)
       {
-        controls = parent_settings.get();
-      }
-      else if (const std::string profile = parent_settings->GetStringValue("ArcadeProfiles", "InputProfileName", "");
-               !profile.empty())
-      {
-        legacy_profile = std::make_unique<INISettingsInterface>(GetInputProfilePath(profile));
-        if (legacy_profile->Load())
-          controls = legacy_profile.get();
+        settings->ClearSection(fmt::format("ArcadeControllerPort{}", port + 1).c_str());
       }
     }
   }
 
-  for (u32 port = 0; port < Arcade::NUM_ARCADE_CONTROLLER_PORTS; port++)
-    settings->ClearSection(fmt::format("ArcadeControllerPort{}", port + 1).c_str());
-  ArcadeInput::CopyControllerConfiguration(settings.get(), *controls, Arcade::GetArcadeGameControlProfile(game->id));
-  settings->DeleteValue("ArcadeProfiles", "InputProfileName");
-  settings->SetBoolValue("ArcadeProfiles", "UseGameSettingsForArcadeInput", true);
-  settings->SetBoolValue("ArcadeProfiles", "GameSettingsInitialized", true);
-  if (!settings->Save(error))
-    return nullptr;
+  if (ArcadeInput::NormalizeGameControllerConfiguration(*settings, *profile))
+    changed = true;
+  if (changed)
+  {
+    if (!settings->Save(error))
+      return nullptr;
 
-  INFO_LOG("Initialized arcade settings for '{}'.", game->id);
+    INFO_LOG("Initialized arcade settings for '{}'.", game->id);
+  }
   return settings;
 }
 
@@ -1485,6 +1520,11 @@ LayeredSettingsInterface System::GetControllerSettingsLayers(std::unique_lock<st
   LayeredSettingsInterface ret;
   ret.SetLayer(LayeredSettingsInterface::Layer::LAYER_BASE, Host::Internal::GetBaseSettingsLayer());
 
+  // Arcade gameplay bindings are registered directly from the game settings layer.
+  // Input sources and host pointer options remain global.
+  if (Arcade::Database::GetGame(s_running_game_serial))
+    return ret;
+
   // Select input profile _or_ game settings, not both.
   if (SettingsInterface* isi = Host::Internal::GetInputSettingsLayer())
   {
@@ -1503,6 +1543,9 @@ LayeredSettingsInterface System::GetHotkeySettingsLayer(std::unique_lock<std::mu
 {
   LayeredSettingsInterface ret;
   ret.SetLayer(LayeredSettingsInterface::Layer::LAYER_BASE, Host::Internal::GetBaseSettingsLayer());
+
+  if (Arcade::Database::GetGame(s_running_game_serial))
+    return ret;
 
   // Only add input profile layer if the option is enabled.
   if (SettingsInterface* isi = Host::Internal::GetInputSettingsLayer();
@@ -1597,7 +1640,7 @@ bool System::UpdateGameSettingsLayer()
   }
 
   std::string input_profile_name;
-  if (new_interface)
+  if (new_interface && !Arcade::Database::GetGame(s_running_game_serial))
   {
     if (!new_interface->GetBoolValue("ArcadeProfiles", "UseGameSettingsForArcadeInput", false))
       new_interface->GetStringValue("ArcadeProfiles", "InputProfileName", &input_profile_name);

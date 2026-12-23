@@ -423,6 +423,19 @@ void ControllerSettingsWindow::onSaveGameProfileClicked()
 
   const QString selected_set = choices[static_cast<size_t>(selected_index)].game_id;
   const QString selected_label = choices[static_cast<size_t>(selected_index)].label;
+  const std::string game_id = selected_set.toStdString();
+  const Arcade::ArcadeGameControlProfile* const game_profile = Arcade::GetArcadeGameControlProfile(game_id);
+  if (!game_profile)
+    return;
+
+  const std::string game_settings_path = System::GetGameSettingsPath(game_id);
+  if (FileSystem::FileExists(game_settings_path.c_str()) &&
+      QMessageBox::question(this, tr("Save Game Profile"),
+                            tr("Replace the gameplay bindings in '%1' with this profile?").arg(selected_label),
+                            QMessageBox::Yes | QMessageBox::No) != QMessageBox::Yes)
+  {
+    return;
+  }
 
   MemorySettingsInterface replacement_settings;
   if (m_editing_settings_interface)
@@ -466,36 +479,34 @@ void ControllerSettingsWindow::onSaveGameProfileClicked()
     return;
   }
 
-  const std::string game_settings_path = System::GetGameSettingsPath(selected_set.toStdString());
-  if (game_settings_path.empty())
+  std::unique_ptr<INISettingsInterface> game_settings = System::LoadGameSettings(game_id);
+  if (!game_settings)
   {
     QMessageBox::warning(this, tr("Save Game Profile"),
-                         tr("Game profile '%1' was saved, but ArcadeDuck could not assign it to the game.")
-                           .arg(selected_label));
-    return;
-  }
-
-  INISettingsInterface game_settings_si(game_settings_path);
-  if (FileSystem::FileExists(game_settings_path.c_str()) && !game_settings_si.Load())
-  {
-    QMessageBox::warning(this, tr("Save Game Profile"),
-                         tr("Game profile '%1' was saved, but ArcadeDuck could not assign it in '%2'.")
+                         tr("Game profile '%1' was saved, but ArcadeDuck could not load '%2'.")
                            .arg(selected_label, QString::fromStdString(game_settings_path)));
     return;
   }
 
-  game_settings_si.SetStringValue("ArcadeProfiles", "InputProfileName", selected_set.toUtf8().constData());
-  if (!game_settings_si.Save())
+  for (u32 port = 0; port < Arcade::NUM_ARCADE_CONTROLLER_PORTS; port++)
+  {
+    const std::string section = "ArcadeControllerPort" + std::to_string(port + 1);
+    game_settings->ClearSection(section.c_str());
+  }
+  ArcadeInput::CopyControllerConfiguration(game_settings.get(), output_si, game_profile);
+  ArcadeInput::NormalizeGameControllerConfiguration(*game_settings, *game_profile);
+  if (!game_settings->Save())
   {
     QMessageBox::warning(this, tr("Save Game Profile"),
-                         tr("Game profile '%1' was saved, but ArcadeDuck could not assign it in '%2'.")
+                         tr("Game profile '%1' was saved, but ArcadeDuck could not save '%2'.")
                            .arg(selected_label, QString::fromStdString(game_settings_path)));
     return;
   }
+  g_emu_thread->reloadGameSettings();
 
   refreshProfileList();
   QMessageBox::information(this, tr("Save Game Profile"),
-                           tr("Game profile '%1' was saved and assigned to the game.").arg(selected_label));
+                           tr("Game profile '%1' was saved and copied into the game's settings.").arg(selected_label));
 }
 
 void ControllerSettingsWindow::onRestoreDefaultsClicked()

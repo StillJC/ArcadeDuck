@@ -10,6 +10,7 @@
 #include "common/log.h"
 #include "common/path.h"
 #include "common/string_util.h"
+#include "core/arcade/arcade_database.h"
 #include "core/host.h"
 #include "core/settings.h"
 #include "core/system.h"
@@ -1557,28 +1558,38 @@ GenericInputBindingMapping InputManager::GetGenericBindingMapping(std::string_vi
   return mapping;
 }
 
-bool InputManager::IsInputSourceEnabled(SettingsInterface& si, InputSourceType type)
+static bool IsInputSourceEnabledForPorts(SettingsInterface& si, InputSourceType type,
+                                         [[maybe_unused]] const SettingsInterface* ports_si)
 {
 #if defined(_WIN32) || defined(__linux__)
-  if (type == InputSourceType::RawInput)
+  if (type == InputSourceType::RawInput && ports_si)
   {
     static constexpr const char* sections[] = {
       "ArcadeControllerPort1", "ArcadeControllerPort2", "ArcadeControllerPort3", "ArcadeControllerPort4"};
     for (const char* section : sections)
     {
-      if (si.GetStringValue(section, "InputMode", "") == "NativeRawInputDevice")
+      if (ports_si->GetStringValue(section, "InputMode", "") == "NativeRawInputDevice")
         return true;
     }
   }
 #endif
 
-  return si.GetBoolValue("InputSources", InputManager::InputSourceToString(type), GetInputSourceDefaultEnabled(type));
+  return si.GetBoolValue("InputSources", InputManager::InputSourceToString(type),
+                         InputManager::GetInputSourceDefaultEnabled(type));
+}
+
+bool InputManager::IsInputSourceEnabled(SettingsInterface& si, InputSourceType type)
+{
+  return IsInputSourceEnabledForPorts(si, type, &si);
 }
 
 void InputManager::UpdateInputSourceState(SettingsInterface& si, std::unique_lock<std::mutex>& settings_lock,
                                           InputSourceType type, std::unique_ptr<InputSource> (*factory_function)())
 {
-  const bool enabled = IsInputSourceEnabled(si, type);
+  // Backend preferences are global, but a game's native pointer mode can require RawInput.
+  const SettingsInterface* ports_si = Arcade::Database::GetGame(System::GetGameSerial()) ?
+                                        Host::Internal::GetGameSettingsLayer() : &si;
+  const bool enabled = IsInputSourceEnabledForPorts(si, type, ports_si);
   if (enabled)
   {
     if (s_input_sources[static_cast<u32>(type)])

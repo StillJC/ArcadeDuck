@@ -10,6 +10,7 @@
 #include "core/settings.h"
 #include "core/system.h"
 
+#include "common/memory_settings_interface.h"
 #include "common/path.h"
 #include "common/settings_interface.h"
 #include "util/input_manager.h"
@@ -1229,13 +1230,68 @@ void CopyControllerConfiguration(
   }
 }
 
+bool NormalizeGameControllerConfiguration(SettingsInterface& si, const Arcade::ArcadeGameControlProfile& profile)
+{
+  bool changed = false;
+  for (u32 port = 0; port < Arcade::NUM_ARCADE_CONTROLLER_PORTS; port++)
+  {
+    const std::string section = "ArcadeControllerPort" + std::to_string(port + 1);
+    const Arcade::ArcadePortProfile& port_profile = profile.ports[port];
+    const Arcade::ArcadeControllerTypeInfo* const type_info =
+      Arcade::GetArcadeControllerTypeInfo(port_profile.controller_type);
+    const char* const type = type_info ? type_info->name.data() : "none";
+    if (si.GetStringValue(section.c_str(), "Type", "") != type)
+    {
+      si.SetStringValue(section.c_str(), "Type", type);
+      changed = true;
+    }
+
+    if (port_profile.game_layout_key.empty())
+    {
+      if (si.ContainsValue(section.c_str(), "Layout"))
+      {
+        si.DeleteValue(section.c_str(), "Layout");
+        changed = true;
+      }
+    }
+    else if (si.GetStringValue(section.c_str(), "Layout", "") != port_profile.game_layout_key)
+    {
+      si.SetStringValue(section.c_str(), "Layout", port_profile.game_layout_key.data());
+      changed = true;
+    }
+  }
+
+  if (si.ContainsValue("ArcadeProfiles", "InputProfileName"))
+  {
+    si.DeleteValue("ArcadeProfiles", "InputProfileName");
+    changed = true;
+  }
+  if (!si.GetBoolValue("ArcadeProfiles", "UseGameSettingsForArcadeInput", false))
+  {
+    si.SetBoolValue("ArcadeProfiles", "UseGameSettingsForArcadeInput", true);
+    changed = true;
+  }
+  if (!si.GetBoolValue("ArcadeProfiles", "GameSettingsInitialized", false))
+  {
+    si.SetBoolValue("ArcadeProfiles", "GameSettingsInitialized", true);
+    changed = true;
+  }
+
+  return changed;
+}
+
 void RegisterBindings(SettingsInterface& binding_si, SettingsInterface& operator_si, std::string_view game_id, SettingsInterface* game_si)
 {
   std::lock_guard<std::mutex> lock(s_mutex);
-  // Per-game controls are complete mappings; missing values must remain unbound.
+  const Arcade::ArcadeGameControlProfile* const game_profile =
+    game_id.empty() ? nullptr : Arcade::GetArcadeGameControlProfile(game_id);
+
+  // Missing arcade game settings must not fall back to global gameplay bindings.
+  MemorySettingsInterface unbound_si;
+  const bool local_controls =
+    game_profile || (game_si && game_si->GetBoolValue("ArcadeProfiles", "UseGameSettingsForArcadeInput", false));
   SettingsInterface& si =
-    (game_si && game_si->GetBoolValue("ArcadeProfiles", "UseGameSettingsForArcadeInput", false)) ?
-      *game_si : binding_si;
+    local_controls ? (game_si ? *game_si : static_cast<SettingsInterface&>(unbound_si)) : binding_si;
   Konami::ResetGQArcadeInputs();
   Konami::ResetGVArcadeInputs();
 
@@ -1266,8 +1322,6 @@ void RegisterBindings(SettingsInterface& binding_si, SettingsInterface& operator
     AddOperatorBinding(*game_si, "ArcadeMachine", "NamcoSystem12CyberLeadLEDModeA", OperatorControl::CyberLeadModeA);
     AddOperatorBinding(*game_si, "ArcadeMachine", "NamcoSystem12CyberLeadLEDModeB", OperatorControl::CyberLeadModeB);
   }
-  const Arcade::ArcadeGameControlProfile* const game_profile =
-    game_id.empty() ? nullptr : Arcade::GetArcadeGameControlProfile(game_id);
   for (u32 port = 0; port < Arcade::NUM_ARCADE_CONTROLLER_PORTS; port++)
   {
     const std::string section = "ArcadeControllerPort" + std::to_string(port + 1);

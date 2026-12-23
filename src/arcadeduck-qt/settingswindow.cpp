@@ -697,57 +697,8 @@ QWidget* SettingsWindow::createArcadeControlsPage()
   QVBoxLayout* layout = new QVBoxLayout(page);
 
   const Arcade::ArcadeGameControlProfile* const profile = Arcade::GetArcadeGameControlProfile(m_game_serial);
-  const bool use_game_settings = m_sif->GetBoolValue("ArcadeProfiles", "UseGameSettingsForArcadeInput", false);
-  const std::string legacy_profile_name = m_sif->GetStringValue("ArcadeProfiles", "InputProfileName", "");
-
-  bool has_controller_settings = false;
-  for (u32 port = 0; port < Arcade::NUM_ARCADE_CONTROLLER_PORTS; port++)
-  {
-    const std::string section = std::string("ArcadeControllerPort") + std::to_string(port + 1);
-    if (m_sif->ContainsValue(section.c_str(), "Type") || m_sif->ContainsValue(section.c_str(), "Layout"))
-    {
-      has_controller_settings = true;
-      break;
-    }
-  }
-
-  if (!use_game_settings || !has_controller_settings)
-  {
-    bool copied_legacy_profile = false;
-    if (!use_game_settings && !legacy_profile_name.empty())
-    {
-      INISettingsInterface profile_settings(System::GetInputProfilePath(legacy_profile_name));
-      if (FileSystem::FileExists(profile_settings.GetFileName().c_str()) && profile_settings.Load())
-      {
-        ArcadeInput::CopyControllerConfiguration(m_sif.get(), profile_settings, profile);
-        copied_legacy_profile = true;
-      }
-    }
-
-    if (!copied_legacy_profile)
-    {
-      const auto lock = Host::GetSettingsLock();
-      ArcadeInput::CopyControllerConfiguration(
-        m_sif.get(), *Host::Internal::GetBaseSettingsLayer(), profile);
-    }
-  }
-  else if (profile)
-  {
-    for (u32 port = 0; port < Arcade::NUM_ARCADE_CONTROLLER_PORTS; port++)
-    {
-      const Arcade::ArcadePortProfile& port_profile = profile->ports[port];
-      const Arcade::ArcadeControllerTypeInfo* const type_info =
-        Arcade::GetArcadeControllerTypeInfo(port_profile.controller_type);
-      const std::string section = std::string("ArcadeControllerPort") + std::to_string(port + 1);
-      m_sif->SetStringValue(section.c_str(), "Type", type_info ? type_info->name.data() : "none");
-      m_sif->SetStringValue(section.c_str(), "Layout", port_profile.game_layout_key.data());
-    }
-  }
-
-  m_sif->DeleteValue("ArcadeProfiles", "InputProfileName");
-  m_sif->SetBoolValue("ArcadeProfiles", "UseGameSettingsForArcadeInput", true);
-  m_sif->SetBoolValue("ArcadeProfiles", "GameSettingsInitialized", true);
-  saveAndReloadGameSettings();
+  if (profile && ArcadeInput::NormalizeGameControllerConfiguration(*m_sif, *profile))
+    saveAndReloadGameSettings();
 
   m_arcade_game_controls = new ControllerSettingsWindow(m_sif.get(), page, true, profile);
   layout->addWidget(m_arcade_game_controls);

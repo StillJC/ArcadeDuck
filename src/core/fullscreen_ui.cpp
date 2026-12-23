@@ -8,6 +8,7 @@
 #include "achievements.h"
 #include "arcade/arcade_control_registry.h"
 #include "arcade/arcade_database.h"
+#include "arcade/arcade_input.h"
 #include "arcade/arcade_machine_handler.h"
 #include "arcade/arcade_save_state.h"
 #include "game_list.h"
@@ -314,7 +315,6 @@ static TinyString GetEffectiveTinyStringSetting(SettingsInterface* bsi, const ch
                                                 const char* default_value);
 static void DoCopyGameSettings();
 static void DoClearGameSettings();
-static void CopyGlobalControllerSettingsToGame();
 static void ResetControllerSettings();
 static void DoLoadInputProfile();
 static void DoSaveInputProfile();
@@ -1688,7 +1688,7 @@ bool FullscreenUI::DrawToggleSetting(SettingsInterface* bsi, const char* title, 
                                      const char* section, const char* key, bool default_value, bool enabled,
                                      bool allow_tristate, float height, ImFont* font, ImFont* summary_font)
 {
-  if (!allow_tristate || !IsEditingGameSettings(bsi))
+  if (!allow_tristate || !IsEditingGameSettings(bsi) || std::string_view(section).starts_with("ArcadeControllerPort"))
   {
     bool value = bsi->GetBoolValue(section, key, default_value);
     if (!ToggleButton(title, summary, &value, enabled, height, font, summary_font))
@@ -1782,7 +1782,8 @@ void FullscreenUI::DrawIntRangeSetting(SettingsInterface* bsi, const char* title
                                        int max_value, const char* format, bool enabled, float height, ImFont* font,
                                        ImFont* summary_font)
 {
-  const bool game_settings = IsEditingGameSettings(bsi);
+  const bool game_settings =
+    IsEditingGameSettings(bsi) && !std::string_view(section).starts_with("ArcadeControllerPort");
   const std::optional<int> value =
     bsi->GetOptionalIntValue(section, key, game_settings ? std::nullopt : std::optional<int>(default_value));
   const SmallString value_text =
@@ -1812,7 +1813,7 @@ void FullscreenUI::DrawIntRangeSetting(SettingsInterface* bsi, const char* title
     s32 dlg_value = static_cast<s32>(value.value_or(default_value));
     if (ImGui::SliderInt("##value", &dlg_value, min_value, max_value, format, ImGuiSliderFlags_NoInput))
     {
-      if (IsEditingGameSettings(bsi) && dlg_value == default_value)
+      if (game_settings && dlg_value == default_value)
         bsi->DeleteValue(section, key);
       else
         bsi->SetIntValue(section, key, dlg_value);
@@ -1840,7 +1841,8 @@ void FullscreenUI::DrawFloatRangeSetting(SettingsInterface* bsi, const char* tit
                                          float max_value, const char* format, float multiplier, bool enabled,
                                          float height, ImFont* font, ImFont* summary_font)
 {
-  const bool game_settings = IsEditingGameSettings(bsi);
+  const bool game_settings =
+    IsEditingGameSettings(bsi) && !std::string_view(section).starts_with("ArcadeControllerPort");
   const std::optional<float> value =
     bsi->GetOptionalFloatValue(section, key, game_settings ? std::nullopt : std::optional<float>(default_value));
   const SmallString value_text = value.has_value() ? SmallString::from_sprintf(format, value.value() * multiplier) :
@@ -1873,7 +1875,7 @@ void FullscreenUI::DrawFloatRangeSetting(SettingsInterface* bsi, const char* tit
     {
       dlg_value /= multiplier;
 
-      if (IsEditingGameSettings(bsi) && dlg_value == default_value)
+      if (game_settings && dlg_value == default_value)
         bsi->DeleteValue(section, key);
       else
         bsi->SetFloatValue(section, key, dlg_value);
@@ -2532,7 +2534,6 @@ void FullscreenUI::DrawSettingsWindow()
     static constexpr SettingsPageEntry per_game_pages[] = {
       {SettingsPage::Interface, "fullscreenui/settings/settings-3-line.png", FSUI_NSTR("Interface")},
       {SettingsPage::Machine, "fullscreenui/settings/chip-2-line.png", FSUI_NSTR("Machine")},
-      {SettingsPage::Operator, "fullscreenui/settings/chip-line.png", FSUI_NSTR("Operator")},
       {SettingsPage::Controls, "fullscreenui/settings/arcade-cabinet-100.png", FSUI_NSTR("Controls")},
       {SettingsPage::Graphics, "fullscreenui/settings/image-fill.png", FSUI_NSTR("Graphics")},
       {SettingsPage::PostProcessing, "fullscreenui/settings/sun-fill.png", FSUI_NSTR("Post-Processing")},
@@ -2541,7 +2542,6 @@ void FullscreenUI::DrawSettingsWindow()
     static constexpr SettingsPageEntry per_game_link_pages[] = {
       {SettingsPage::Interface, "fullscreenui/settings/settings-3-line.png", FSUI_NSTR("Interface")},
       {SettingsPage::Machine, "fullscreenui/settings/chip-2-line.png", FSUI_NSTR("Machine")},
-      {SettingsPage::Operator, "fullscreenui/settings/chip-line.png", FSUI_NSTR("Operator")},
       {SettingsPage::Controls, "fullscreenui/settings/arcade-cabinet-100.png", FSUI_NSTR("Controls")},
       {SettingsPage::SystemLink, "fullscreenui/settings/global-line.png", FSUI_NSTR("System Link")},
       {SettingsPage::Graphics, "fullscreenui/settings/image-fill.png", FSUI_NSTR("Graphics")},
@@ -2847,58 +2847,6 @@ void FullscreenUI::DrawSummarySettingsPage()
   {
     ActiveButton(FSUI_ICONSTR(ICON_FA_BAN, "Arcade metadata is unavailable for this set."), false, false,
                  LAYOUT_MENU_BUTTON_HEIGHT_NO_SUMMARY);
-  }
-
-  MenuHeading(FSUI_CSTR("Input Profile"));
-  SettingsInterface* bsi = GetEditingSettingsInterface();
-  const bool use_game_configuration =
-    bsi->GetBoolValue("ArcadeProfiles", "UseGameSettingsForArcadeInput", false);
-  const std::string assigned_profile = bsi->GetStringValue("ArcadeProfiles", "InputProfileName", "");
-  const char* profile_value = use_game_configuration ? FSUI_CSTR("Game Specific Configuration") :
-                              (!assigned_profile.empty() ? assigned_profile.c_str() : FSUI_CSTR("Use Global Settings"));
-  if (MenuButtonWithValue(FSUI_ICONSTR(ICON_FA_GAMEPAD, "Input Profile"),
-                          FSUI_CSTR("Selects the arcade control profile used by this set."), profile_value))
-  {
-    std::vector<std::string> profiles = InputManager::GetInputProfileNames();
-    ImGuiFullscreen::ChoiceDialogOptions options;
-    options.reserve(profiles.size() + 2);
-    options.emplace_back(FSUI_STR("Use Global Settings"), !use_game_configuration && assigned_profile.empty());
-    options.emplace_back(FSUI_STR("Game Specific Configuration"), use_game_configuration);
-    for (const std::string& profile : profiles)
-      options.emplace_back(profile, !use_game_configuration && assigned_profile == profile);
-
-    OpenChoiceDialog(FSUI_CSTR("Input Profile"), false, std::move(options),
-                     [profiles = std::move(profiles)](s32 index, const std::string&, bool) {
-                       if (index < 0)
-                         return;
-
-                       auto lock = Host::GetSettingsLock();
-                       SettingsInterface* bsi = GetEditingSettingsInterface(true);
-                       if (index == 0)
-                       {
-                         bsi->DeleteValue("ArcadeProfiles", "InputProfileName");
-                         bsi->DeleteValue("ArcadeProfiles", "UseGameSettingsForArcadeInput");
-                       }
-                       else if (index == 1)
-                       {
-                         bsi->DeleteValue("ArcadeProfiles", "InputProfileName");
-                         bsi->SetBoolValue("ArcadeProfiles", "UseGameSettingsForArcadeInput", true);
-                         if (!bsi->GetBoolValue("ArcadeProfiles", "GameSettingsInitialized", false))
-                         {
-                           bsi->SetBoolValue("ArcadeProfiles", "GameSettingsInitialized", true);
-                           SettingsInterface* base = GetEditingSettingsInterface(false);
-                           InputManager::CopyConfiguration(bsi, *base, true, true, false);
-                           CopyArcadeInputConfiguration(bsi, *base);
-                         }
-                       }
-                       else
-                       {
-                         bsi->SetStringValue("ArcadeProfiles", "InputProfileName", profiles[index - 2].c_str());
-                         bsi->DeleteValue("ArcadeProfiles", "UseGameSettingsForArcadeInput");
-                       }
-                       SetSettingsChanged(bsi);
-                       CloseChoiceDialog();
-                     });
   }
 
   MenuHeading(FSUI_CSTR("Options"));
@@ -3326,18 +3274,6 @@ void FullscreenUI::CopyArcadeInputConfiguration(SettingsInterface* dest_si, cons
   dest_si->CopyBoolValue(src_si, "Pointer", "PointerYInvert");
 }
 
-void FullscreenUI::CopyGlobalControllerSettingsToGame()
-{
-  SettingsInterface* dsi = GetEditingSettingsInterface(true);
-  SettingsInterface* ssi = GetEditingSettingsInterface(false);
-
-  InputManager::CopyConfiguration(dsi, *ssi, true, true, false);
-  CopyArcadeInputConfiguration(dsi, *ssi);
-  SetSettingsChanged(dsi);
-
-  ShowToast(std::string(), FSUI_STR("Per-game controller configuration initialized with global settings."));
-}
-
 void FullscreenUI::DoLoadInputProfile()
 {
   std::vector<std::string> profiles = InputManager::GetInputProfileNames();
@@ -3366,8 +3302,27 @@ void FullscreenUI::DoLoadInputProfile()
 
                      auto lock = Host::GetSettingsLock();
                      SettingsInterface* dsi = GetEditingSettingsInterface();
-                     InputManager::CopyConfiguration(dsi, ssi, true, true, IsEditingGameSettings(dsi));
-                     CopyArcadeInputConfiguration(dsi, ssi);
+                     if (IsEditingGameSettings(dsi))
+                     {
+                       const Arcade::ArcadeGameControlProfile* const profile =
+                         s_game_settings_entry ?
+                           Arcade::GetArcadeGameControlProfile(s_game_settings_entry->serial) : nullptr;
+                       if (!profile)
+                       {
+                         CloseChoiceDialog();
+                         return;
+                       }
+
+                       for (u32 port = 0; port < Arcade::NUM_ARCADE_CONTROLLER_PORTS; port++)
+                         dsi->ClearSection(TinyString::from_format("ArcadeControllerPort{}", port + 1));
+                       ArcadeInput::CopyControllerConfiguration(dsi, ssi, profile);
+                       ArcadeInput::NormalizeGameControllerConfiguration(*dsi, *profile);
+                     }
+                     else
+                     {
+                       InputManager::CopyConfiguration(dsi, ssi, true, true, false);
+                       CopyArcadeInputConfiguration(dsi, ssi);
+                     }
                      SetSettingsChanged(dsi);
                      ShowToast(std::string(), fmt::format(FSUI_FSTR("Input profile '{}' loaded."), title));
                      CloseChoiceDialog();
@@ -3642,56 +3597,7 @@ void FullscreenUI::DrawControlsSettingsPage()
   BeginMenuButtons();
   MenuHeading(FSUI_CSTR("Arcade Control Profile"));
 
-  if (game_settings)
-  {
-    const bool use_game_configuration =
-      bsi->GetBoolValue("ArcadeProfiles", "UseGameSettingsForArcadeInput", false);
-    const std::string assigned_profile = bsi->GetStringValue("ArcadeProfiles", "InputProfileName", "");
-    const char* profile_name = use_game_configuration ? FSUI_CSTR("Game Specific Configuration") :
-                               (!assigned_profile.empty() ? assigned_profile.c_str() : FSUI_CSTR("Use Global Settings"));
-    ActiveButton(SmallString::from_format(FSUI_FSTR("Active Profile: {}"), profile_name), false, false,
-                 LAYOUT_MENU_BUTTON_HEIGHT_NO_SUMMARY);
-
-    if (!use_game_configuration)
-    {
-      if (MenuButton(FSUI_ICONSTR(ICON_FA_COPY, "Create Game Configuration"),
-                     FSUI_CSTR("Copies the active arcade controls into editable settings for this set.")))
-      {
-        SettingsInterface* source = GetEditingSettingsInterface(false);
-        if (!assigned_profile.empty())
-        {
-          INISettingsInterface profile(System::GetInputProfilePath(assigned_profile));
-          if (profile.Load())
-          {
-            InputManager::CopyConfiguration(bsi, profile, true, true, false);
-            CopyArcadeInputConfiguration(bsi, profile);
-            source = nullptr;
-          }
-        }
-        if (source)
-        {
-          InputManager::CopyConfiguration(bsi, *source, true, true, false);
-          CopyArcadeInputConfiguration(bsi, *source);
-        }
-
-        bsi->DeleteValue("ArcadeProfiles", "InputProfileName");
-        bsi->SetBoolValue("ArcadeProfiles", "UseGameSettingsForArcadeInput", true);
-        bsi->SetBoolValue("ArcadeProfiles", "GameSettingsInitialized", true);
-        SetSettingsChanged(bsi);
-      }
-
-      ActiveButton(FSUI_ICONSTR(ICON_FA_INFO_CIRCLE,
-                                "Select Game Specific Configuration to edit arcade ports for this set."),
-                   false, false, LAYOUT_MENU_BUTTON_HEIGHT_NO_SUMMARY);
-      EndMenuButtons();
-      return;
-    }
-
-    if (MenuButton(FSUI_ICONSTR(ICON_FA_COPY, "Copy Global Controls"),
-                   FSUI_CSTR("Copies the global arcade control configuration to this set.")))
-      CopyGlobalControllerSettingsToGame();
-  }
-  else
+  if (!game_settings)
   {
     if (MenuButton(FSUI_ICONSTR(ICON_FA_DUMPSTER_FIRE, "Reset Arcade Controls"),
                    FSUI_CSTR("Clears shared arcade port configuration and bindings.")))
@@ -3735,8 +3641,19 @@ void FullscreenUI::DrawControlsSettingsPage()
   const Arcade::ArcadeGameControlProfile* recommended =
     game_settings && s_game_settings_entry ? Arcade::GetArcadeGameControlProfile(s_game_settings_entry->serial) : nullptr;
 
+  if (game_settings && !recommended)
+  {
+    EndMenuButtons();
+    return;
+  }
+
   for (u32 port = 0; port < Arcade::NUM_ARCADE_CONTROLLER_PORTS; port++)
   {
+    const Arcade::ArcadeControllerType type =
+      recommended ? recommended->ports[port].controller_type : GetConfiguredArcadeControllerType(bsi, port);
+    if (recommended && type == Arcade::ArcadeControllerType::None)
+      continue;
+
     const TinyString section = TinyString::from_format("ArcadeControllerPort{}", port + 1);
     MenuHeading(TinyString::from_format(FSUI_FSTR("Arcade Port {}"), port + 1));
 
@@ -3744,13 +3661,12 @@ void FullscreenUI::DrawControlsSettingsPage()
     {
       const std::string description = GetArcadeControllerDescription(recommended->ports[port]);
       if (!description.empty())
-        ActiveButton(SmallString::from_format(FSUI_FSTR("Recommended: {}"), description), false, false,
+        ActiveButton(description.c_str(), false, false,
                      LAYOUT_MENU_BUTTON_HEIGHT_NO_SUMMARY);
     }
 
-    const Arcade::ArcadeControllerType type = GetConfiguredArcadeControllerType(bsi, port);
     const Arcade::ArcadeControllerTypeInfo* type_info = Arcade::GetArcadeControllerTypeInfo(type);
-    if (MenuButtonWithValue(FSUI_ICONSTR(ICON_FA_GAMEPAD, "Controller Type"),
+    if (!recommended && MenuButtonWithValue(FSUI_ICONSTR(ICON_FA_GAMEPAD, "Controller Type"),
                             FSUI_CSTR("Selects the arcade device assigned to this port."),
                             type_info ? type_info->display_name.data() : FSUI_CSTR("Not Connected")))
     {
@@ -3781,9 +3697,11 @@ void FullscreenUI::DrawControlsSettingsPage()
     if (type == Arcade::ArcadeControllerType::None)
       continue;
 
-    const Arcade::ArcadeControlLayoutInfo* layout = GetConfiguredArcadeLayout(bsi, port);
+    const Arcade::ArcadeControlLayoutInfo* layout =
+      recommended ? Arcade::GetArcadeControlLayoutInfo(recommended->ports[port].game_layout_key) :
+                    GetConfiguredArcadeLayout(bsi, port);
     const char* layout_name = layout ? layout->display_name.data() : FSUI_CSTR("Not Selected");
-    if (MenuButtonWithValue(FSUI_ICONSTR(ICON_FA_LIST, "Control Layout"),
+    if (!recommended && MenuButtonWithValue(FSUI_ICONSTR(ICON_FA_LIST, "Control Layout"),
                             FSUI_CSTR("Selects bindings defined by the arcade control registry."), layout_name))
     {
       std::vector<std::string> values;
@@ -5370,8 +5288,8 @@ void FullscreenUI::DrawPauseMenu()
                             ImVec2(10.0f, 10.0f), ImGuiWindowFlags_NoBackground))
   {
     static constexpr u32 submenu_item_count[] = {
-      10, // None
-      5,  // Exit
+      9, // None
+      5, // Exit
       3,  // Achievements
     };
 
@@ -5433,9 +5351,6 @@ void FullscreenUI::DrawPauseMenu()
           System::SaveScreenshot();
           ClosePauseMenu();
         }
-
-        if (ActiveButton(FSUI_ICONSTR(ICON_FA_SLIDERS_H, "Settings"), false))
-          SwitchToSettings();
 
         if (ActiveButton(FSUI_ICONSTR(ICON_FA_POWER_OFF, "Power Off Arcade Set"), false))
         {

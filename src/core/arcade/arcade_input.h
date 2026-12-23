@@ -20,6 +20,7 @@ namespace ArcadeInput {
 
 void CopyControllerConfiguration(SettingsInterface* dest_si, const SettingsInterface& src_si,
                                  const Arcade::ArcadeGameControlProfile* target_profile = nullptr);
+bool NormalizeGameControllerConfiguration(SettingsInterface& si, const Arcade::ArcadeGameControlProfile& profile);
 
 static constexpr u32 NUM_LIGHTGUN_PRESENTATION_PORTS = 3;
 
