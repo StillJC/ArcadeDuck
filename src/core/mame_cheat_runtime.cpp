@@ -143,10 +143,7 @@ struct RuntimeEntry::Impl
   {
     Compile();
     if (valid && source.auto_start)
-    {
       SetState(ScriptState::Run);
-      INFO_LOG("MAME cheat '{}' auto-started.", source.description);
-    }
   }
 
   void Compile()
