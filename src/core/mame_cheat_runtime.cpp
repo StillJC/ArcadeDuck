@@ -142,6 +142,11 @@ struct RuntimeEntry::Impl
     : manager(manager_), source(source_), parameter_value(0), argindex(0)
   {
     Compile();
+    if (valid && source.auto_start)
+    {
+      SetState(ScriptState::Run);
+      INFO_LOG("MAME cheat '{}' auto-started.", source.description);
+    }
   }
 
   void Compile()

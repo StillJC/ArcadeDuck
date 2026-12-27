@@ -109,6 +109,8 @@ ArcadeDuck/
 
 With a game running, open **Cheats > Cheat Manager** in the normal Qt interface or **Cheat List** from the fullscreen/pause menu. Clone sets can fall back to their parent's cheat definition when an exact set definition is unavailable.
 
+ArcadeDuck also supports the per-cheat `autostart="true"` extension for persistent cheats that contain a `<script state="run">`. Such a cheat is activated automatically when the game starts; omit the attribute or set it to `false` to keep the normal manual activation behavior. This is an ArcadeDuck extension to the MAME XML format.
+
 Legacy `.cht`/GameShark-style cheat files and the old Cheat Code Editor are no longer supported. Memory Scanner and Memory Watch remain separate features.
 
 See the [MAME Cheats guide](https://stilljc.github.io/ArcadeDuck-Site/docs/cheats/) for setup, supported MAME cheat features, lookup behavior, and troubleshooting.
