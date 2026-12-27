@@ -697,7 +697,7 @@ bool ParseScriptEntry(const XMLNode& node, ScriptEntry* entry, Error* error, std
       Error::SetStringFmt(error, "{}({}): named cabinet output requires exactly one argument", filename, node.line);
       return false;
     }
-    return entry->format.empty() || ValidateOutputFormat(*entry, error, filename, node.line);
+    return true;
   }
 
   return ValidateOutputFormat(*entry, error, filename, node.line);
