@@ -3,6 +3,8 @@
 
 #include "mame_cheat_runtime.h"
 
+#include "core/arcade/arcade_output.h"
+
 #include "cpu_core.h"
 
 #include "common/error.h"
@@ -117,6 +119,7 @@ struct RuntimeScriptEntry
   Expression condition;
   Expression expression;
   std::string format;
+  std::string output_name;
   s32 line = 0;
   OutputAlignment alignment = OutputAlignment::Left;
   std::vector<RuntimeOutputArgument> arguments;
@@ -183,6 +186,7 @@ struct RuntimeEntry::Impl
         RuntimeScriptEntry runtime_entry(&symbols, manager->GetMemory());
         runtime_entry.type = source_entry.type;
         runtime_entry.format = source_entry.format;
+        runtime_entry.output_name = source_entry.output_name;
         runtime_entry.line = source_entry.line;
         runtime_entry.alignment = source_entry.alignment;
 
@@ -271,6 +275,7 @@ struct RuntimeEntry::Impl
 
       RuntimeOutput output;
       output.format = entry.format;
+      output.output_name = entry.output_name;
       output.line = entry.line;
       output.alignment = entry.alignment;
 
@@ -287,7 +292,15 @@ struct RuntimeEntry::Impl
         }
       }
 
-      manager->AddOutput(std::move(output));
+      if (!output.output_name.empty() && output.argument_count == 1)
+      {
+        Arcade::Output::SetValue(output.output_name, static_cast<s32>(static_cast<u32>(output.arguments[0])),
+                                 "MAME cheat XML");
+      }
+
+      // Named cabinet outputs are separate from MAME's formatted cheat text.
+      if (!output.format.empty())
+        manager->AddOutput(std::move(output));
       executed = true;
     }
 
@@ -373,11 +386,28 @@ struct RuntimeEntry::Impl
     return parameter_value != previous;
   }
 
+  void ClearNamedOutputs()
+  {
+    for (const std::optional<Script>& script : source.scripts)
+    {
+      if (!script.has_value())
+        continue;
+      for (const ScriptEntry& entry : script->entries)
+      {
+        if (entry.type == ScriptEntryType::Output && !entry.output_name.empty())
+          Arcade::Output::SetValue(entry.output_name, 0, "MAME cheat XML");
+      }
+    }
+  }
+
   bool SetState(ScriptState new_state)
   {
     // Entering/leaving a live state executes the corresponding MAME on/off transition script.
     if (state == new_state)
       return false;
+
+    if (new_state == ScriptState::Off)
+      ClearNamedOutputs();
 
     state = new_state;
     activation_result = ActivationResult::None;
@@ -560,6 +590,7 @@ void RuntimeEntry::FrameUpdate()
 
 void RuntimeEntry::ExecuteOffScript()
 {
+  m_impl->ClearNamedOutputs();
   m_impl->ExecuteScript(ScriptState::Off);
 }
 

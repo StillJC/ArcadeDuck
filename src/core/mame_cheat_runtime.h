@@ -28,6 +28,7 @@ public:
 struct RuntimeOutput
 {
   std::string format;
+  std::string output_name;
   s32 line = 0;
   OutputAlignment alignment = OutputAlignment::Left;
   std::array<u64, MAX_OUTPUT_ARGUMENTS> arguments{};
