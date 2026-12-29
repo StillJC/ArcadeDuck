@@ -2360,7 +2360,8 @@ void System::DestroySystem()
   s_cpu_thread_usage = {};
 
   ClearMemorySaveStates();
-  ClearMAMECheats(false);
+  // Run off scripts while the emulated devices are still alive, then destroy the runtime.
+  ClearMAMECheats(true);
 
   TextureReplacements::Shutdown();
 
