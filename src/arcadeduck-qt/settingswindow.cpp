@@ -91,7 +91,7 @@ SettingsWindow::SettingsWindow(const std::string& path, const std::string& seria
   addWidget(new GameSummaryWidget(path, m_game_serial, this, m_ui.settingsContainer), tr("Summary"),
             QStringLiteral(":/icons/arcadeduck/summary.png"),
             tr("<strong>Summary</strong><hr>This page shows information and per-game settings for the selected arcade "
-               "set."));
+               "set, including whether XML cheat autostart is enabled for this game."));
   addPages();
   connectUi();
 
