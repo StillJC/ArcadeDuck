@@ -1725,6 +1725,10 @@ void System::ResetSystem()
   if (KonamiTwinkle::IsActive())
     KonamiTwinkle::Reset();
 
+  // Reapply only after every board-specific reset has completed.
+  if (s_mame_cheat_runtime)
+    s_mame_cheat_runtime->ReapplyAutoStartEntries();
+
   // Reset boot mode/reload BIOS if needed.
   const BootMode new_boot_mode =
     g_settings.bios_patch_fast_boot ? BootMode::FastBoot : BootMode::FullBoot;
@@ -2505,6 +2509,8 @@ void System::FrameDone()
       std::memcpy(Bus::g_ram, preserved_ram.data(), preserved_ram.size());
 
     NamcoSystem12::EndMainBoardReset();
+    if (s_mame_cheat_runtime)
+      s_mame_cheat_runtime->ReapplyAutoStartEntries();
     ResetPerformanceCounters();
     ResetThrottler();
     InterruptExecution();
@@ -2515,6 +2521,8 @@ void System::FrameDone()
     INFO_LOG("Namco System 11 full board reset requested by C76.");
     InternalReset();
     NamcoSystem11::EndMainBoardReset();
+    if (s_mame_cheat_runtime)
+      s_mame_cheat_runtime->ReapplyAutoStartEntries();
     ResetPerformanceCounters();
     ResetThrottler();
     InterruptExecution();
@@ -2527,6 +2535,8 @@ void System::FrameDone()
     SonyZN::PrepareForTimingEpochReset();
     InternalReset();
     SonyZN::EndMainBoardReset();
+    if (s_mame_cheat_runtime)
+      s_mame_cheat_runtime->ReapplyAutoStartEntries();
     ResetPerformanceCounters();
     ResetThrottler();
     InterruptExecution();
@@ -3083,8 +3093,6 @@ void System::InternalReset()
   MDEC::Reset();
   SIO::Reset();
   Achievements::ResetClient();
-  if (s_mame_cheat_runtime)
-    s_mame_cheat_runtime->ReapplyAutoStartEntries();
   s_frame_number = 1;
   s_internal_frame_number = 0;
 }
