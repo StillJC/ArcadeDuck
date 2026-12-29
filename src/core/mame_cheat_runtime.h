@@ -107,6 +107,8 @@ public:
   void ClearOutputs() { m_outputs.clear(); }
 
   void FrameUpdate();
+  void ActivateAutoStartEntries();
+  void ReapplyAutoStartEntries();
 
 private:
   void AddOutput(RuntimeOutput output);
