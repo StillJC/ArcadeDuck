@@ -7,8 +7,6 @@
 
 #include <gtest/gtest.h>
 
-#include <string_view>
-
 #include <string>
 #include <string_view>
 
