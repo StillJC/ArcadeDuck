@@ -2168,6 +2168,11 @@ bool System::BootSystem(SystemBootParameters parameters, Error* error)
 
   InternalReset();
 
+  // Run autostart only after the shared devices and arcade board handler have
+  // completed initialization and the initial machine reset has finished.
+  if (s_mame_cheat_runtime)
+    s_mame_cheat_runtime->ActivateAutoStartEntries();
+
   // Texture replacement preloading.
   // TODO: Move this and everything else below OnSystemStarted().
   TextureReplacements::SetGameID(s_running_game_serial);
@@ -3078,6 +3083,8 @@ void System::InternalReset()
   MDEC::Reset();
   SIO::Reset();
   Achievements::ResetClient();
+  if (s_mame_cheat_runtime)
+    s_mame_cheat_runtime->ReapplyAutoStartEntries();
   s_frame_number = 1;
   s_internal_frame_number = 0;
 }
@@ -4298,6 +4305,10 @@ void System::UpdateRunningGame(const std::string_view path, CDImage* image, bool
 
   ClearMAMECheats(!booting);
   LoadMAMECheats();
+  // Media/game changes happen on an already initialized machine. Boot-time
+  // autostart is deferred until the board handler and shared hardware are ready.
+  if (!booting && s_state == State::Running && s_mame_cheat_runtime)
+    s_mame_cheat_runtime->ActivateAutoStartEntries();
 
   if (s_running_game_serial != prev_serial)
     UpdateSessionTime(prev_serial);
