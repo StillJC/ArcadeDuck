@@ -1726,7 +1726,7 @@ void System::ResetSystem()
     KonamiTwinkle::Reset();
 
   // Reapply only after every board-specific reset has completed.
-  if (s_mame_cheat_runtime)
+  if (s_mame_cheat_runtime && Host::GetBoolSettingValue("Cheats", "EnableAutoStart", true))
     s_mame_cheat_runtime->ReapplyAutoStartEntries();
 
   // Reset boot mode/reload BIOS if needed.
@@ -2174,7 +2174,7 @@ bool System::BootSystem(SystemBootParameters parameters, Error* error)
 
   // Run autostart only after the shared devices and arcade board handler have
   // completed initialization and the initial machine reset has finished.
-  if (s_mame_cheat_runtime)
+  if (s_mame_cheat_runtime && Host::GetBoolSettingValue("Cheats", "EnableAutoStart", true))
     s_mame_cheat_runtime->ActivateAutoStartEntries();
 
   // Texture replacement preloading.
@@ -2510,7 +2510,7 @@ void System::FrameDone()
       std::memcpy(Bus::g_ram, preserved_ram.data(), preserved_ram.size());
 
     NamcoSystem12::EndMainBoardReset();
-    if (s_mame_cheat_runtime)
+    if (s_mame_cheat_runtime && Host::GetBoolSettingValue("Cheats", "EnableAutoStart", true))
       s_mame_cheat_runtime->ReapplyAutoStartEntries();
     ResetPerformanceCounters();
     ResetThrottler();
@@ -4316,7 +4316,8 @@ void System::UpdateRunningGame(const std::string_view path, CDImage* image, bool
   LoadMAMECheats();
   // Media/game changes happen on an already initialized machine. Boot-time
   // autostart is deferred until the board handler and shared hardware are ready.
-  if (!booting && s_state == State::Running && s_mame_cheat_runtime)
+  if (!booting && s_state == State::Running && s_mame_cheat_runtime &&
+      Host::GetBoolSettingValue("Cheats", "EnableAutoStart", true))
     s_mame_cheat_runtime->ActivateAutoStartEntries();
 
   if (s_running_game_serial != prev_serial)
