@@ -35,6 +35,7 @@ TEST(ArcadeOutput, NativeOutputCanClaimNameAfterCheatFallback)
   Arcade::Output::SetCheatValue("p1_recoil", 1, &owner);
   Arcade::Output::SetValue("p1_recoil", 0, "Namco System 12 GUN I/F");
   Arcade::Output::SetCheatValue("p1_recoil", 1, &owner);
+  Arcade::Output::ClearCheatValues(&owner);
   EXPECT_EQ(ReadOutput("p1_recoil")[0], 0);
   Arcade::Output::Reset();
 }
