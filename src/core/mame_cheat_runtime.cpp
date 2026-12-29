@@ -145,8 +145,9 @@ struct RuntimeEntry::Impl
     : manager(manager_), source(source_), parameter_value(0), argindex(0)
   {
     Compile();
-    if (valid && source.auto_start)
-      SetState(ScriptState::Run);
+    // Parameterized cheats must expose a valid initial value before any script can reference param.
+    if (valid && source.parameter.has_value())
+      SetMinimumParameter();
   }
 
   void Compile()
@@ -400,6 +401,37 @@ struct RuntimeEntry::Impl
     }
   }
 
+  bool ActivateAutoStart()
+  {
+    if (!valid || !source.auto_start || auto_start_activated || !manager->IsEnabled())
+      return false;
+
+    if (source.IsOneShot())
+    {
+      activation_result = ExecuteScript(ScriptState::On) ? ActivationResult::Executed : ActivationResult::NotApplied;
+    }
+    else
+    {
+      if (source.parameter.has_value())
+        SetMinimumParameter();
+
+      SetState(ScriptState::Run);
+      if (source.parameter.has_value() && !source.IsOneShotParameter())
+        ExecuteScript(ScriptState::Change);
+      else if (source.IsOneShotParameter())
+        ExecuteScript(ScriptState::Change);
+    }
+
+    auto_start_activated = true;
+    return true;
+  }
+
+  void ReapplyAutoStart()
+  {
+    if (valid && source.auto_start && state == ScriptState::Run && manager->IsEnabled())
+      ExecuteScript(ScriptState::On);
+  }
+
   bool SetState(ScriptState new_state)
   {
     // Entering/leaving a live state executes the corresponding MAME on/off transition script.
@@ -428,6 +460,7 @@ struct RuntimeEntry::Impl
   ScriptState state = ScriptState::Off;
   ActivationResult activation_result = ActivationResult::None;
   bool valid = false;
+  bool auto_start_activated = false;
   std::string compile_error;
   std::string runtime_error;
 };
@@ -644,6 +677,18 @@ void RuntimeList::SetEnabled(bool enabled)
         entry->ExecuteOnScript();
     }
   }
+}
+
+void RuntimeList::ActivateAutoStartEntries()
+{
+  for (const std::unique_ptr<RuntimeEntry>& entry : m_entries)
+    entry->m_impl->ActivateAutoStart();
+}
+
+void RuntimeList::ReapplyAutoStartEntries()
+{
+  for (const std::unique_ptr<RuntimeEntry>& entry : m_entries)
+    entry->m_impl->ReapplyAutoStart();
 }
 
 void RuntimeList::FrameUpdate()
