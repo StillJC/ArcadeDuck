@@ -18,4 +18,4 @@ jobs:
     with:
       channel: pr
       revision: ${{ github.sha }}
-      build_linux: false
+      build_linux: true
