@@ -39,6 +39,17 @@ TEST(ArcadeOutput, NativeOutputCanClaimNameAfterCheatFallback)
   Arcade::Output::Reset();
 }
 
+TEST(ArcadeOutput, NativeOutputClaimsNameEvenWhenValueIsUnchanged)
+{
+  Arcade::Output::Reset();
+  int owner = 0;
+  Arcade::Output::SetCheatValue("p1_recoil", 0, &owner);
+  Arcade::Output::SetValue("p1_recoil", 0, "Native board");
+  Arcade::Output::SetCheatValue("p1_recoil", 1, &owner);
+  EXPECT_EQ(ReadOutput("p1_recoil")[0], 0);
+  Arcade::Output::Reset();
+}
+
 TEST(ArcadeOutput, CheatCleanupOnlyClearsValuesOwnedByThatCheat)
 {
   Arcade::Output::Reset();
