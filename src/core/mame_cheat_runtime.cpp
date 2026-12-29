@@ -150,6 +150,11 @@ struct RuntimeEntry::Impl
       SetMinimumParameter();
   }
 
+  ~Impl()
+  {
+    Arcade::Output::ClearCheatValues(this, true);
+  }
+
   void Compile()
   {
     if (!manager || !manager->GetMemory())
@@ -295,8 +300,8 @@ struct RuntimeEntry::Impl
 
       if (!output.output_name.empty() && output.argument_count == 1)
       {
-        Arcade::Output::SetValue(output.output_name, static_cast<s32>(static_cast<u32>(output.arguments[0])),
-                                 "MAME cheat XML");
+        Arcade::Output::SetCheatValue(output.output_name, static_cast<s32>(static_cast<u32>(output.arguments[0])),
+                                     this);
       }
 
       // Named cabinet outputs are separate from MAME's formatted cheat text.
@@ -389,16 +394,7 @@ struct RuntimeEntry::Impl
 
   void ClearNamedOutputs()
   {
-    for (const std::optional<Script>& script : source.scripts)
-    {
-      if (!script.has_value())
-        continue;
-      for (const ScriptEntry& entry : script->entries)
-      {
-        if (entry.type == ScriptEntryType::Output && !entry.output_name.empty())
-          Arcade::Output::SetValue(entry.output_name, 0, "MAME cheat XML");
-      }
-    }
+    Arcade::Output::ClearCheatValues(this);
   }
 
   bool ActivateAutoStart()
@@ -438,13 +434,13 @@ struct RuntimeEntry::Impl
     if (state == new_state)
       return false;
 
-    if (new_state == ScriptState::Off)
-      ClearNamedOutputs();
-
     state = new_state;
     activation_result = ActivationResult::None;
     if (new_state == ScriptState::Off)
+    {
       ExecuteScript(ScriptState::Off);
+      ClearNamedOutputs();
+    }
     else if (new_state == ScriptState::On || new_state == ScriptState::Run)
       ExecuteScript(ScriptState::On);
     return true;
@@ -623,8 +619,8 @@ void RuntimeEntry::FrameUpdate()
 
 void RuntimeEntry::ExecuteOffScript()
 {
-  m_impl->ClearNamedOutputs();
   m_impl->ExecuteScript(ScriptState::Off);
+  m_impl->ClearNamedOutputs();
 }
 
 void RuntimeEntry::ExecuteOnScript()
@@ -665,6 +661,8 @@ void RuntimeList::SetEnabled(bool enabled)
     {
       if (entry->GetState() == ScriptState::Run)
         entry->ExecuteOffScript();
+      else
+        entry->m_impl->ClearNamedOutputs();
     }
     m_enabled = false;
   }
