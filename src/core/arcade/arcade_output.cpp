@@ -39,6 +39,7 @@ struct OutputState
   u32 last_activation_frame = 0;
   Common::Timer::Value last_change_time = 0;
   Common::Timer::Value last_activation_time = 0;
+  const void* cheat_owner = nullptr;
 };
 
 std::mutex s_mutex;
@@ -162,6 +163,8 @@ void SetValue(std::string_view name, s32 value, std::string_view source)
     return;
   }
 
+  // A native hardware publication claims this name even when its value is unchanged.
+  it->cheat_owner = nullptr;
   if (!source.empty())
     it->source.assign(source.data(), source.size());
 
@@ -179,6 +182,76 @@ void SetValue(std::string_view name, s32 value, std::string_view source)
   {
     DEV_LOG("Arcade output '{}' {} -> {} source='{}' game='{}' system='{}' frame={}.", it->name, previous_value,
             value, it->source, s_game_id, s_system_id, it->last_change_frame);
+  }
+}
+
+void SetCheatValue(std::string_view name, s32 value, const void* owner)
+{
+  if (name.empty() || !owner)
+    return;
+
+  std::lock_guard<std::mutex> lock(s_mutex);
+  auto it = std::find_if(s_outputs.begin(), s_outputs.end(),
+                         [name](const OutputState& state) { return std::string_view(state.name) == name; });
+  if (it == s_outputs.end())
+  {
+    OutputState state;
+    state.name.assign(name.data(), name.size());
+    state.source = "MAME Cheat XML";
+    state.cheat_owner = owner;
+    if (value != 0)
+      MarkChanged(state, 0, value);
+    else
+      state.value = value;
+    s_outputs.push_back(std::move(state));
+    if (s_win32_transport_enabled)
+      Win32Transport::Notify(s_outputs.back().name, s_outputs.back().value);
+    if (s_network_transport_enabled)
+      NetworkTransport::Notify(s_outputs.back().name, s_outputs.back().value);
+    return;
+  }
+
+  // Existing native outputs and outputs owned by another cheat are never overridden.
+  if (it->cheat_owner != owner || it->value == value)
+    return;
+
+  const s32 previous_value = it->value;
+  MarkChanged(*it, previous_value, value);
+  if (s_win32_transport_enabled)
+    Win32Transport::Notify(it->name, it->value);
+  if (s_network_transport_enabled)
+    NetworkTransport::Notify(it->name, it->value);
+}
+
+void ClearCheatValues(const void* owner, bool release_owner)
+{
+  if (!owner)
+    return;
+
+  std::lock_guard<std::mutex> lock(s_mutex);
+  auto it = s_outputs.begin();
+  while (it != s_outputs.end())
+  {
+    if (it->cheat_owner != owner)
+    {
+      ++it;
+      continue;
+    }
+
+    if (it->value != 0)
+    {
+      const s32 previous_value = it->value;
+      MarkChanged(*it, previous_value, 0);
+      if (s_win32_transport_enabled)
+        Win32Transport::Notify(it->name, 0);
+      if (s_network_transport_enabled)
+        NetworkTransport::Notify(it->name, 0);
+    }
+
+    if (release_owner)
+      it = s_outputs.erase(it);
+    else
+      ++it;
   }
 }
 
