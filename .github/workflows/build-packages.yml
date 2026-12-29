@@ -9,10 +9,6 @@ on:
       revision:
         required: true
         type: string
-      build_linux:
-        required: false
-        type: boolean
-        default: true
     outputs:
       title:
         value: ${{ jobs.metadata.outputs.title }}
@@ -180,7 +176,6 @@ jobs:
           if-no-files-found: error
 
   linux-build:
-    if: inputs.build_linux
     needs: metadata
     runs-on: ubuntu-24.04
     timeout-minutes: 180
