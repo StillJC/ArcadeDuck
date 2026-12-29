@@ -25,6 +25,7 @@ public:
   ~GameSummaryWidget();
 
 private Q_SLOTS:
+  void onCheatAutostartEnabledChanged(bool checked);
   void onBezelEnabledChanged(bool checked);
   void onBezelBrowseClicked();
   void onBezelClearClicked();
@@ -33,6 +34,7 @@ private Q_SLOTS:
 private:
   void populateUi(const std::string& path, const std::string& set_name);
   void populateArcadeUi();
+  void populateCheatAutostartUi();
   void populateBezelUi();
   void populateCustomAttributes();
   void updateWindowTitle();
