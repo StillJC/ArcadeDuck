@@ -101,6 +101,7 @@ GameSummaryWidget::GameSummaryWidget(const std::string& path, const std::string&
   m_ui.setupUi(this);
   populateUi(path, set_name);
 
+  connect(m_ui.cheatAutostartEnabled, &QCheckBox::toggled, this, &GameSummaryWidget::onCheatAutostartEnabledChanged);
   connect(m_ui.bezelEnabled, &QCheckBox::toggled, this, &GameSummaryWidget::onBezelEnabledChanged);
   connect(m_ui.bezelBrowse, &QAbstractButton::clicked, this, &GameSummaryWidget::onBezelBrowseClicked);
   connect(m_ui.bezelClear, &QAbstractButton::clicked, this, &GameSummaryWidget::onBezelClearClicked);
@@ -128,6 +129,7 @@ void GameSummaryWidget::populateUi(const std::string& path, const std::string& s
     m_set_name = set_name;
 
   populateArcadeUi();
+  populateCheatAutostartUi();
   populateBezelUi();
   updateWindowTitle();
 }
@@ -185,6 +187,25 @@ void GameSummaryWidget::populateArcadeUi()
     m_ui.controllers->setText(controller_summary);
 
   populateCustomAttributes();
+}
+
+void GameSummaryWidget::populateCheatAutostartUi()
+{
+  // This is a per-game opt-in. Games without an explicit setting do not
+  // automatically activate XML cheats marked autostart="true".
+  const bool enabled = m_dialog->getBoolValue("Game", "EnableCheatAutostart", false).value_or(false);
+  const QSignalBlocker blocker(m_ui.cheatAutostartEnabled);
+  m_ui.cheatAutostartEnabled->setChecked(enabled);
+}
+
+void GameSummaryWidget::onCheatAutostartEnabledChanged(bool checked)
+{
+  SettingsInterface* sif = m_dialog->getSettingsInterface();
+  if (!sif)
+    return;
+
+  sif->SetBoolValue("Game", "EnableCheatAutostart", checked);
+  m_dialog->saveAndReloadGameSettings();
 }
 
 void GameSummaryWidget::populateBezelUi()
