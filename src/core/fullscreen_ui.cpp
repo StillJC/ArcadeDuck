@@ -7,6 +7,7 @@
 #include "fullscreen_ui.h"
 #include "achievements.h"
 #include "arcade/arcade_control_registry.h"
+#include "arcade/arcade_bemanitools.h"
 #include "arcade/arcade_database.h"
 #include "arcade/arcade_machine_handler.h"
 #include "arcade/arcade_save_state.h"
@@ -306,10 +307,14 @@ static void DrawOperatorSettingsPage();
 static void DrawMemoryCardSettingsPage();
 static SettingsInterface* GetMemoryCardSettingsInterface(std::string_view serial);
 static void DrawCabinetLEDSettings(SettingsInterface* bsi, const Arcade::Database::GameDefinition& game, bool punch);
+static void DrawCabinetIOSettings(SettingsInterface* bsi, const Arcade::Database::GameDefinition& game);
 static void DrawSystemLinkSettingsPage();
 static void DrawHotkeySettingsPage();
 static void DrawAchievementsSettingsPage();
 static void DrawAdvancedSettingsPage();
+static void DrawModifiedGameFilesSetting(SettingsInterface* bsi);
+static void SetModifiedGameFilesValue(bool game_settings, const std::string& serial, std::optional<bool> value);
+static void ConfirmAllowModifiedGameFiles(bool game_settings, std::string serial);
 
 static bool IsEditingGameSettings(SettingsInterface* bsi);
 static SettingsInterface* GetEditingSettingsInterface();
@@ -547,6 +552,22 @@ void FullscreenUI::SetStandardSelectionFooterText(bool back_instead_of_cancel)
 void ImGuiFullscreen::GetChoiceDialogHelpText(SmallStringBase& dest)
 {
   FullscreenUI::GetStandardSelectionFooterText(dest, false);
+}
+
+void ImGuiFullscreen::GetButtonDialogHelpText(SmallStringBase& dest)
+{
+  if (IsGamepadInputSource())
+  {
+    ImGuiFullscreen::CreateFooterTextString(
+      dest, std::array{std::make_pair(ICON_PF_XBOX_DPAD_UP_DOWN, FSUI_VSTR("Change Selection")),
+                       std::make_pair(ICON_PF_BUTTON_A, FSUI_VSTR("Select"))});
+  }
+  else
+  {
+    ImGuiFullscreen::CreateFooterTextString(
+      dest, std::array{std::make_pair(ICON_PF_ARROW_UP ICON_PF_ARROW_DOWN, FSUI_VSTR("Change Selection")),
+                       std::make_pair(ICON_PF_ENTER, FSUI_VSTR("Select"))});
+  }
 }
 
 void ImGuiFullscreen::GetFileSelectorHelpText(SmallStringBase& dest)
@@ -1814,8 +1835,10 @@ void FullscreenUI::DrawIntRangeSetting(SettingsInterface* bsi, const char* title
                                        int max_value, const char* format, bool enabled, float height, ImFont* font,
                                        ImFont* summary_font)
 {
-  const bool game_settings =
-    IsEditingGameSettings(bsi) && !std::string_view(section).starts_with("ArcadeControllerPort");
+  // Controller port settings and per-game calibrations have no global value to fall back on.
+  const bool game_settings = IsEditingGameSettings(bsi) &&
+                             !std::string_view(section).starts_with("ArcadeControllerPort") &&
+                             std::string_view(key) != "DigitalAudioOffsetMs";
   const std::optional<int> value =
     bsi->GetOptionalIntValue(section, key, game_settings ? std::nullopt : std::optional<int>(default_value));
   const SmallString value_text =
@@ -2673,6 +2696,7 @@ void FullscreenUI::DrawSettingsWindow()
       {SettingsPage::Graphics, "fullscreenui/settings/image-fill.png", FSUI_NSTR("Graphics")},
       {SettingsPage::PostProcessing, "fullscreenui/settings/sun-fill.png", FSUI_NSTR("Post-Processing")},
       {SettingsPage::Audio, "fullscreenui/settings/volume-up-line.png", FSUI_NSTR("Audio")},
+      {SettingsPage::Advanced, "fullscreenui/settings/alert-line.png", FSUI_NSTR("Advanced")},
     };
 
     const bool game_settings = IsEditingGameSettings(GetEditingSettingsInterface());
@@ -4019,6 +4043,10 @@ void FullscreenUI::DrawControlsSettingsPage()
     DrawToggleSetting(bsi, FSUI_ICONSTR(ICON_FA_MOUSE_POINTER, "Enable Windows Raw Input"),
                       FSUI_CSTR("Enables stable raw mouse and lightgun device identities."), "InputSources", "RawInput",
                       false, true, false);
+    DrawToggleSetting(bsi, FSUI_ICONSTR(ICON_FA_KEYBOARD, "Enable Raw Input Keyboard"),
+                      FSUI_CSTR("Reads the keyboard with Windows Raw Input while the game display has focus. Bindings "
+                                "are unchanged."),
+                      "InputSources", "RawKeyboard", false, true, false);
 #endif
 
     DrawFloatRangeSetting(bsi, FSUI_ICONSTR(ICON_FA_ARROWS_ALT_H, "Pointer X Scale"),
@@ -4040,6 +4068,18 @@ void FullscreenUI::DrawControlsSettingsPage()
   {
     EndMenuButtons();
     return;
+  }
+
+  if (game_settings)
+  {
+    if (const Arcade::Database::GameDefinition* const game = Arcade::Database::GetGame(settings_serial))
+      DrawCabinetIOSettings(bsi, *game);
+
+    DrawToggleSetting(bsi, FSUI_ICONSTR(ICON_FA_STOPWATCH_20, "Preserve Short Presses"),
+                      FSUI_CSTR("Holds a press or release that is too quick for the game to see until the next frame. "
+                                "This lengthens short presses and short gaps, and can change how presses of different "
+                                "buttons overlap. Does not apply to Bemanitools cabinet inputs."),
+                      "ArcadeInput", "PreserveShortPresses", false, true, false);
   }
 
   for (u32 port = 0; port < Arcade::NUM_ARCADE_CONTROLLER_PORTS; port++)
@@ -4389,6 +4429,87 @@ void FullscreenUI::DrawControlsSettingsPage()
   }
 
   EndMenuButtons();
+}
+
+void FullscreenUI::DrawCabinetIOSettings(SettingsInterface* bsi, const Arcade::Database::GameDefinition& game)
+{
+  const Arcade::Bemanitools::Interface io_interface = Arcade::Bemanitools::GetInterface(game);
+  if (io_interface == Arcade::Bemanitools::Interface::None)
+    return;
+
+  const bool ddr = (io_interface == Arcade::Bemanitools::Interface::DDR);
+  MenuHeading(FSUI_CSTR("Cabinet I/O"));
+
+  DrawToggleSetting(bsi, FSUI_ICONSTR(ICON_FA_PLUG, "Enable Bemanitools 5 (BT5) I/O"),
+                    FSUI_CSTR("Drive the cabinet through a Bemanitools 5 I/O library for this game. Changes apply the "
+                              "next time the game starts."),
+                    "Bemanitools", "Enabled", false, true, false);
+  const bool enabled = bsi->GetBoolValue("Bemanitools", "Enabled", false);
+
+  const TinyString library = bsi->GetTinyStringValue("Bemanitools", "Library", "");
+  if (MenuButton(
+        FSUI_ICONSTR(ICON_FA_FOLDER_OPEN, "I/O Library"),
+        !library.empty() ? library.c_str() :
+        ddr ? FSUI_CSTR("The x64 BT5 library for this game's I/O board, such as ddrio.dll or ddrio-p3io.dll.") :
+              FSUI_CSTR("The x64 BT5 library for this game's I/O board, such as iidxio.dll or iidxio-bio2.dll."),
+        enabled))
+  {
+    OpenFileSelector(FSUI_CSTR("Select I/O Library"), false,
+                     [serial = game.id](const std::string& path) {
+                       if (!path.empty())
+                       {
+                         auto lock = Host::GetSettingsLock();
+                         if (s_game_settings_interface && s_game_settings_entry &&
+                             s_game_settings_entry->serial == serial)
+                         {
+                           s_game_settings_interface->SetStringValue("Bemanitools", "Library", path.c_str());
+                           SetSettingsChanged(s_game_settings_interface.get());
+                         }
+                       }
+                       CloseFileSelector();
+                     },
+                     {"*.dll"});
+  }
+
+  static constexpr std::array<int, 5> poll_intervals = {{1, 2, 4, 8, 16}};
+  const int poll_interval = bsi->GetIntValue("Bemanitools", "PollInterval", 1);
+  if (MenuButtonWithValue(FSUI_ICONSTR(ICON_FA_STOPWATCH, "Polling Interval"),
+                          FSUI_CSTR("The shortest time between two exchanges with the library. The board's own "
+                                    "response time limits the real rate."),
+                          TinyString::from_format("{} ms", poll_interval), enabled))
+  {
+    ImGuiFullscreen::ChoiceDialogOptions options;
+    for (const int interval : poll_intervals)
+      options.emplace_back(fmt::format("{} ms", interval), interval == poll_interval);
+    OpenChoiceDialog(FSUI_CSTR("Polling Interval"), false, std::move(options),
+                     [serial = game.id](s32 index, const std::string&, bool) {
+                       if (index < 0)
+                         return;
+
+                       auto lock = Host::GetSettingsLock();
+                       if (s_game_settings_interface && s_game_settings_entry &&
+                           s_game_settings_entry->serial == serial)
+                       {
+                         s_game_settings_interface->SetIntValue("Bemanitools", "PollInterval", poll_intervals[index]);
+                         SetSettingsChanged(s_game_settings_interface.get());
+                       }
+                       CloseChoiceDialog();
+                     });
+  }
+
+  DrawToggleSetting(bsi, FSUI_ICONSTR(ICON_FA_LIGHTBULB, "Enable Cabinet Lighting"), nullptr, "Bemanitools", "Lights",
+                    true, enabled, false);
+  if (!ddr)
+  {
+    DrawToggleSetting(bsi, FSUI_ICONSTR(ICON_FA_DESKTOP, "Enable Cabinet Display"),
+                      FSUI_CSTR("Show the game's text on the cabinet's 16-segment display."), "Bemanitools", "Display",
+                      true, enabled, false);
+  }
+  DrawToggleSetting(bsi, FSUI_ICONSTR(ICON_FA_GAMEPAD, "Allow Standard Input Bindings"),
+                    ddr ? FSUI_CSTR("Accept this game's button and panel bindings alongside the cabinet.") :
+                          FSUI_CSTR("Accept this game's button bindings alongside the cabinet. Turntables and sliders "
+                                    "always come from the cabinet while BT5 I/O is enabled."),
+                    "Bemanitools", "StandardInputs", true, enabled, false);
 }
 
 void FullscreenUI::DrawCabinetLEDSettings(SettingsInterface* bsi, const Arcade::Database::GameDefinition& game,
@@ -5817,6 +5938,19 @@ void FullscreenUI::DrawAudioSettingsPage()
                     FSUI_CSTR("Prevents the emulator from producing any audible sound."), "Audio", "OutputMuted",
                     false);
 
+  // Only in a set's properties, and only for the sets whose timing it changes. There is no global value.
+  const Arcade::Database::GameDefinition* offset_game =
+    (IsEditingGameSettings(bsi) && s_game_settings_entry) ? Arcade::Database::GetGame(s_game_settings_entry->serial) :
+                                                            nullptr;
+  if (offset_game && KonamiSystem573::GameSupportsChartTimingOffset(*offset_game))
+  {
+    MenuHeading(FSUI_CSTR("System 573 Chart Timing"));
+    DrawIntRangeSetting(bsi, FSUI_ICONSTR(ICON_FA_STOPWATCH, "Chart Timing Offset"),
+                        FSUI_CSTR("Positive values move the chart later relative to the song, negative values earlier. "
+                                  "Applies from the next song. Does not reduce audio latency."),
+                        "ArcadeSystem573", "DigitalAudioOffsetMs", 0, -500, 500, FSUI_CSTR("%d ms"));
+  }
+
   if (IsEditingGameSettings(bsi))
   {
     EndMenuButtons();
@@ -5842,6 +5976,15 @@ void FullscreenUI::DrawAudioSettingsPage()
       FSUI_CSTR("Bypasses optional Windows audio signal processing when Cubeb is using WASAPI. RAW remains shared "
                 "mode; it does not enable exclusive output or change ArcadeDuck's Low Latency target."),
       "Audio", "WasapiRawOutput", AudioStreamParameters::DEFAULT_WASAPI_RAW_OUTPUT);
+  }
+  else if (audio_backend == AudioBackend::ASIO)
+  {
+    DrawIntRangeSetting(
+      bsi, FSUI_CSTR("ASIO Buffer Size"),
+      FSUI_CSTR("Sets the ASIO buffer size in frames, adjusted to a size the driver accepts. Zero uses the driver's "
+                "preferred size."),
+      "Audio", "ASIOBufferFrames", AudioStreamParameters::DEFAULT_ASIO_BUFFER_FRAMES, 0, 4096,
+      FSUI_CSTR("%d frames"));
   }
 #endif
   DrawEnumSetting(bsi, FSUI_CSTR("Expansion Mode"),
@@ -6011,6 +6154,16 @@ void FullscreenUI::DrawAdvancedSettingsPage()
 
   BeginMenuButtons();
 
+  MenuHeading(FSUI_CSTR("System Settings"));
+  DrawModifiedGameFilesSetting(bsi);
+
+  // Game properties only carry the modified game files override.
+  if (IsEditingGameSettings(bsi))
+  {
+    EndMenuButtons();
+    return;
+  }
+
   MenuHeading(FSUI_CSTR("Logging Settings"));
   DrawEnumSetting(
     bsi, FSUI_CSTR("Log Level"),
@@ -6069,6 +6222,102 @@ void FullscreenUI::DrawAdvancedSettingsPage()
                   &Settings::GetCPUFastmemModeName, &Settings::GetCPUFastmemModeDisplayName, CPUFastmemMode::Count);
 
   EndMenuButtons();
+}
+
+void FullscreenUI::SetModifiedGameFilesValue(bool game_settings, const std::string& serial, std::optional<bool> value)
+{
+  auto lock = Host::GetSettingsLock();
+  if (s_current_main_window != MainWindowType::Settings ||
+      (game_settings &&
+       (!s_game_settings_entry || !s_game_settings_interface || s_game_settings_entry->serial != serial)) ||
+      (!game_settings && s_game_settings_interface))
+  {
+    return;
+  }
+
+  SettingsInterface* bsi = GetEditingSettingsInterface(game_settings);
+  if (value.has_value())
+    bsi->SetBoolValue("ArcadeMachine", "AllowModifiedGameFiles", value.value());
+  else
+    bsi->DeleteValue("ArcadeMachine", "AllowModifiedGameFiles");
+
+  SetSettingsChanged(bsi);
+}
+
+void FullscreenUI::ConfirmAllowModifiedGameFiles(bool game_settings, std::string serial)
+{
+  std::string message = fmt::format(
+    "{}\n\n{}\n\n{}",
+    FSUI_STR("Enabling this option allows ArcadeDuck to run modified ROM and CHD files that do not match the original "
+             "game data."),
+    FSUI_STR("Modified game files may cause unexpected behavior, crashes, or other compatibility issues."),
+    FSUI_STR("Bug reports involving modified game files will not be accepted. All reported issues must be reproducible "
+             "using original, unmodified game files with this option disabled."));
+
+  // Cancel is listed first so that it has focus when the warning opens.
+  ImGuiFullscreen::OpenMessageDialog(
+    FSUI_STR("Unsupported Game Files"), std::move(message),
+    [game_settings, serial = std::move(serial)](s32 index) {
+      if (index == 1)
+        SetModifiedGameFilesValue(game_settings, serial, true);
+    },
+    FSUI_STR("Cancel"), FSUI_STR("I Understand, Enable Anyway"), std::string());
+  // Only the buttons close this warning. Escape is left to the user's own bindings.
+  ImGuiFullscreen::HideMessageDialogCancelHint();
+}
+
+void FullscreenUI::DrawModifiedGameFilesSetting(SettingsInterface* bsi)
+{
+  const bool game_settings = IsEditingGameSettings(bsi);
+  const std::string serial =
+    (game_settings && s_game_settings_entry) ? s_game_settings_entry->serial : std::string();
+  const std::optional<bool> value = bsi->GetOptionalBoolValue("ArcadeMachine", "AllowModifiedGameFiles", std::nullopt);
+  const char* value_text = value.has_value() ?
+                             (value.value() ? FSUI_CSTR("Enabled") : FSUI_CSTR("Disabled")) :
+                             (game_settings ? FSUI_CSTR("Use Global Setting") : FSUI_CSTR("Disabled"));
+
+  if (!MenuButtonWithValue(
+        FSUI_CSTR("Allow Modified Game Files"),
+        FSUI_CSTR("Allows arcade games to run ROM and CHD files whose checksums do not match the original game data. "
+                  "Modified game files are not supported."),
+        value_text))
+  {
+    return;
+  }
+
+  // A global setting has two states, so it toggles without a list.
+  if (!game_settings)
+  {
+    if (value.value_or(false))
+    {
+      // The page is drawn with the settings lock held.
+      bsi->SetBoolValue("ArcadeMachine", "AllowModifiedGameFiles", false);
+      SetSettingsChanged(bsi);
+    }
+    else
+    {
+      ConfirmAllowModifiedGameFiles(false, serial);
+    }
+
+    return;
+  }
+
+  ImGuiFullscreen::ChoiceDialogOptions options;
+  options.emplace_back(FSUI_STR("Use Global Setting"), !value.has_value());
+  options.emplace_back(FSUI_STR("Disabled"), value.has_value() && !value.value());
+  options.emplace_back(FSUI_STR("Enabled"), value.value_or(false));
+  OpenChoiceDialog(FSUI_CSTR("Allow Modified Game Files"), false, std::move(options),
+                   [serial, value](s32 index, const std::string& title, bool checked) {
+                     if (index == 0)
+                       SetModifiedGameFilesValue(true, serial, std::nullopt);
+                     else if (index == 1)
+                       SetModifiedGameFilesValue(true, serial, false);
+                     else if (index == 2 && !value.value_or(false))
+                       ConfirmAllowModifiedGameFiles(true, serial);
+
+                     // Closing destroys this callback, so it comes last.
+                     CloseChoiceDialog();
+                   });
 }
 
 void FullscreenUI::DrawPauseMenu()
@@ -8099,6 +8348,7 @@ bool FullscreenUI::IsLeaderboardsWindowOpen()
 TRANSLATE_NOOP("FullscreenUI", "%.2f Seconds");
 TRANSLATE_NOOP("FullscreenUI", "%d Frames");
 TRANSLATE_NOOP("FullscreenUI", "%d dB");
+TRANSLATE_NOOP("FullscreenUI", "%d frames");
 TRANSLATE_NOOP("FullscreenUI", "%d ms");
 TRANSLATE_NOOP("FullscreenUI", "-");
 TRANSLATE_NOOP("FullscreenUI", "1 Frame");
@@ -8152,8 +8402,11 @@ TRANSLATE_NOOP("FullscreenUI", "90% [54 FPS (NTSC) / 45 FPS (PAL)]");
 TRANSLATE_NOOP("FullscreenUI", "900% [540 FPS (NTSC) / 450 FPS (PAL)]");
 TRANSLATE_NOOP("FullscreenUI", "9x (for 4K)");
 TRANSLATE_NOOP("FullscreenUI", "A resume save state created at %s was found.\n\nDo you want to load this save and continue?");
+TRANSLATE_NOOP("FullscreenUI", "ASIO Buffer Size");
 TRANSLATE_NOOP("FullscreenUI", "About");
 TRANSLATE_NOOP("FullscreenUI", "About ArcadeDuck");
+TRANSLATE_NOOP("FullscreenUI", "Accept this game's button and panel bindings alongside the cabinet.");
+TRANSLATE_NOOP("FullscreenUI", "Accept this game's button bindings alongside the cabinet. Turntables and sliders always come from the cabinet while BT5 I/O is enabled.");
 TRANSLATE_NOOP("FullscreenUI", "Account");
 TRANSLATE_NOOP("FullscreenUI", "Accurate Blending");
 TRANSLATE_NOOP("FullscreenUI", "Achievement Notifications");
@@ -8169,6 +8422,9 @@ TRANSLATE_NOOP("FullscreenUI", "Adjusts emulation speed so the arcade display re
 TRANSLATE_NOOP("FullscreenUI", "Adjusts texture coordinates to reduce seams at higher internal resolutions. It is disabled by default because it can break effects in some games.");
 TRANSLATE_NOOP("FullscreenUI", "Advanced");
 TRANSLATE_NOOP("FullscreenUI", "All Time: {}");
+TRANSLATE_NOOP("FullscreenUI", "Allow Modified Game Files");
+TRANSLATE_NOOP("FullscreenUI", "Allow Standard Input Bindings");
+TRANSLATE_NOOP("FullscreenUI", "Allows arcade games to run ROM and CHD files whose checksums do not match the original game data. Modified game files are not supported.");
 TRANSLATE_NOOP("FullscreenUI", "An error occurred while deleting empty game settings:\n{}");
 TRANSLATE_NOOP("FullscreenUI", "An error occurred while saving game settings:\n{}");
 TRANSLATE_NOOP("FullscreenUI", "Apply");
@@ -8205,6 +8461,19 @@ TRANSLATE_NOOP("FullscreenUI", "Behavior");
 TRANSLATE_NOOP("FullscreenUI", "Bezels Directory");
 TRANSLATE_NOOP("FullscreenUI", "Board configuration is selected by the arcade database.");
 TRANSLATE_NOOP("FullscreenUI", "Borderless Fullscreen");
+TRANSLATE_NOOP("FullscreenUI", "Bug reports involving modified game files will not be accepted. All reported issues must be reproducible using original, unmodified game files with this option disabled.");
+TRANSLATE_NOOP("FullscreenUI", "Cabinet I/O");
+TRANSLATE_NOOP("FullscreenUI", "Chart Timing Offset");
+TRANSLATE_NOOP("FullscreenUI", "Drive the cabinet through a Bemanitools 5 I/O library for this game. Changes apply the next time the game starts.");
+TRANSLATE_NOOP("FullscreenUI", "Enable Bemanitools 5 (BT5) I/O");
+TRANSLATE_NOOP("FullscreenUI", "Enable Cabinet Display");
+TRANSLATE_NOOP("FullscreenUI", "Enable Cabinet Lighting");
+TRANSLATE_NOOP("FullscreenUI", "Enable Raw Input Keyboard");
+TRANSLATE_NOOP("FullscreenUI", "Enabled");
+TRANSLATE_NOOP("FullscreenUI", "Enabling this option allows ArcadeDuck to run modified ROM and CHD files that do not match the original game data.");
+TRANSLATE_NOOP("FullscreenUI", "Holds a press or release that is too quick for the game to see until the next frame. This lengthens short presses and short gaps, and can change how presses of different buttons overlap. Does not apply to Bemanitools cabinet inputs.");
+TRANSLATE_NOOP("FullscreenUI", "I Understand, Enable Anyway");
+TRANSLATE_NOOP("FullscreenUI", "I/O Library");
 TRANSLATE_NOOP("FullscreenUI", "Mapped Axis");
 TRANSLATE_NOOP("FullscreenUI", "Browse and launch recognized arcade sets from your library.");
 TRANSLATE_NOOP("FullscreenUI", "Buffer Size");
@@ -8220,6 +8489,7 @@ TRANSLATE_NOOP("FullscreenUI", "Change Value");
 TRANSLATE_NOOP("FullscreenUI", "Change View");
 TRANSLATE_NOOP("FullscreenUI", "Changes settings for the application.");
 TRANSLATE_NOOP("FullscreenUI", "Cheat List");
+TRANSLATE_NOOP("FullscreenUI", "Modified game files may cause unexpected behavior, crashes, or other compatibility issues.");
 TRANSLATE_NOOP("FullscreenUI", "No MAME cheats are available for this arcade set.");
 TRANSLATE_NOOP("FullscreenUI", "Chooses the language used for UI elements.");
 TRANSLATE_NOOP("FullscreenUI", "Clean Boot");
@@ -8508,7 +8778,9 @@ TRANSLATE_NOOP("FullscreenUI", "Plays sound effects for events such as achieveme
 TRANSLATE_NOOP("FullscreenUI", "Pointer Input Mode");
 TRANSLATE_NOOP("FullscreenUI", "Pointer X Scale");
 TRANSLATE_NOOP("FullscreenUI", "Pointer Y Scale");
+TRANSLATE_NOOP("FullscreenUI", "Polling Interval");
 TRANSLATE_NOOP("FullscreenUI", "Port");
+TRANSLATE_NOOP("FullscreenUI", "Positive values move the chart later relative to the song, negative values earlier. Applies from the next song. Does not reduce audio latency.");
 TRANSLATE_NOOP("FullscreenUI", "Post-Processing");
 TRANSLATE_NOOP("FullscreenUI", "Post-processing chain cleared.");
 TRANSLATE_NOOP("FullscreenUI", "Post-processing shaders reloaded.");
@@ -8518,12 +8790,14 @@ TRANSLATE_NOOP("FullscreenUI", "Power Off Without Saving");
 TRANSLATE_NOOP("FullscreenUI", "Preload Replacement Textures");
 TRANSLATE_NOOP("FullscreenUI", "Presents frames on a background thread when fast forwarding or vsync is disabled.");
 TRANSLATE_NOOP("FullscreenUI", "Preserve Projection Precision");
+TRANSLATE_NOOP("FullscreenUI", "Preserve Short Presses");
 TRANSLATE_NOOP("FullscreenUI", "Prevents resizing the game window.");
 TRANSLATE_NOOP("FullscreenUI", "Prevents the emulator from producing any audible sound.");
 TRANSLATE_NOOP("FullscreenUI", "Prevents the screen saver from activating and the host from sleeping while emulation is running.");
 TRANSLATE_NOOP("FullscreenUI", "Processes rendering work on a separate thread. It is recommended and enabled by default because it generally improves performance without changing emulation behavior.");
 TRANSLATE_NOOP("FullscreenUI", "Push a controller button or axis now.");
 TRANSLATE_NOOP("FullscreenUI", "Quick Save");
+TRANSLATE_NOOP("FullscreenUI", "Reads the keyboard with Windows Raw Input while the game display has focus. Bindings are unchanged.");
 TRANSLATE_NOOP("FullscreenUI", "Recommended: {}");
 TRANSLATE_NOOP("FullscreenUI", "Recompiler Fast Memory Access");
 TRANSLATE_NOOP("FullscreenUI", "Reduce Input Latency");
@@ -8595,6 +8869,7 @@ TRANSLATE_NOOP("FullscreenUI", "Search");
 TRANSLATE_NOOP("FullscreenUI", "Search Arcade Sets");
 TRANSLATE_NOOP("FullscreenUI", "Content Directories");
 TRANSLATE_NOOP("FullscreenUI", "Search by title, set name, system, manufacturer, year, genre, region, or controls.");
+TRANSLATE_NOOP("FullscreenUI", "Select I/O Library");
 TRANSLATE_NOOP("FullscreenUI", "Select");
 TRANSLATE_NOOP("FullscreenUI", "Select Game");
 TRANSLATE_NOOP("FullscreenUI", "Select Game Specific Configuration to edit arcade ports for this set.");
@@ -8618,6 +8893,7 @@ TRANSLATE_NOOP("FullscreenUI", "Set VRAM Write Dump Alpha Channel");
 TRANSLATE_NOOP("FullscreenUI", "Set name copied to clipboard.");
 TRANSLATE_NOOP("FullscreenUI", "Set path copied to clipboard.");
 TRANSLATE_NOOP("FullscreenUI", "Sets normal log verbosity. Developer, Debug, and Trace output require Detailed Debug Logging.");
+TRANSLATE_NOOP("FullscreenUI", "Sets the ASIO buffer size in frames, adjusted to a size the driver accepts. Zero uses the driver's preferred size.");
 TRANSLATE_NOOP("FullscreenUI", "Sets the fast forward speed. It is not guaranteed that this speed will be reached on all systems.");
 TRANSLATE_NOOP("FullscreenUI", "Sets the requested latency target for Low Latency mode. ArcadeDuck automatically raises the effective buffer when the audio backend or game requires more headroom.");
 TRANSLATE_NOOP("FullscreenUI", "Sets the target emulation speed. It is not guaranteed that this speed will be reached on all systems.");
@@ -8637,6 +8913,7 @@ TRANSLATE_NOOP("FullscreenUI", "Show OSD Messages");
 TRANSLATE_NOOP("FullscreenUI", "Show Resolution");
 TRANSLATE_NOOP("FullscreenUI", "Show Speed");
 TRANSLATE_NOOP("FullscreenUI", "Show Status Indicators");
+TRANSLATE_NOOP("FullscreenUI", "Show the game's text on the cabinet's 16-segment display.");
 TRANSLATE_NOOP("FullscreenUI", "Shows a visual history of frame times in the upper-left corner of the display.");
 TRANSLATE_NOOP("FullscreenUI", "Shows enhancement settings in the bottom-right corner of the screen.");
 TRANSLATE_NOOP("FullscreenUI", "Shows icons in the lower-right corner of the screen when a challenge/primed achievement is active.");
@@ -8675,7 +8952,9 @@ TRANSLATE_NOOP("FullscreenUI", "Support");
 TRANSLATE_NOOP("FullscreenUI", "Switches between full screen and windowed when the window is double-clicked.");
 TRANSLATE_NOOP("FullscreenUI", "Sync To Host Refresh Rate");
 TRANSLATE_NOOP("FullscreenUI", "Synchronizes presentation of emulated frames to the host. GSync/FreeSync users should enable Optimal Frame Pacing instead.");
+TRANSLATE_NOOP("FullscreenUI", "System 573 Chart Timing");
 TRANSLATE_NOOP("FullscreenUI", "System Link");
+TRANSLATE_NOOP("FullscreenUI", "System Settings");
 TRANSLATE_NOOP("FullscreenUI", "TCP port shared by all ArcadeDuck instances participating in the same system-link group. All cabinets must use the same port.");
 TRANSLATE_NOOP("FullscreenUI", "Temporarily disables all enhancements, useful when testing.");
 TRANSLATE_NOOP("FullscreenUI", "Test Unofficial Achievements");
@@ -8683,6 +8962,9 @@ TRANSLATE_NOOP("FullscreenUI", "Texture Filtering");
 TRANSLATE_NOOP("FullscreenUI", "Texture Replacements");
 TRANSLATE_NOOP("FullscreenUI", "The audio backend determines how frames produced by the emulator are submitted to the host.");
 TRANSLATE_NOOP("FullscreenUI", "The selected file is not a recognized ArcadeDuck set.");
+TRANSLATE_NOOP("FullscreenUI", "The shortest time between two exchanges with the library. The board's own response time limits the real rate.");
+TRANSLATE_NOOP("FullscreenUI", "The x64 BT5 library for this game's I/O board, such as ddrio.dll or ddrio-p3io.dll.");
+TRANSLATE_NOOP("FullscreenUI", "The x64 BT5 library for this game's I/O board, such as iidxio.dll or iidxio-bio2.dll.");
 TRANSLATE_NOOP("FullscreenUI", "This game has no achievements.");
 TRANSLATE_NOOP("FullscreenUI", "This game has no leaderboards.");
 TRANSLATE_NOOP("FullscreenUI", "This library entry is not a recognized ArcadeDuck set.");
@@ -8704,6 +8986,7 @@ TRANSLATE_NOOP("FullscreenUI", "Uncompressed Size: %.2f MB");
 TRANSLATE_NOOP("FullscreenUI", "Undo Load State");
 TRANSLATE_NOOP("FullscreenUI", "Unknown");
 TRANSLATE_NOOP("FullscreenUI", "Unlimited");
+TRANSLATE_NOOP("FullscreenUI", "Unsupported Game Files");
 TRANSLATE_NOOP("FullscreenUI", "Use Blit Swap Chain");
 TRANSLATE_NOOP("FullscreenUI", "Use Debug GPU Device");
 TRANSLATE_NOOP("FullscreenUI", "Use Arcade Default");

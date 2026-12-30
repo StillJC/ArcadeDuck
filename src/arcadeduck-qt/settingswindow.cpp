@@ -173,6 +173,9 @@ void SettingsWindow::addPages()
     addWidget(m_audio_settings = new AudioSettingsWidget(this, m_ui.settingsContainer), tr("Audio"),
               QStringLiteral(":/icons/arcadeduck/audio.png"),
               tr("<strong>Audio Settings</strong><hr>These options control per-game audio output."));
+    addWidget(m_advanced_settings = new AdvancedSettingsWidget(this, m_ui.settingsContainer), tr("Advanced"),
+              QStringLiteral(":/icons/arcadeduck/advanced.png"),
+              tr("<strong>Advanced Settings</strong><hr>These options override advanced settings for this game."));
 
     return;
   }

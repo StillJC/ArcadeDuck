@@ -22,6 +22,7 @@ Q_SIGNALS:
 
 private Q_SLOTS:
   void onShowDebugOptionsStateChanged();
+  void onAllowModifiedGameFilesStateChanged(Qt::CheckState state);
 
 private:
   struct TweakOption
@@ -61,4 +62,7 @@ private:
 
   void addTweakOptions();
   void onResetToDefaultClicked();
+  bool confirmAllowModifiedGameFiles();
+
+  Qt::CheckState m_allow_modified_game_files_state = Qt::Unchecked;
 };

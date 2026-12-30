@@ -87,7 +87,7 @@ static void GenerateRelativeMouseEvents();
 
 static bool DoEventHook(InputBindingKey key, float value);
 static bool PreprocessEvent(InputBindingKey key, float value, GenericInputBinding generic_key);
-static bool ProcessEvent(InputBindingKey key, float value, bool skip_button_handlers);
+static bool ProcessEvent(InputBindingKey key, float value, bool skip_button_handlers, bool cancelled = false);
 
 static void UpdateInputSourceState(SettingsInterface& si, std::unique_lock<std::mutex>& settings_lock,
                                    InputSourceType type, std::unique_ptr<InputSource> (*factory_function)());
@@ -892,7 +892,7 @@ bool InputManager::InvokeEvents(InputBindingKey key, float value, GenericInputBi
   return ProcessEvent(key, value, skip_button_handlers);
 }
 
-bool InputManager::ProcessEvent(InputBindingKey key, float value, bool skip_button_handlers)
+bool InputManager::ProcessEvent(InputBindingKey key, float value, bool skip_button_handlers, bool cancelled)
 {
   // find all the bindings associated with this key
   const InputBindingKey masked_key = key.MaskDirection();
@@ -992,7 +992,8 @@ bool InputManager::ProcessEvent(InputBindingKey key, float value, bool skip_butt
 
         if (prev_full_state != new_full_state && binding->num_keys >= min_num_keys)
         {
-          const s32 pressed = skip_button_handlers ? -1 : static_cast<s32>(value_to_pass > 0.0f);
+          const s32 pressed = cancelled ? BUTTON_CANCELLED :
+                                          (skip_button_handlers ? -1 : static_cast<s32>(value_to_pass > 0.0f));
           std::get<InputButtonEventHandler>(binding->handler)(pressed);
         }
       }
@@ -1003,6 +1004,13 @@ bool InputManager::ProcessEvent(InputBindingKey key, float value, bool skip_butt
   }
 
   return true;
+}
+
+void InputManager::CancelKey(InputBindingKey key)
+{
+  if (key.source_type == InputSourceType::Keyboard)
+    ImGuiManager::CancelHostKeyEvent(key);
+  ProcessEvent(key, 0.0f, true, true);
 }
 
 void InputManager::ClearBindStateFromSource(InputBindingKey key)
@@ -1274,6 +1282,7 @@ void InputManager::SetDefaultSourceConfig(SettingsInterface& si)
   si.SetBoolValue("InputSources", "SDLPS5PlayerLED", false);
   si.SetBoolValue("InputSources", "XInput", false);
   si.SetBoolValue("InputSources", "RawInput", false);
+  si.SetBoolValue("InputSources", "RawKeyboard", false);
 }
 
 void InputManager::CopyConfiguration(SettingsInterface* dest_si, const SettingsInterface& src_si,

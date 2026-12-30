@@ -3,6 +3,8 @@
   <ItemGroup>
     <ClInclude Include="state_wrapper.h" />
     <ClInclude Include="audio_stream.h" />
+    <ClInclude Include="asio_audio_format.h" />
+    <ClInclude Include="asio_driver.h" />
     <ClInclude Include="iso_reader.h" />
     <ClInclude Include="cd_image.h" />
     <ClInclude Include="cd_subchannel_replacement.h" />
@@ -150,6 +152,8 @@
     <ClCompile Include="image.cpp" />
     <ClCompile Include="sdl_audio_stream.cpp" />
     <ClCompile Include="wasapi_exclusive_audio_stream.cpp" />
+    <ClCompile Include="asio_audio_stream.cpp" />
+    <ClCompile Include="asio_driver.cpp" />
     <ClCompile Include="sockets.cpp" />
     <ClCompile Include="media_capture.cpp" />
     <ClCompile Include="compress_helpers.cpp" />

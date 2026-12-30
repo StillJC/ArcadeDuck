@@ -2693,7 +2693,8 @@ std::optional<GVLoadedContent> LoadGVContent(const char* archive_path,
   if (!CDImage::GetCHDImageSHA1(content.chd_path.c_str(), &chd_sha1, error))
     return std::nullopt;
   const std::string chd_sha1_string = SHA1Digest::DigestToString(chd_sha1);
-  if (!StringUtil::EqualNoCase(chd_sha1_string, definition->chd_sha1))
+  if (!StringUtil::EqualNoCase(chd_sha1_string, definition->chd_sha1) &&
+      !Arcade::AcceptModifiedGameFile(game, content.chd_path, definition->chd_sha1, chd_sha1_string))
   {
     Error::SetStringFmt(error, "Konami GV CHD '{}' SHA-1 mismatch.", content.chd_path);
     return std::nullopt;

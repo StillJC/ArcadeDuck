@@ -11,8 +11,11 @@ add_library(core
   arcade/arcade_dat_exporter.h
   arcade/arcade_database.cpp
   arcade/arcade_database.h
+  arcade/arcade_button_latch.h
   arcade/arcade_input.cpp
   arcade/arcade_input.h
+  arcade/arcade_bemanitools.cpp
+  arcade/arcade_bemanitools.h
   arcade/arcade_link.cpp
   arcade/arcade_link.h
   arcade/arcade_serial_link.cpp

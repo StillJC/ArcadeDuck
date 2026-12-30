@@ -48,10 +48,10 @@ void FeedPlayer(Device& player, u8 data)
   player.ReceiveByte(data);
 
   const DiscPlayer::State& after = player.GetState();
-  if (before.powered != after.powered || before.chapter != after.chapter || before.transport != after.transport)
+  if (DiscPlayer::HasChanged(before, after))
   {
     s_active_state = &after;
-    KonamiTwinkleVideo::SetPlayerState(after);
+    KonamiTwinkleVideo::SetPlayerState(after, before.chapter_selections != after.chapter_selections);
   }
 }
 

@@ -206,6 +206,8 @@ private Q_SLOTS:
   void onDisplayWindowPointerResyncRequested(float x, float y);
   void onDisplayWindowResized(int width, int height, float scale);
   void onDisplayWindowKeyEvent(int key, bool pressed);
+  void onDisplayWindowKeyCancelled(int key);
+  void onDisplayWindowKeyboardFocusChanged(bool focused);
   void onDisplayWindowTextEntered(const QString& text);
   void doBackgroundControllerPoll();
   void runOnEmuThread(std::function<void()> callback);
@@ -220,6 +222,9 @@ private:
   void createBackgroundControllerPollTimer();
   void destroyBackgroundControllerPollTimer();
   void setInitialState(std::optional<bool> override_fullscreen);
+#ifdef _WIN32
+  void setRawKeyboardEnabled(bool enabled);
+#endif
   QThread* m_ui_thread;
   QSemaphore m_started_semaphore;
   QEventLoop* m_event_loop = nullptr;

@@ -682,15 +682,26 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+Steinberg ASIO SDK (interface headers)
+--------------------------------------
+Upstream: https://www.steinberg.net/developers/ (SDK 2.3.5 interface headers, unmodified, in dep/asio)
+License: GPL-3.0 (the SDK is offered under the Steinberg ASIO License or GPL version 3; see dep/asio/LICENSE.txt)
+
+(c) 2026, Steinberg Media Technologies GmbH. ASIO is a trademark and software of Steinberg Media Technologies GmbH.
+
+
 MAME - Konami Twinkle reference-derived portions
 ---------------------------------------------------
-Upstream: MAME (src/devices/machine/x76f041.cpp, src/devices/sound/rf5c400.cpp)
+Upstream: MAME (src/devices/machine/x76f041.cpp, src/devices/sound/rf5c400.cpp, src/mame/konami/twinkle.cpp)
 License: BSD-3-Clause
 
 ArcadeDuck's X76F041 command/image behavior and RF5C400 gain/release approximations are derived from these devices.
+The Twinkle cabinet and sound board output wiring, output names and 16-segment character table follow MAME's
+twinkle.cpp.
 
 Copyright smf
 Copyright Ville Linde
+Copyright R. Belmont
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are met:

@@ -1306,7 +1306,12 @@ std::unique_ptr<INISettingsInterface> System::LoadGameSettings(std::string_view 
   {
     INISettingsInterface legacy_profile(GetInputProfilePath(profile_name));
     Error profile_error;
-    if (legacy_profile.Load(&profile_error))
+    if (!FileSystem::FileExists(legacy_profile.GetFileName().c_str()))
+    {
+      // A deleted profile must not block the game's settings. Its name is dropped below.
+      WARNING_LOG("Arcade input profile '{}' for '{}' no longer exists.", profile_name, game->id);
+    }
+    else if (legacy_profile.Load(&profile_error))
     {
       for (u32 port = 0; port < Arcade::NUM_ARCADE_CONTROLLER_PORTS; port++)
         settings->ClearSection(fmt::format("ArcadeControllerPort{}", port + 1).c_str());
@@ -1952,10 +1957,33 @@ bool System::BootSystem(SystemBootParameters parameters, Error* error)
     }
 
     Arcade::ClearROMArchiveCache();
+    Arcade::ResetModifiedGameFiles();
     const bool preflight_succeeded = arcade_machine_handler->Preflight(*arcade_boot_context, error);
     Arcade::ClearROMArchiveCache();
     if (!preflight_succeeded)
+    {
+      // Loader errors list only the archives that exist, so name a missing firmware archive here. Only for a failure on a
+      // firmware ROM: games that carry their firmware fail on other files without needing the BIOS folder.
+      const Arcade::Database::FirmwareDefinition* const firmware = arcade_boot_context->firmware_definition;
+      if (firmware && error &&
+          std::any_of(firmware->roms.begin(), firmware->roms.end(),
+                      [description = error->GetDescription()](const Arcade::Database::ROMDefinition& rom) {
+                        return description.find(fmt::format("'{}'", rom.name)) != std::string::npos;
+                      }))
+      {
+        const std::string_view firmware_title = Path::GetFileTitle(firmware->archive_name);
+        const std::vector<std::string> paths = Arcade::GetFirmwareArchiveSearchPaths(
+          parameters.filename, *arcade_game, EmuFolders::Bios, firmware->archive_name);
+        if (std::none_of(paths.begin(), paths.end(), [firmware_title](const std::string& path) {
+              return StringUtil::EqualNoCase(Path::GetFileTitle(path), firmware_title);
+            }))
+        {
+          Error::AddSuffixFmt(error, "\nFirmware archive '{}' was not found in the BIOS folder '{}'.",
+                              firmware->archive_name, EmuFolders::Bios);
+        }
+      }
       return false;
+    }
   }
 
   const bool supports_save_states =
@@ -2190,6 +2218,15 @@ bool System::BootSystem(SystemBootParameters parameters, Error* error)
 
   Host::OnSystemStarted();
   Host::OnIdleStateChanged();
+
+  if (arcade_boot_context.has_value() && !Arcade::GetModifiedGameFiles().empty())
+  {
+    Host::AddIconOSDMessage(
+      "modified_game_files", ICON_EMOJI_WARNING,
+      TRANSLATE_PLURAL_STR("System", "%n modified game file(s) loaded. Modified game files are not supported.", "",
+                           static_cast<int>(Arcade::GetModifiedGameFiles().size())),
+      Host::OSD_WARNING_DURATION);
+  }
 
   // try to load the state, if it fails, bail out. A refused arcade state keeps the freshly booted machine, since
   // the refusal has already been shown to the user.
@@ -2714,6 +2751,10 @@ void System::FrameDone()
     }
   }
 
+  // The host work above may have shut the system down.
+  if (!g_gpu)
+    return;
+
   g_gpu->RestoreDeviceContext();
 
   // Update perf counters *after* throttling, we want to measure from start-of-frame
@@ -2726,6 +2767,11 @@ void System::RunFrameHostWork()
 {
   ProcessPendingArcadeSave();
   Host::PumpMessagesOnCPUThread();
+
+  // A queued shutdown runs from the message pump, and destroys the system at once when the CPU is not executing.
+  if (!g_gpu)
+    return;
+
   InputManager::PollSources();
   StepArcadeInputFrame();
   g_gpu->RestoreDeviceContext();
@@ -5716,6 +5762,9 @@ std::string System::BuildArcadeIdentityRecord(const Arcade::BootContext& context
   }
   for (const Arcade::Database::MediaDefinition& media : game.media)
     fmt::format_to(out, "media={}:{}:{}\n", media.role, media.name, media.sha1);
+  // Modified files tie a state to the exact files it was saved with. Original files add nothing.
+  for (const std::string& file : Arcade::GetModifiedGameFiles())
+    fmt::format_to(out, "modified_file={}\n", file);
   // The Konami GV BIOS gained a database definition after GV save states existed. Its image is identified by
   // bios_hash below, so leaving it out keeps those states loadable.
   if (context.firmware_definition && context.machine_handler_id != "konami_gv")

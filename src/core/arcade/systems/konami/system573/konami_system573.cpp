@@ -16,6 +16,7 @@
 #include "core/arcade/systems/konami/system573/konami_system573_storage.h"
 #include "core/arcade/systems/konami/twinkle/konami_twinkle_link.h"
 
+#include "core/arcade/arcade_bemanitools.h"
 #include "core/arcade/arcade_database.h"
 #include "core/arcade/arcade_input.h"
 #include "core/arcade/arcade_output.h"
@@ -369,6 +370,37 @@ constexpr std::array<OutputLine, 16> DDR_OUTPUTS = {{
   {OutputSource::IOBoard, 22, "body left high", true},  {OutputSource::IOBoard, 23, "body right high", true},
   {OutputSource::IOBoard, 28, "speaker", true},         {OutputSource::IOBoard, 30, "speaker", true},
 }};
+
+// The same DDR lamps in the light layout of a Bemanitools ddrio library: the pad arrows and bass neon on its EXTIO
+// word, the menu buttons and top lamps on its P3IO word. A lamp is lit while its line is low. The first player's top
+// lamps are the left ones, by the MAME output names.
+struct CabinetIOLight
+{
+  u8 line;
+  u32 extio;
+  u32 p3io;
+};
+
+constexpr std::array<CabinetIOLight, 14> DDR_CABINET_IO_LIGHTS = {{
+  {0, Arcade::Bemanitools::DDRLight::EXTIO_P1_UP, 0},
+  {1, Arcade::Bemanitools::DDRLight::EXTIO_P1_LEFT, 0},
+  {2, Arcade::Bemanitools::DDRLight::EXTIO_P1_RIGHT, 0},
+  {3, Arcade::Bemanitools::DDRLight::EXTIO_P1_DOWN, 0},
+  {8, Arcade::Bemanitools::DDRLight::EXTIO_P2_UP, 0},
+  {9, Arcade::Bemanitools::DDRLight::EXTIO_P2_LEFT, 0},
+  {10, Arcade::Bemanitools::DDRLight::EXTIO_P2_RIGHT, 0},
+  {11, Arcade::Bemanitools::DDRLight::EXTIO_P2_DOWN, 0},
+  {17, 0, Arcade::Bemanitools::DDRLight::P3IO_P1_MENU},
+  {18, 0, Arcade::Bemanitools::DDRLight::P3IO_P2_MENU},
+  {20, 0, Arcade::Bemanitools::DDRLight::P3IO_P2_LOWER_LAMP}, // body right low
+  {21, 0, Arcade::Bemanitools::DDRLight::P3IO_P1_LOWER_LAMP}, // body left low
+  {22, 0, Arcade::Bemanitools::DDRLight::P3IO_P1_UPPER_LAMP}, // body left high
+  {23, 0, Arcade::Bemanitools::DDRLight::P3IO_P2_UPPER_LAMP}, // body right high
+}};
+
+// The bass neon ("speaker") is line 28 on the digital I/O board and line 30 on the analog one.
+constexpr u8 DDR_NEON_LINE_DIGITAL = 28;
+constexpr u8 DDR_NEON_LINE_ANALOG = 30;
 
 constexpr std::array<OutputLine, 9> DDRSOLO_OUTPUTS = {{
   {OutputSource::IOBoard, 8, "extra 4", true},      {OutputSource::IOBoard, 9, "extra 2", true},
@@ -2634,6 +2666,11 @@ struct RuntimeState
   const CabinetInputs* cabinet_inputs = nullptr;
   // Pressed player inputs per base I/O register, indexed by (offset - BASE_IO_MISC) / 2.
   std::array<u16, 5> player_pressed = {};
+  // Host cabinet I/O through a Bemanitools ddrio library. These are host settings, not machine state.
+  bool cabinet_io = false;
+  bool cabinet_io_lights = false;
+  bool cabinet_io_standard_inputs = false;
+  Arcade::Bemanitools::DDROutputs cabinet_io_outputs;
   SerialADC main_adc{SerialADC::Type::ADC0834};
   u32 inserted_cassette = CASSETTE_GAME;
   bool startup_from_cdrom = false;
@@ -3344,6 +3381,46 @@ bool WriteSecurityLatch(u32 width, u32 byte_offset, u32 value)
   return true;
 }
 
+// The ddrio pad bits on the DDR cabinet's lines: each panel on its stage nibble of IN2 (left, right, up, down; the
+// stage boards pass the panels through), Start and the menu buttons on the player's button lines, the coin on coin 1.
+// The cabinet has no menu up and down buttons. Test and Service add to the operator switches.
+static void SampleCabinetIOInputs(RuntimeState& runtime)
+{
+  using namespace Arcade::Bemanitools;
+  struct PadBit
+  {
+    u32 pad;
+    u8 reg;
+    u8 bit;
+  };
+  static constexpr std::array<PadBit, 15> PAD_BITS = {{
+    {DDRPad::COIN, BASE_IO_MISC, 8},
+    {DDRPad::P1_LEFT, BASE_IO_JAMMA, 8},
+    {DDRPad::P1_RIGHT, BASE_IO_JAMMA, 9},
+    {DDRPad::P1_UP, BASE_IO_JAMMA, 10},
+    {DDRPad::P1_DOWN, BASE_IO_JAMMA, 11},
+    {DDRPad::P1_MENU_LEFT, BASE_IO_JAMMA, 13},
+    {DDRPad::P1_MENU_RIGHT, BASE_IO_JAMMA, 14},
+    {DDRPad::P1_START, BASE_IO_JAMMA, 15},
+    {DDRPad::P2_LEFT, BASE_IO_JAMMA, 0},
+    {DDRPad::P2_RIGHT, BASE_IO_JAMMA, 1},
+    {DDRPad::P2_UP, BASE_IO_JAMMA, 2},
+    {DDRPad::P2_DOWN, BASE_IO_JAMMA, 3},
+    {DDRPad::P2_MENU_LEFT, BASE_IO_JAMMA, 5},
+    {DDRPad::P2_MENU_RIGHT, BASE_IO_JAMMA, 6},
+    {DDRPad::P2_START, BASE_IO_JAMMA, 7},
+  }};
+
+  const u32 pad = GetDDRPad();
+  for (const PadBit& bit : PAD_BITS)
+  {
+    if (pad & bit.pad)
+      runtime.player_pressed[(bit.reg - BASE_IO_MISC) / 2] |= static_cast<u16>(1u << bit.bit);
+  }
+  runtime.test_pressed |= (pad & DDRPad::TEST) != 0;
+  runtime.service_pressed |= (pad & DDRPad::SERVICE) != 0;
+}
+
 // The operator switches and player controls are active low inputs. They are sampled at most once per millisecond
 // because the registers are read in tight polling loops.
 static void SampleCabinetInputs(RuntimeState& runtime)
@@ -3357,16 +3434,21 @@ static void SampleCabinetInputs(RuntimeState& runtime)
   runtime.service_pressed = ArcadeInput::IsOperatorPressed("Service");
 
   runtime.player_pressed = {};
+  if (runtime.cabinet_io)
+    SampleCabinetIOInputs(runtime);
   if (!runtime.cabinet_inputs)
     return;
 
-  for (const InputBit& input : runtime.cabinet_inputs->bits)
+  if (!runtime.cabinet_io || runtime.cabinet_io_standard_inputs)
   {
-    const bool pressed = input.key.empty() ||
-                         ((input.port == OPERATOR_PORT) ? ArcadeInput::IsOperatorPressed(input.key) :
-                                                          ArcadeInput::IsDigitalPressed(input.port, input.key));
-    if (pressed)
-      runtime.player_pressed[(input.reg - BASE_IO_MISC) / 2] |= static_cast<u16>(1u << input.bit);
+    for (const InputBit& input : runtime.cabinet_inputs->bits)
+    {
+      const bool pressed =
+        input.key.empty() || ((input.port == OPERATOR_PORT) ? ArcadeInput::IsOperatorPressed(input.key) :
+                                                              ArcadeInput::IsDigitalPressed(input.port, input.key));
+      if (pressed)
+        runtime.player_pressed[(input.reg - BASE_IO_MISC) / 2] |= static_cast<u16>(1u << input.bit);
+    }
   }
 
   for (const AnalogInput& input : runtime.cabinet_inputs->analog)
@@ -3894,6 +3976,7 @@ std::optional<SetPeripherals> LoadPeripherals(std::string_view archive_path, std
   SetPeripherals peripherals;
   if (const std::string* input_profile = FindGameProperty(game, "inputProfile"))
     peripherals.input_profile = *input_profile;
+  peripherals.chart_timing_offset = GameSupportsChartTimingOffset(game);
 
   // The plate contents are undumped; "synthetic" is the only plate the reader can be given.
   if (const std::string* plate = FindGameProperty(game, "readerSecurityPlate"))
@@ -4021,7 +4104,8 @@ std::optional<SetPeripherals> LoadPeripherals(std::string_view archive_path, std
       image.name = rom.name;
       if (!Arcade::LoadROMFromArchives(firmware_paths, rom, &image.data, &archive_error))
       {
-        WARNING_LOG("System 573 sub-board firmware '{}' is unusable: {}", firmware->id, archive_error.GetDescription());
+        WARNING_LOG("System 573 sub-board firmware '{}' ('{}', BIOS folder '{}') is unusable: {}", firmware->id,
+                    firmware->archive_name, bios_directory, archive_error.GetDescription());
         loaded = false;
         break;
       }
@@ -5329,7 +5413,8 @@ static void InitializeExpansionBoards(RuntimeState& runtime)
       }
     }
 
-    runtime.dio.emplace().Initialize(identity, static_cast<u64>(System::GetTicksPerSecond()));
+    runtime.dio.emplace().Initialize(identity, static_cast<u64>(System::GetTicksPerSecond()),
+                                     runtime.peripherals.chart_timing_offset);
   }
 
   // Dance Dance Revolution cabinets carry a stage board per player on the I/O board's outputs.
@@ -5384,6 +5469,30 @@ bool Initialize(const BIOS::Image& bios, const H8Response& h8_response, LoadedSt
   s_timekeeper_trace_count = 0;
   s_security_latch_trace_count = 0;
   Reset();
+
+  // Only the two-player DDR stage cabinets offer BT5 I/O. Those sets all have an I/O board, whose lamps it drives.
+  if (s_runtime->peripherals.input_profile == "ddr" && (s_runtime->aio.has_value() || s_runtime->dio.has_value()))
+  {
+    if (const Arcade::Bemanitools::GameSettings io = Arcade::Bemanitools::GetGameSettings(); io.enabled)
+    {
+      Error io_error;
+      if (!Arcade::Bemanitools::OpenDDR(io.library, io.poll_interval_ms, &io_error))
+      {
+        Error::SetStringFmt(error,
+                            TRANSLATE_FS("KonamiSystem573",
+                                         "Cabinet I/O is enabled for this game but could not be started.\n{}\n\nTo "
+                                         "play without the cabinet, turn off Bemanitools 5 (BT5) I/O in the game's "
+                                         "Controls settings."),
+                            io_error.GetDescription());
+        Shutdown();
+        return false;
+      }
+
+      s_runtime->cabinet_io = true;
+      s_runtime->cabinet_io_lights = io.lights;
+      s_runtime->cabinet_io_standard_inputs = io.standard_inputs;
+    }
+  }
 
   INFO_LOG(
     "System 573 base runtime activated with BIOS/H8 response, storage and security cassette: "
@@ -5460,6 +5569,13 @@ void Reset()
   s_runtime->punch_matrix_bank = 0;
   s_runtime->output_values.fill(-1);
   s_runtime->pad_output_values.fill(-1);
+
+  // The host outputs are published again once the game writes the latches; the cabinet stays dark until then.
+  if (s_runtime->cabinet_io)
+  {
+    s_runtime->cabinet_io_outputs = {};
+    Arcade::Bemanitools::SetDDROutputs({});
+  }
   if (s_runtime->punch.has_value())
   {
     PublishPunchMatrix(*s_runtime);
@@ -5509,6 +5625,9 @@ void Shutdown()
       s_runtime->link->Close();
     if (s_runtime->msu.has_value() || s_runtime->martial.has_value())
       SIO::AttachDevice(nullptr);
+
+    if (s_runtime->cabinet_io)
+      Arcade::Bemanitools::CloseDDR();
   }
   s_runtime.reset();
   const std::lock_guard lock(s_punch_matrix_mutex);
@@ -5526,7 +5645,7 @@ bool IsSecurityOneWireActive()
          s_runtime->GetInsertedCassette().IsSerialTransactionActive(static_cast<u64>(System::GetGlobalTickCounter()));
 }
 
-bool GameHasMemoryCardReader(const Arcade::Database::GameDefinition& game)
+static bool GameHasSubBoard(const Arcade::Database::GameDefinition& game, SubBoard board)
 {
   const std::string* sub_boards = FindGameProperty(game, "subBoards");
   if (!sub_boards)
@@ -5535,10 +5654,30 @@ bool GameHasMemoryCardReader(const Arcade::Database::GameDefinition& game)
   for (const std::string_view token : StringUtil::SplitString(*sub_boards, ',', true))
   {
     const SubBoardDescriptor* descriptor = FindSubBoard(token);
-    if (descriptor && descriptor->board == SubBoard::MemoryCardReader)
+    if (descriptor && descriptor->board == board)
       return true;
   }
   return false;
+}
+
+bool GameHasMemoryCardReader(const Arcade::Database::GameDefinition& game)
+{
+  return GameHasSubBoard(game, SubBoard::MemoryCardReader);
+}
+
+bool GameSupportsChartTimingOffset(const Arcade::Database::GameDefinition& game)
+{
+  const std::string* input_profile = FindGameProperty(game, "inputProfile");
+  if (!input_profile || !GameHasSubBoard(game, SubBoard::DigitalIO))
+    return false;
+
+  // DDR Solo counts per board: Bass Mix (GQ894) reads differences between counter values, so a shift has no effect.
+  if (*input_profile == "ddrsolo")
+    return game.board_code == "GC905" || game.board_code == "G*A33" || game.board_code == "G*A34";
+
+  // Mambo A Go-Go ("mamboagg") is left out: it only creeps toward a counter that is behind.
+  return *input_profile == "ddr" || *input_profile == "drmn" || *input_profile == "dmx" ||
+         *input_profile == "gtrfrks" || *input_profile == "mrtlbeat";
 }
 
 bool HasMemoryCardReader()
@@ -5874,6 +6013,37 @@ static void PublishCabinetOutputs(RuntimeState& runtime)
   }
 }
 
+// Queues the DDR lamps for the cabinet I/O library when they change.
+static void UpdateCabinetIOOutputs(RuntimeState& runtime)
+{
+  if (!runtime.cabinet_io)
+    return;
+
+  Arcade::Bemanitools::DDROutputs outputs;
+  if (runtime.cabinet_io_lights && (runtime.aio.has_value() || runtime.dio.has_value()))
+  {
+    const auto lit = [&](u32 line) {
+      return !(runtime.aio.has_value() ? runtime.aio->GetOutputLine(line) : runtime.dio->GetOutputLine(line));
+    };
+    for (const CabinetIOLight& light : DDR_CABINET_IO_LIGHTS)
+    {
+      if (lit(light.line))
+      {
+        outputs.extio_lights |= light.extio;
+        outputs.p3io_lights |= light.p3io;
+      }
+    }
+    if (lit(runtime.aio.has_value() ? DDR_NEON_LINE_ANALOG : DDR_NEON_LINE_DIGITAL))
+      outputs.extio_lights |= Arcade::Bemanitools::DDRLight::EXTIO_NEONS;
+  }
+
+  if (outputs == runtime.cabinet_io_outputs)
+    return;
+
+  runtime.cabinet_io_outputs = outputs;
+  Arcade::Bemanitools::SetDDROutputs(outputs);
+}
+
 // Passes the I/O board output lines to the cabinet devices on them. The first stage board is on lines 4 (data) and 7
 // (clock), the second on 12 and 15.
 static void UpdateOutputDevices(RuntimeState& runtime)
@@ -5900,6 +6070,7 @@ static void UpdateOutputDevices(RuntimeState& runtime)
   }
 
   PublishCabinetOutputs(runtime);
+  UpdateCabinetIOOutputs(runtime);
 }
 
 static bool WriteExpansionWindow(u32 width, u32 byte_offset, u32 value)
@@ -6365,6 +6536,7 @@ bool DoState(StateWrapper& sw)
     r.test_pressed = false;
     r.service_pressed = false;
     r.player_pressed = {};
+    UpdateCabinetIOOutputs(r);
   }
   return !sw.HasError();
 }

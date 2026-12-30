@@ -1,0 +1,3 @@
+# Kept byte for byte as Steinberg ships them, including line endings and trailing spaces.
+*.h -text -whitespace
+LICENSE.txt -text -whitespace

@@ -1260,6 +1260,91 @@ QFile::exists: %2</translation>
         <source>Settings</source>
         <translation>설정</translation>
     </message>
+    <message>
+        <location filename="../arcadecontrollerbindingwidget.cpp" line="783"/>
+        <source>Cabinet I/O</source>
+        <translation>캐비닛 I/O</translation>
+    </message>
+    <message>
+        <location filename="../arcadecontrollerbindingwidget.cpp" line="788"/>
+        <source>Drive the cabinet through a Bemanitools 5 I/O library for this game. Changes apply the next time the game starts.</source>
+        <translation>이 게임에서 Bemanitools 5 I/O 라이브러리를 통해 캐비닛을 제어합니다. 변경 사항은 다음에 게임을 시작할 때 적용됩니다.</translation>
+    </message>
+    <message>
+        <location filename="../arcadecontrollerbindingwidget.cpp" line="790"/>
+        <source>Enable Bemanitools 5 (BT5) I/O</source>
+        <translation>Bemanitools 5 (BT5) I/O 사용</translation>
+    </message>
+    <message>
+        <location filename="../arcadecontrollerbindingwidget.cpp" line="797"/>
+        <source>The x64 BT5 library for this game&apos;s I/O board, such as iidxio.dll or iidxio-bio2.dll.</source>
+        <translation>이 게임의 I/O 보드용 x64 BT5 라이브러리입니다(예: iidxio.dll 또는 iidxio-bio2.dll).</translation>
+    </message>
+    <message>
+        <location filename="../arcadecontrollerbindingwidget.cpp" line="805"/>
+        <source>Select I/O Library</source>
+        <translation>I/O 라이브러리 선택</translation>
+    </message>
+    <message>
+        <location filename="../arcadecontrollerbindingwidget.cpp" line="806"/>
+        <source>Dynamic Link Libraries (*.dll)</source>
+        <translation>동적 연결 라이브러리 (*.dll)</translation>
+    </message>
+    <message>
+        <location filename="../arcadecontrollerbindingwidget.cpp" line="812"/>
+        <source>I/O Library</source>
+        <translation>I/O 라이브러리</translation>
+    </message>
+    <message>
+        <location filename="../arcadecontrollerbindingwidget.cpp" line="817"/>
+        <source>%1 ms</source>
+        <translation>%1ms</translation>
+    </message>
+    <message>
+        <location filename="../arcadecontrollerbindingwidget.cpp" line="820"/>
+        <source>The shortest time between two exchanges with the library. The board&apos;s own response time limits the real rate.</source>
+        <translation>라이브러리와 두 번 통신하는 사이의 최소 시간입니다. 실제 빈도는 보드 자체의 응답 시간에 따라 제한됩니다.</translation>
+    </message>
+    <message>
+        <location filename="../arcadecontrollerbindingwidget.cpp" line="824"/>
+        <source>Polling Interval</source>
+        <translation>폴링 간격</translation>
+    </message>
+    <message>
+        <location filename="../arcadecontrollerbindingwidget.cpp" line="830"/>
+        <source>Enable Cabinet Lighting</source>
+        <translation>캐비닛 조명 사용</translation>
+    </message>
+    <message>
+        <location filename="../arcadecontrollerbindingwidget.cpp" line="837"/>
+        <source>Show the game&apos;s text on the cabinet&apos;s 16-segment display.</source>
+        <translation>게임의 텍스트를 캐비닛의 16세그먼트 디스플레이에 표시합니다.</translation>
+    </message>
+    <message>
+        <location filename="../arcadecontrollerbindingwidget.cpp" line="840"/>
+        <source>Enable Cabinet Display</source>
+        <translation>캐비닛 디스플레이 사용</translation>
+    </message>
+    <message>
+        <location filename="../arcadecontrollerbindingwidget.cpp" line="845"/>
+        <source>Accept this game&apos;s button bindings alongside the cabinet. Turntables and sliders always come from the cabinet while BT5 I/O is enabled.</source>
+        <translation>캐비닛과 함께 이 게임의 버튼 할당도 받습니다. BT5 I/O가 켜져 있는 동안 턴테이블과 슬라이더는 항상 캐비닛에서 입력됩니다.</translation>
+    </message>
+    <message>
+        <location filename="../arcadecontrollerbindingwidget.cpp" line="849"/>
+        <source>Allow Standard Input Bindings</source>
+        <translation>일반 입력 할당 허용</translation>
+    </message>
+    <message>
+        <location filename="../arcadecontrollerbindingwidget.cpp" line="798"/>
+        <source>The x64 BT5 library for this game&apos;s I/O board, such as ddrio.dll or ddrio-p3io.dll.</source>
+        <translation>이 게임의 I/O 보드용 x64 BT5 라이브러리입니다(예: ddrio.dll 또는 ddrio-p3io.dll).</translation>
+    </message>
+    <message>
+        <location filename="../arcadecontrollerbindingwidget.cpp" line="848"/>
+        <source>Accept this game&apos;s button and panel bindings alongside the cabinet.</source>
+        <translation>캐비닛과 함께 이 게임의 버튼 및 패널 할당도 받습니다.</translation>
+    </message>
 </context>
 <context>
     <name>AudioExpansionSettingsDialog</name>
@@ -10541,6 +10626,17 @@ Scanning recursively takes more time, but will identify files in subdirectories.
         <source>{} is inserted as the {}. Eject it first.</source>
         <translation>{}이(가) {}(으)로 삽입되어 있습니다. 먼저 꺼내십시오.</translation>
     </message>
+    <message>
+        <location filename="../../core/arcade/systems/konami/system573/konami_system573.cpp" line="5616"/>
+        <source>Cabinet I/O is enabled for this game but could not be started.
+{}
+
+To play without the cabinet, turn off Bemanitools 5 (BT5) I/O in the game&apos;s Controls settings.</source>
+        <translation>이 게임에 캐비닛 I/O가 켜져 있지만 시작할 수 없습니다.
+{}
+
+캐비닛 없이 플레이하려면 게임의 컨트롤러 설정에서 Bemanitools 5 (BT5) I/O를 끄십시오.</translation>
+    </message>
 </context>
 <context>
     <name>LogLevel</name>
@@ -14496,6 +14592,123 @@ This may be due to your GPU not supporting the chosen renderer ({1}), or because
         <location filename="../../core/arcade/systems/sony/zn/sony_zn.cpp" line="9278"/>
         <source>Save states are not available while System Link is enabled for this game. Turn System Link off in the game&apos;s properties to save or load.</source>
         <translation>이 게임에서 System Link가 활성화되어 있는 동안에는 상태 저장을 사용할 수 없습니다. 저장하거나 불러오려면 게임 속성에서 System Link를 끄십시오.</translation>
+    </message>
+</context>
+<context>
+    <name>Bemanitools</name>
+    <message>
+        <location filename="../../core/arcade/arcade_bemanitools.cpp" line="339"/>
+        <source>&apos;{}&apos; is not a BT5 iidxio library. Missing exports: {}.</source>
+        <translation>&apos;{}&apos;은(는) BT5 iidxio 라이브러리가 아닙니다. 누락된 내보내기: {}.</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/arcade_bemanitools.cpp" line="357"/>
+        <source>&apos;{}&apos; is not a 64-bit Windows DLL. ArcadeDuck needs the x64 build of the I/O library.</source>
+        <translation>&apos;{}&apos;은(는) 64비트 Windows DLL이 아닙니다. ArcadeDuck에는 I/O 라이브러리의 x64 빌드가 필요합니다.</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/arcade_bemanitools.cpp" line="364"/>
+        <source>A library that &apos;{}&apos; depends on was not found. Its dependencies must be in the same folder (the generic iidxio.dll needs geninput.dll and vefxio.dll).</source>
+        <translation>&apos;{}&apos;이(가) 의존하는 라이브러리를 찾을 수 없습니다. 의존 파일은 같은 폴더에 있어야 합니다(일반 iidxio.dll에는 geninput.dll과 vefxio.dll이 필요합니다).</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/arcade_bemanitools.cpp" line="371"/>
+        <source>Loading &apos;{}&apos; failed: </source>
+        <translation>&apos;{}&apos; 로드 실패: </translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/arcade_bemanitools.cpp" line="405"/>
+        <source>Copy the iidxio-bio2.conf you use with MAME there, or start ArcadeDuck from the folder that holds it.</source>
+        <translation>MAME에서 사용하는 iidxio-bio2.conf를 그곳에 복사하거나, 해당 파일이 있는 폴더에서 ArcadeDuck을 실행하십시오.</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/arcade_bemanitools.cpp" line="410"/>
+        <source>&apos;{}&apos; reads its configuration from &apos;{}&apos;, which does not exist. {} Without it the library writes a default file and closes ArcadeDuck.</source>
+        <translation>&apos;{}&apos;은(는) &apos;{}&apos;에서 설정을 읽지만 이 파일이 없습니다. {} 이 파일이 없으면 라이브러리가 기본 파일을 만들고 ArcadeDuck을 종료합니다.</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/arcade_bemanitools.cpp" line="421"/>
+        <source>&apos;{}&apos; cannot use its configuration file &apos;{}&apos;: {} {}</source>
+        <translation>&apos;{}&apos;에서 설정 파일 &apos;{}&apos;을(를) 사용할 수 없습니다: {} {}</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/arcade_bemanitools.cpp" line="423"/>
+        <source>the file is empty.</source>
+        <translation>파일이 비어 있습니다.</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/arcade_bemanitools.cpp" line="453"/>
+        <source>&apos;{}&apos; cannot read the line &quot;{}&quot; in &apos;{}&apos;. Each line must be a comment or key=value. {}</source>
+        <translation>&apos;{}&apos;에서 줄 &quot;{}&quot;(&apos;{}&apos; 내)을 읽을 수 없습니다. 각 줄은 주석이거나 key=value여야 합니다. {}</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/arcade_bemanitools.cpp" line="588"/>
+        <source>Cabinet I/O communication restored.</source>
+        <translation>캐비닛 I/O 통신이 복구되었습니다.</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/arcade_bemanitools.cpp" line="603"/>
+        <source>Cabinet I/O communication failed. Check the I/O board and the log.</source>
+        <translation>캐비닛 I/O 통신에 실패했습니다. I/O 보드와 로그를 확인하십시오.</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/arcade_bemanitools.cpp" line="641"/>
+        <source>No I/O library is selected.</source>
+        <translation>선택된 I/O 라이브러리가 없습니다.</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/arcade_bemanitools.cpp" line="653"/>
+        <source>The I/O library &apos;{}&apos; was not found.</source>
+        <translation>I/O 라이브러리 &apos;{}&apos;을(를) 찾을 수 없습니다.</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/arcade_bemanitools.cpp" line="674"/>
+        <source>&apos;{}&apos; could not initialize the cabinet I/O. The library&apos;s messages are in the log.</source>
+        <translation>&apos;{}&apos;이(가) 캐비닛 I/O를 초기화하지 못했습니다. 라이브러리 메시지는 로그에 있습니다.</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/arcade_bemanitools.cpp" line="691"/>
+        <source>&apos;{}&apos; initialized, but the first exchange with the I/O board failed.</source>
+        <translation>&apos;{}&apos;이(가) 초기화되었지만 I/O 보드와의 첫 통신에 실패했습니다.</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/arcade_bemanitools.cpp" line="705"/>
+        <source>Cabinet I/O: {} initialized.</source>
+        <translation>캐비닛 I/O: {} 초기화됨.</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/arcade_bemanitools.cpp" line="756"/>
+        <source>BT5 I/O libraries are Windows DLLs and are only supported on Windows.</source>
+        <translation>BT5 I/O 라이브러리는 Windows DLL이므로 Windows에서만 지원됩니다.</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/arcade_bemanitools.cpp" line="384"/>
+        <source>&apos;{}&apos; is not a BT5 ddrio library. Missing exports: {}.</source>
+        <translation>&apos;{}&apos;은(는) BT5 ddrio 라이브러리가 아닙니다. 누락된 내보내기: {}.</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/arcade_bemanitools.cpp" line="438"/>
+        <source>A library that &apos;{}&apos; depends on was not found. Its dependencies must be in the same folder (the generic ddrio.dll needs geninput.dll, and ddrio-smx.dll also needs SMX.dll).</source>
+        <translation>&apos;{}&apos;이(가) 의존하는 라이브러리를 찾을 수 없습니다. 의존 파일은 같은 폴더에 있어야 합니다(일반 ddrio.dll에는 geninput.dll이 필요하고, ddrio-smx.dll에는 SMX.dll도 필요합니다).</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/arcade_bemanitools.cpp" line="496"/>
+        <source>Copy the ddrio-p3io.conf you use with your other games there, or start ArcadeDuck from the folder that holds it.</source>
+        <translation>다른 게임에서 사용하는 ddrio-p3io.conf를 그곳에 복사하거나, 해당 파일이 있는 폴더에서 ArcadeDuck을 실행하십시오.</translation>
+    </message>
+</context>
+<context>
+    <name>KonamiTwinkle</name>
+    <message>
+        <location filename="../../core/arcade/systems/konami/twinkle/konami_twinkle.cpp" line="629"/>
+        <source>Cabinet I/O is enabled for this game but could not be started.
+{}
+
+To play without the cabinet, turn off Bemanitools 5 (BT5) I/O in the game&apos;s Controls settings.</source>
+        <translation>이 게임에 캐비닛 I/O가 켜져 있지만 시작할 수 없습니다.
+{}
+
+캐비닛 없이 플레이하려면 게임의 컨트롤러 설정에서 Bemanitools 5 (BT5) I/O를 끄십시오.</translation>
     </message>
 </context>
 </TS>

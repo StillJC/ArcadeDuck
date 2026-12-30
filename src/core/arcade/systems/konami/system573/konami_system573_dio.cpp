@@ -2,10 +2,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "core/arcade/systems/konami/system573/konami_system573_dio.h"
+#include "core/host.h"
 
 #include "util/state_wrapper.h"
 
 #include "common/log.h"
+#include "common/settings_interface.h"
 
 #include "fmt/format.h"
 
@@ -368,7 +370,16 @@ void MPEGDecoderControl::ClockFalling()
   }
 }
 
-void DigitalIOBoard::Initialize(const std::optional<DS2401Serial>& identity, u64 ticks_per_second)
+// A per-game calibration: only the set's own settings are read, never a global value.
+static s32 ReadTimingOffsetSetting()
+{
+  const auto lock = Host::GetSettingsLock();
+  const SettingsInterface* const game_settings = Host::Internal::GetGameSettingsLayer();
+  return game_settings ? game_settings->GetIntValue("ArcadeSystem573", "DigitalAudioOffsetMs", 0) : 0;
+}
+
+void DigitalIOBoard::Initialize(const std::optional<DS2401Serial>& identity, u64 ticks_per_second,
+                                bool timing_offset_supported)
 {
   m_ticks_per_second = std::max<u64>(ticks_per_second, 1);
   m_mpeg_control.Attach(&m_decoder);
@@ -381,6 +392,13 @@ void DigitalIOBoard::Initialize(const std::optional<DS2401Serial>& identity, u64
   }
   m_ram.assign(RAM_SIZE, 0);
   Reset();
+
+  m_timing_offset_supported = timing_offset_supported;
+  m_counter_offset = 0;
+  if (timing_offset_supported)
+    LatchPlayCounterOffset();
+  else if (const s32 milliseconds = ReadTimingOffsetSetting(); milliseconds != 0)
+    WARNING_LOG("[S573DIO] chart timing offset of {} ms ignored: not supported for this game", milliseconds);
 }
 
 void DigitalIOBoard::Reset()
@@ -539,6 +557,7 @@ void DigitalIOBoard::RestartStream(u64 now)
   m_counter_synced = false;
   m_counter_ticks = 0;
   m_counter_updated = now;
+  LatchPlayCounterOffset();
   m_decoder.ResetPlayback();
 }
 
@@ -645,6 +664,19 @@ void DigitalIOBoard::GenerateAudioFrame(s32* left, s32* right, u64 now)
   }
 }
 
+void DigitalIOBoard::LatchPlayCounterOffset()
+{
+  if (!m_timing_offset_supported)
+    return;
+
+  const s32 milliseconds = std::clamp(ReadTimingOffsetSetting(), -500, 500);
+  const s32 offset = milliseconds * static_cast<s32>(Arcade::MAS3507D::OUTPUT_RATE) / 1000;
+  if (offset != m_counter_offset)
+    INFO_LOG("[S573DIO] chart timing offset: {} ms", milliseconds);
+
+  m_counter_offset = offset;
+}
+
 void DigitalIOBoard::UpdatePlayCounter(u64 now)
 {
   // Only the Solo Bass Mix program's counter runs before the decoder's first frame sync.
@@ -719,16 +751,24 @@ u16 DigitalIOBoard::ReadRegister(u32 offset, u64 now)
     case REG_PLAY_COUNTER_HIGH:
       return static_cast<u16>(m_counter_latch >> 16);
     case REG_PLAY_COUNTER_LOW:
-      m_counter_latch = GetPlayCounter(now);
+      m_counter_latch = ApplyPlayCounterOffset(GetPlayCounter(now), m_counter_offset);
       return static_cast<u16>(m_counter_latch);
     case REG_PLAY_COUNTER_DELTA:
     {
       // The time played since the last update; the counter itself keeps its previous value.
       const u64 previous = m_counter_ticks;
       UpdatePlayCounter(now);
-      const u64 delta = m_counter_ticks - previous;
+      const u64 updated = m_counter_ticks;
       m_counter_ticks = previous;
-      return static_cast<u16>(delta * Arcade::MAS3507D::OUTPUT_RATE / m_ticks_per_second);
+      const auto samples = [this](u64 ticks) {
+        return static_cast<u32>(ticks * Arcade::MAS3507D::OUTPUT_RATE / m_ticks_per_second);
+      };
+      if (m_counter_offset == 0)
+        return static_cast<u16>(samples(updated - previous));
+
+      // The difference of the values the counter register reports.
+      return static_cast<u16>(ApplyPlayCounterOffset(samples(updated), m_counter_offset) -
+                              ApplyPlayCounterOffset(samples(previous), m_counter_offset));
     }
     case REG_NETWORK_DATA:
     case REG_NETWORK_OUT_SIZE:
@@ -874,6 +914,7 @@ void DigitalIOBoard::WriteRegister(u32 offset, u16 value, u64 now)
       m_counter_synced = false;
       m_counter_ticks = 0;
       m_counter_updated = now;
+      LatchPlayCounterOffset();
       return;
     case REG_RAM_WRITE_ADDRESS_HIGH:
       m_ram_write_address = (m_ram_write_address & 0x0000ffff) | ((static_cast<u32>(value) << 16) & RAM_ADDRESS_MASK);

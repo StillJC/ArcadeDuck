@@ -81,6 +81,7 @@ Log_SetChannel(QtHost);
 
 #ifdef _WIN32
 #include "common/windows_headers.h"
+#include "win32rawkeyboard.h"
 #endif
 
 static constexpr u32 SETTINGS_VERSION = 3;
@@ -705,7 +706,57 @@ void Host::LoadSettings(SettingsInterface& si, std::unique_lock<std::mutex>& loc
 
 void EmuThread::loadSettings(SettingsInterface& si)
 {
-  //
+#ifdef _WIN32
+  // The caller holds the settings lock, and releasing keys can run handlers that take it, so apply this afterwards.
+  const bool enabled = si.GetBoolValue("InputSources", "RawKeyboard", false);
+  QMetaObject::invokeMethod(this, [this, enabled]() { setRawKeyboardEnabled(enabled); }, Qt::QueuedConnection);
+#endif
+}
+
+#ifdef _WIN32
+
+void EmuThread::setRawKeyboardEnabled(bool enabled)
+{
+  if (enabled == Win32RawKeyboard::IsRunning() || m_shutdown_flag)
+    return;
+
+  if (!enabled)
+  {
+    Win32RawKeyboard::Stop();
+    INFO_LOG("Raw Input keyboard disabled.");
+    return;
+  }
+
+  const bool started = Win32RawKeyboard::Start([](std::uint32_t key_code, bool pressed, bool cancelled) {
+    if (cancelled)
+    {
+      InputManager::CancelKey(InputManager::MakeHostKeyboardKey(key_code));
+      return;
+    }
+
+    // The display widget delivers presses itself while a text field has them.
+    if (pressed && ImGuiManager::WantsTextInput())
+      return;
+
+    InputManager::InvokeEvents(InputManager::MakeHostKeyboardKey(key_code), static_cast<float>(pressed),
+                               GenericInputBinding::Unknown);
+  });
+  if (started)
+    INFO_LOG("Raw Input keyboard enabled.");
+  else
+    ERROR_LOG("Failed to enable the Raw Input keyboard: error {}. Using the normal keyboard.", GetLastError());
+}
+
+#endif
+
+void EmuThread::onDisplayWindowKeyboardFocusChanged(bool focused)
+{
+#ifdef _WIN32
+  if (focused)
+    Win32RawKeyboard::Resync();
+  else
+    Win32RawKeyboard::ReleaseAll();
+#endif
 }
 
 void EmuThread::setInitialState(std::optional<bool> override_fullscreen)
@@ -1059,6 +1110,10 @@ void EmuThread::bootSystem(std::shared_ptr<SystemBootParameters> params)
   Error error;
   if (!System::BootSystem(std::move(*params), &error))
   {
+    // A boot the user cancelled by closing the window is not an error.
+    if (System::IsStartupCancelled())
+      return;
+
     const QString message = IsSaveStateUnsupportedError(error) ?
                               QString::fromUtf8(System::GetSaveStateUnsupportedMessage()) :
                               tr("Failed to boot system: %1").arg(QString::fromStdString(error.GetDescription()));
@@ -1123,6 +1178,13 @@ void EmuThread::onDisplayWindowKeyEvent(int key, bool pressed)
 
   InputManager::InvokeEvents(InputManager::MakeHostKeyboardKey(key), static_cast<float>(pressed),
                              GenericInputBinding::Unknown);
+}
+
+void EmuThread::onDisplayWindowKeyCancelled(int key)
+{
+  DebugAssert(isOnThread());
+
+  InputManager::CancelKey(InputManager::MakeHostKeyboardKey(key));
 }
 
 void EmuThread::onDisplayWindowTextEntered(const QString& text)
@@ -1272,6 +1334,9 @@ void EmuThread::connectDisplaySignals(DisplayWidget* widget)
   connect(widget, &DisplayWidget::windowResizedEvent, this, &EmuThread::onDisplayWindowResized);
   connect(widget, &DisplayWidget::windowRestoredEvent, this, &EmuThread::redrawDisplayWindow);
   connect(widget, &DisplayWidget::windowKeyEvent, this, &EmuThread::onDisplayWindowKeyEvent);
+  connect(widget, &DisplayWidget::windowKeyCancelled, this, &EmuThread::onDisplayWindowKeyCancelled);
+  connect(widget, &DisplayWidget::windowKeyboardFocusChanged, this,
+          &EmuThread::onDisplayWindowKeyboardFocusChanged);
   connect(widget, &DisplayWidget::windowTextEntered, this, &EmuThread::onDisplayWindowTextEntered);
   connect(widget, &DisplayWidget::windowMouseButtonEvent, this, &EmuThread::onDisplayWindowMouseButtonEvent);
   connect(widget, &DisplayWidget::windowMouseWheelEvent, this, &EmuThread::onDisplayWindowMouseWheelEvent);
@@ -1932,6 +1997,9 @@ void EmuThread::run()
     System::ShutdownSystem(false);
 
   destroyBackgroundControllerPollTimer();
+#ifdef _WIN32
+  Win32RawKeyboard::Stop();
+#endif
   System::Internal::CPUThreadShutdown();
 
   // move back to UI thread

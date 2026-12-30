@@ -248,13 +248,13 @@ void Shutdown()
   s_source.reset();
 }
 
-void SetPlayerState(const DiscPlayer::State& state)
+void SetPlayerState(const DiscPlayer::State& state, bool chapter_selected)
 {
   const u64 now = static_cast<u64>(System::GetGlobalTickCounter());
   s_position_ticks = GetPositionTicks();
 
-  // A new chapter starts at its beginning. Stopping also returns to the beginning of the chapter.
-  if (state.chapter != s_chapter)
+  // A selected chapter starts at its beginning. Stopping also returns to the beginning of the chapter.
+  if (chapter_selected || state.chapter != s_chapter)
   {
     s_chapter = state.chapter;
     s_position_ticks = 0;

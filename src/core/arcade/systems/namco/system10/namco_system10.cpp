@@ -2685,7 +2685,9 @@ std::optional<MemNLoadedContent> LoadMemNContent(const char* archive_path, const
     std::array<u8, SHA1Digest::DIGEST_SIZE> chd_sha1;
     if (!CDImage::GetCHDImageSHA1(content.cdrom_path.c_str(), &chd_sha1, error))
       return std::nullopt;
-    if (!StringUtil::EqualNoCase(SHA1Digest::DigestToString(chd_sha1), cdrom->sha1))
+    const std::string chd_sha1_string = SHA1Digest::DigestToString(chd_sha1);
+    if (!StringUtil::EqualNoCase(chd_sha1_string, cdrom->sha1) &&
+        !Arcade::AcceptModifiedGameFile(game, content.cdrom_path, cdrom->sha1, chd_sha1_string))
     {
       Error::SetStringFmt(error, "Namco System 10 CD-ROM CHD '{}' SHA-1 mismatch.", content.cdrom_path);
       return std::nullopt;

@@ -575,6 +575,7 @@ void SPU::CreateOutputStream()
   }
 
   Error error;
+  AudioBackend opened_backend = g_settings.audio_backend;
   s_state.audio_stream =
     AudioStream::CreateStream(g_settings.audio_backend, SAMPLE_RATE, g_settings.audio_stream_parameters,
                               g_settings.audio_driver.c_str(), g_settings.audio_output_device.c_str(), &error);
@@ -586,9 +587,22 @@ void SPU::CreateOutputStream()
                                                         "audio output."),
                                     error.GetDescription()),
                         Host::OSD_WARNING_DURATION);
+    opened_backend = AudioStream::DEFAULT_BACKEND;
     s_state.audio_stream =
       AudioStream::CreateStream(AudioStream::DEFAULT_BACKEND, SAMPLE_RATE, g_settings.audio_stream_parameters, "",
                                 g_settings.audio_output_device.c_str(), &error);
+  }
+  else if (!s_state.audio_stream && g_settings.audio_backend == AudioBackend::ASIO)
+  {
+    // The saved device is an ASIO driver name, so the fallback opens the default device instead.
+    WARNING_LOG("ASIO output is unavailable: {}. Using the default output.", error.GetDescription());
+    Host::AddOSDMessage(fmt::format(TRANSLATE_FS("SPU", "ASIO audio is unavailable: {}. Using the default audio "
+                                                        "output."),
+                                    error.GetDescription()),
+                        Host::OSD_WARNING_DURATION);
+    opened_backend = AudioStream::DEFAULT_BACKEND;
+    s_state.audio_stream = AudioStream::CreateStream(AudioStream::DEFAULT_BACKEND, SAMPLE_RATE,
+                                                     g_settings.audio_stream_parameters, "", "", &error);
   }
   if (!s_state.audio_stream)
   {
@@ -598,7 +612,11 @@ void SPU::CreateOutputStream()
                   error.GetDescription()));
     s_state.audio_stream.reset();
     s_state.audio_stream = AudioStream::CreateNullStream(SAMPLE_RATE, g_settings.audio_stream_parameters.buffer_ms);
+    opened_backend = AudioBackend::Null;
   }
+
+  INFO_LOG("Audio output opened with the '{}' backend (selected: '{}').", AudioStream::GetBackendName(opened_backend),
+           AudioStream::GetBackendName(g_settings.audio_backend));
 
   s_state.audio_stream->SetOutputVolume(System::GetAudioOutputVolume(), System::GetAudioOutputGainDB());
   s_state.audio_stream->SetNominalRate(System::GetAudioNominalRate());

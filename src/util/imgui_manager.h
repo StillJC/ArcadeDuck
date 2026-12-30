@@ -114,6 +114,9 @@ bool ProcessPointerAxisEvent(InputBindingKey key, float value);
 /// Returns true if ImGui intercepted the event, and regular handlers should not execute.
 bool ProcessHostKeyEvent(InputBindingKey key, float value);
 
+/// Forgets a held key without the overlay seeing it released, for a key lost with the focus.
+void CancelHostKeyEvent(InputBindingKey key);
+
 /// Called on the CPU thread when any input event fires. Allows imgui to take over controller navigation.
 bool ProcessGenericInputEvent(GenericInputBinding key, float value);
 

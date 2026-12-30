@@ -7,8 +7,12 @@
 #include "advancedsettingswidget.h"
 #include "core/gpu_types.h"
 #include "mainwindow.h"
+#include "qtutils.h"
 #include "settingswindow.h"
 #include "settingwidgetbinder.h"
+
+#include <QtWidgets/QMessageBox>
+#include <QtWidgets/QPushButton>
 
 static QCheckBox* addBooleanTweakOption(SettingsWindow* dialog, QTableWidget* table, QString name, std::string section,
                                         std::string key, bool default_value)
@@ -144,6 +148,32 @@ AdvancedSettingsWidget::AdvancedSettingsWidget(SettingsWindow* dialog, QWidget* 
 
   addTweakOptions();
 
+  // Game properties only carry the modified game files override.
+  if (dialog->isPerGameSettings())
+  {
+    m_ui.groupBox_4->hide();
+    m_ui.showDebugMenu->hide();
+    m_ui.groupBox_3->hide();
+    m_ui.verticalLayout_4->addStretch(1);
+  }
+
+  // Bound by hand so that enabling it can be refused at the warning.
+  m_ui.allowModifiedGameFiles->setTristate(dialog->isPerGameSettings());
+  if (const std::optional<bool> allowed = dialog->getBoolValue(
+        "ArcadeMachine", "AllowModifiedGameFiles",
+        dialog->isPerGameSettings() ? std::nullopt : std::optional<bool>(false));
+      allowed.has_value())
+  {
+    m_allow_modified_game_files_state = allowed.value() ? Qt::Checked : Qt::Unchecked;
+  }
+  else
+  {
+    m_allow_modified_game_files_state = Qt::PartiallyChecked;
+  }
+  m_ui.allowModifiedGameFiles->setCheckState(m_allow_modified_game_files_state);
+  connect(m_ui.allowModifiedGameFiles, &QCheckBox::checkStateChanged, this,
+          &AdvancedSettingsWidget::onAllowModifiedGameFilesStateChanged);
+
   dialog->registerWidgetHelp(
     m_ui.logLevel, tr("Log Level"), tr("Information"),
     tr("Sets normal log verbosity. Developer, Debug, and Trace output require Detailed Debug Logging."));
@@ -160,6 +190,11 @@ AdvancedSettingsWidget::AdvancedSettingsWidget(SettingsWindow* dialog, QWidget* 
                              tr("Logs messages to arcadeduck.log in the user directory."));
   dialog->registerWidgetHelp(m_ui.showDebugMenu, tr("Show Debug Menu"), tr("Unchecked"),
                              tr("Shows a debug menu bar with additional statistics and quick settings."));
+  dialog->registerWidgetHelp(
+    m_ui.allowModifiedGameFiles, tr("Allow Modified Game Files"), tr("Unchecked"),
+    tr("Allows arcade games to run ROM and CHD files whose checksums do not match the original game data, such as "
+       "translations and other modifications. Missing, incomplete, incorrectly sized or corrupted files are still "
+       "rejected, and BIOS and hardware firmware are always verified. Modified game files are not supported."));
 }
 
 AdvancedSettingsWidget::~AdvancedSettingsWidget() = default;
@@ -168,6 +203,41 @@ void AdvancedSettingsWidget::onShowDebugOptionsStateChanged()
 {
   const bool enabled = QtHost::ShouldShowDebugOptions();
   emit onShowDebugOptionsChanged(enabled);
+}
+
+void AdvancedSettingsWidget::onAllowModifiedGameFilesStateChanged(Qt::CheckState state)
+{
+  if (state == Qt::Checked && !confirmAllowModifiedGameFiles())
+  {
+    QSignalBlocker blocker(m_ui.allowModifiedGameFiles);
+    m_ui.allowModifiedGameFiles->setCheckState(m_allow_modified_game_files_state);
+    return;
+  }
+
+  m_allow_modified_game_files_state = state;
+  m_dialog->setBoolSettingValue("ArcadeMachine", "AllowModifiedGameFiles",
+                                (state == Qt::PartiallyChecked) ? std::nullopt :
+                                                                  std::optional<bool>(state == Qt::Checked));
+}
+
+bool AdvancedSettingsWidget::confirmAllowModifiedGameFiles()
+{
+  QMessageBox msgbox(QMessageBox::Warning, tr("Unsupported Game Files"),
+                     tr("Enabling this option allows ArcadeDuck to run modified ROM and CHD files that do not match "
+                        "the original game data.\n\nModified game files may cause unexpected behavior, crashes, or "
+                        "other compatibility issues.\n\nBug reports involving modified game files will not be "
+                        "accepted. All reported issues must be reproducible using original, unmodified game files "
+                        "with this option disabled."),
+                     QMessageBox::NoButton, QtUtils::GetRootWidget(this));
+  QCheckBox* const acknowledge = new QCheckBox(tr("I understand and accept these conditions."), &msgbox);
+  msgbox.setCheckBox(acknowledge);
+  msgbox.addButton(QMessageBox::Cancel);
+  QPushButton* const enable_button = msgbox.addButton(tr("Enable Anyway"), QMessageBox::AcceptRole);
+  enable_button->setEnabled(false);
+  msgbox.setDefaultButton(QMessageBox::Cancel);
+  connect(acknowledge, &QCheckBox::toggled, enable_button, &QPushButton::setEnabled);
+  msgbox.exec();
+  return msgbox.clickedButton() == enable_button && acknowledge->isChecked();
 }
 
 void AdvancedSettingsWidget::addTweakOptions()

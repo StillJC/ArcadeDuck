@@ -3,6 +3,7 @@
 
 #include "core/arcade/systems/konami/twinkle/konami_twinkle_sound.h"
 
+#include "core/arcade/arcade_output.h"
 #include "core/arcade/devices/audio/m65851.h"
 #include "core/arcade/devices/audio/rf5c400.h"
 #include "core/arcade/systems/konami/twinkle/konami_twinkle_ata.h"
@@ -75,6 +76,11 @@ constexpr s32 IRQ1_PERIOD_CYCLES = 1 << 18;
 
 constexpr TickCount SCHEDULER_INTERVAL_TICKS = System::MASTER_CLOCK / 1000;
 
+// The board's status LEDs, active low, named as in MAME's twinkle.cpp. The upper byte is ignored.
+constexpr std::array<const char*, 8> LED_NAMES = {"spu_led0", "spu_led1", "spu_led2", "spu_led3",
+                                                  "spu_led4", "spu_led5", "spu_led6", "spu_led7"};
+constexpr u8 LEDS_OFF = 0xFF;
+
 std::array<u8, ROM_SIZE> s_rom = {};
 std::array<u8, RAM_SIZE> s_ram = {};
 std::array<u8, DPRAM_SIZE> s_dpram = {};
@@ -97,6 +103,8 @@ bool s_executing = false;
 u64 s_cycle_fraction = 0;
 s64 s_cycle_balance = 0;
 s32 s_irq1_countdown = IRQ1_PERIOD_CYCLES;
+u8 s_leds = LEDS_OFF;
+bool s_leds_published = false;
 
 u32 ReadByte(u32 address);
 u32 ReadWord(u32 address);
@@ -158,6 +166,23 @@ u32 ReadDPRAM68k(u32 index)
 void WriteDPRAM68k(u32 index, u32 value)
 {
   s_dpram[index] = static_cast<u8>(value);
+}
+
+void PublishLEDs()
+{
+  for (size_t bit = 0; bit < LED_NAMES.size(); bit++)
+    Arcade::Output::SetValue(LED_NAMES[bit], static_cast<s32>((~s_leds >> bit) & 1), "Konami Twinkle");
+  s_leds_published = true;
+}
+
+void WriteLEDs(u32 value)
+{
+  const u8 leds = static_cast<u8>(value);
+  if (leds == s_leds && s_leds_published)
+    return;
+
+  s_leds = leds;
+  PublishLEDs();
 }
 
 void WriteControl(u32 value)
@@ -283,7 +308,7 @@ void WriteWord(u32 address, u32 value)
   switch (address)
   {
     case LED_ADDRESS:
-      // The board's status LEDs are not emulated.
+      WriteLEDs(value);
       return;
 
     case CONTROL_ADDRESS:
@@ -429,6 +454,8 @@ void Reset()
   s_cycle_fraction = 0;
   s_cycle_balance = 0;
   s_irq1_countdown = IRQ1_PERIOD_CYCLES;
+  s_leds = LEDS_OFF;
+  s_leds_published = false;
 
   KonamiTwinkleATA::Reset();
   m68k_set_irq(0);
@@ -534,6 +561,10 @@ bool DoState(StateWrapper& sw)
   sw.Do(&s_cycle_fraction);
   sw.Do(&s_cycle_balance);
   sw.Do(&s_irq1_countdown);
+  if (sw.GetVersion() >= 78)
+    sw.Do(&s_leds);
+  else if (sw.IsReading())
+    s_leds = LEDS_OFF;
 
   bool event_active = s_timing_event->IsActive();
   sw.Do(&event_active);
@@ -557,6 +588,7 @@ bool DoState(StateWrapper& sw)
     }
 
     s_timing_event->Schedule(SCHEDULER_INTERVAL_TICKS);
+    PublishLEDs();
   }
   return !sw.HasError();
 }

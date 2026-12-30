@@ -43,6 +43,8 @@ Q_SIGNALS:
   void windowResizedEvent(int width, int height, float scale);
   void windowRestoredEvent();
   void windowKeyEvent(int key_code, bool pressed);
+  void windowKeyCancelled(int key_code);
+  void windowKeyboardFocusChanged(bool focused);
   void windowTextEntered(const QString& text);
   void windowMouseButtonEvent(int button, bool pressed);
   void windowMouseWheelEvent(const QPoint& angle_delta);
@@ -56,6 +58,8 @@ protected:
 
 private:
   bool isActuallyFullscreen() const;
+  void cancelHeldKeys();
+  void setRawKeyboardFocus(bool focused);
   void updateCenterPos();
   void updatePointerAbsoluteDisplayRect();
   void requestWindowedPointerResync();
@@ -74,6 +78,8 @@ private:
 #endif
 
   std::vector<u32> m_keys_pressed_with_modifiers;
+  // Keys whose presses this widget passed on and has not seen released: cancelled if the focus is lost.
+  std::vector<u32> m_keys_forwarded;
 
   u32 m_last_window_width = 0;
   u32 m_last_window_height = 0;
