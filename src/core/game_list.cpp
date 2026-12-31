@@ -702,6 +702,17 @@ GameList::EntryList GameList::GetTreeCloneEntries()
       if (!Arcade::CanResolveGameROMs(parent.path, *clone, Arcade::Database::ROMArchiveSearchScope::SameDirectory))
         continue;
 
+      const bool media_available = std::all_of(
+        clone->media.begin(), clone->media.end(), [&parent, clone](const Arcade::Database::MediaDefinition& media) {
+          if (!media.required || !media.companion)
+            return true;
+
+          const std::string path = Arcade::Database::GetCompanionMediaPath(parent.path, *clone, media);
+          return FileSystem::FileExists(path.c_str());
+        });
+      if (!media_available)
+        continue;
+
       Entry entry;
       entry.path = parent.path;
       entry.file_size = -1;
