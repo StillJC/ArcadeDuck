@@ -26,6 +26,14 @@ ControllerGlobalSettingsWidget::ControllerGlobalSettingsWidget(QWidget* parent, 
           &ControllerGlobalSettingsWidget::updateSDLOptionsEnabled);
   connect(m_ui.ledSettings, &QToolButton::clicked, this, &ControllerGlobalSettingsWidget::ledSettingsClicked);
 
+#ifdef _WIN32
+  SettingWidgetBinder::BindWidgetToBoolSetting(sif, m_ui.enableRawKeyboard, "InputSources", "RawKeyboard", false);
+#else
+  m_ui.mainLayout->removeWidget(m_ui.keyboardGroup);
+  delete m_ui.keyboardGroup;
+  m_ui.keyboardGroup = nullptr;
+#endif
+
 #ifdef __APPLE__
   SettingWidgetBinder::BindWidgetToBoolSetting(sif, m_ui.enableSDLIOKitDriver, "InputSources", "SDLIOKitDriver", true);
   SettingWidgetBinder::BindWidgetToBoolSetting(sif, m_ui.enableSDLMFIDriver, "InputSources", "SDLMFIDriver", true);

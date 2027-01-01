@@ -167,6 +167,8 @@ if(WIN32)
   target_sources(arcadeduck-qt PRIVATE
     arcadeduck-qt.rc
     vcruntimecheck.cpp
+    win32rawkeyboard.cpp
+    win32rawkeyboard.h
   )
 
   # We want a Windows subsystem application not console.

@@ -310,6 +310,14 @@ std::pair<float, float> UpdateRawPointerVirtualPosition(u32 index, float delta_x
 /// Returns true if anything was bound to this key, otherwise false.
 bool InvokeEvents(InputBindingKey key, float value, GenericInputBinding generic_key = GenericInputBinding::Unknown);
 
+/// Value given to button handlers when a key is taken away, not let go: the focus or its input source was lost.
+/// Actions which run on release must ignore it; actions which last while held must stop.
+inline constexpr s32 BUTTON_CANCELLED = -2;
+
+/// Releases the bindings of a held key with BUTTON_CANCELLED. The event hook does not see it, and the overlay forgets
+/// the key without seeing a release.
+void CancelKey(InputBindingKey key);
+
 /// Clears internal state for any binds with a matching source/index.
 void ClearBindStateFromSource(InputBindingKey key);
 

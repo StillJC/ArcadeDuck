@@ -1173,6 +1173,28 @@ bool ImGuiManager::ProcessHostKeyEvent(InputBindingKey key, float value)
   return s_imgui_wants_keyboard.load(std::memory_order_acquire);
 }
 
+void ImGuiManager::CancelHostKeyEvent(InputBindingKey key)
+{
+  decltype(s_imgui_key_map)::iterator iter;
+  ImGuiContext* const context = ImGui::GetCurrentContext();
+  if (!context || (iter = s_imgui_key_map.find(key.data)) == s_imgui_key_map.end())
+    return;
+
+  // Drop events still waiting for the key, then clear it directly: a release event would trigger whatever acts on
+  // release, such as closing a popup with Escape.
+  ImVector<ImGuiInputEvent>& queue = context->InputEventsQueue;
+  for (int i = queue.Size - 1; i >= 0; i--)
+  {
+    if (queue[i].Type == ImGuiInputEventType_Key && queue[i].Key.Key == iter->second)
+      queue.erase(queue.begin() + i);
+  }
+
+  ImGuiKeyData* const data = ImGui::GetKeyData(iter->second);
+  data->Down = false;
+  data->DownDuration = -1.0f;
+  data->DownDurationPrev = -1.0f;
+}
+
 bool ImGuiManager::ProcessGenericInputEvent(GenericInputBinding key, float value)
 {
   static constexpr ImGuiKey key_map[] = {

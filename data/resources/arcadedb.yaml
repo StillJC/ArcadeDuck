@@ -1652,10 +1652,10 @@ controlLayouts:
       - { key: "Down", displayName: "Down", kind: "button" }
       - { key: "Left", displayName: "Left", kind: "button" }
       - { key: "Right", displayName: "Right", kind: "button" }
-      - { key: "Button1", displayName: "Button 1 — Wrestling Action Not Yet Assigned", kind: "button" }
-      - { key: "Button2", displayName: "Button 2 — Wrestling Action Not Yet Assigned", kind: "button" }
-      - { key: "Button3", displayName: "Button 3 — Wrestling Action Not Yet Assigned", kind: "button" }
-      - { key: "Button4", displayName: "Button 4 — Wrestling Action Not Yet Assigned", kind: "button" }
+      - { key: "Button1", displayName: "Button 1 — Submission Hold", kind: "button" }
+      - { key: "Button2", displayName: "Button 2 — Power Move", kind: "button" }
+      - { key: "Button3", displayName: "Button 3 — Strike", kind: "button" }
+      - { key: "Button4", displayName: "Button 4 — Action / Run / Whip", kind: "button" }
       - { key: "Button5", displayName: "Button 5 — Wrestling Action Not Yet Assigned", kind: "button" }
       - { key: "Button6", displayName: "Button 6 — Wrestling Action Not Yet Assigned", kind: "button" }
 

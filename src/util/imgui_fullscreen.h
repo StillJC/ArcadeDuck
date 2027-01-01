@@ -1,5 +1,7 @@
 // SPDX-FileCopyrightText: 2019-2024 Connor McLaughlin <stenzek@gmail.com>
-// SPDX-License-Identifier: (GPL-3.0 OR PolyForm-Strict-1.0.0)
+// SPDX-FileCopyrightText: 2026 StillJC
+// SPDX-License-Identifier: GPL-3.0-only
+// Modified for ArcadeDuck by StillJC, 2026.
 
 #pragma once
 
@@ -312,6 +314,8 @@ void OpenInfoMessageDialog(std::string title, std::string message, InfoMessageDi
 void OpenMessageDialog(std::string title, std::string message, MessageDialogCallback callback,
                        std::string first_button_text, std::string second_button_text, std::string third_button_text);
 void CloseMessageDialog();
+/// Omits the cancel hint from the open message dialog, for one that neither Escape nor gamepad cancel closes.
+void HideMessageDialogCancelHint();
 
 float GetNotificationVerticalPosition();
 float GetNotificationVerticalDirection();
@@ -331,6 +335,7 @@ void ClearToast();
 void GetChoiceDialogHelpText(SmallStringBase& dest);
 void GetFileSelectorHelpText(SmallStringBase& dest);
 void GetInputDialogHelpText(SmallStringBase& dest);
+void GetButtonDialogHelpText(SmallStringBase& dest);
 } // namespace ImGuiFullscreen
 
 // Host UI triggers from Big Picture mode.

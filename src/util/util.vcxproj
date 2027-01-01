@@ -6,6 +6,8 @@
     <ClInclude Include="image.h" />
     <ClInclude Include="imgui_animated.h" />
     <ClInclude Include="audio_stream.h" />
+    <ClInclude Include="asio_audio_format.h" />
+    <ClInclude Include="asio_driver.h" />
     <ClInclude Include="cd_image.h" />
     <ClInclude Include="cd_image_hasher.h" />
     <ClInclude Include="cue_parser.h" />
@@ -186,6 +188,8 @@
     <ClCompile Include="postprocessing_shader_glsl.cpp" />
     <ClCompile Include="sdl_audio_stream.cpp" />
     <ClCompile Include="wasapi_exclusive_audio_stream.cpp" />
+    <ClCompile Include="asio_audio_stream.cpp" />
+    <ClCompile Include="asio_driver.cpp" />
     <ClCompile Include="sdl_input_source.cpp" />
     <ClCompile Include="shadergen.cpp" />
     <ClCompile Include="page_fault_handler.cpp" />
@@ -255,7 +259,7 @@
   <Import Project="util.props" />
   <ItemDefinitionGroup>
     <ClCompile>
-      <AdditionalIncludeDirectories>%(AdditionalIncludeDirectories);$(SolutionDir)dep\reshadefx\include</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>%(AdditionalIncludeDirectories);$(SolutionDir)dep\reshadefx\include;$(SolutionDir)dep\asio</AdditionalIncludeDirectories>
       <ObjectFileName>$(IntDir)/%(RelativeDir)/</ObjectFileName>
       <PrecompiledHeader>Use</PrecompiledHeader>
       <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>

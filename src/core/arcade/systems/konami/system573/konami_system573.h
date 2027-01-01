@@ -137,6 +137,8 @@ struct SetPeripherals
 {
   // MAME input profile of the cabinet wiring (database "inputProfile").
   std::string input_profile;
+  // Whether the set's chart follows the DigitalAudioOffsetMs calibration.
+  bool chart_timing_offset = false;
   std::vector<SubBoardContent> sub_boards;
   // Link kits fit a security plate to the memory card reader (database "readerSecurityPlate").
   bool reader_security_plate = false;
@@ -343,6 +345,9 @@ void ApplyAmplifierEnable(s32* left, s32* right);
 // same names. Ejecting stores the card's writes first and keeps the card when they cannot be stored. These run on the
 // CPU thread and report their outcome on screen.
 [[nodiscard]] bool GameHasMemoryCardReader(const Arcade::Database::GameDefinition& game);
+
+// Sets whose chart the DigitalAudioOffsetMs calibration moves. All others read the play counter unshifted.
+[[nodiscard]] bool GameSupportsChartTimingOffset(const Arcade::Database::GameDefinition& game);
 [[nodiscard]] bool HasMemoryCardReader();
 // The file of the card in a port, if one is inserted.
 [[nodiscard]] std::optional<std::string> GetInsertedMemoryCard(u32 slot);

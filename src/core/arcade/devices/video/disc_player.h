@@ -20,7 +20,18 @@ struct State
   bool powered = false;
   u32 chapter = 0; // 0 until a chapter has been selected
   Transport transport = Transport::Stopped;
+
+  // Accepted chapter selections. Selecting the current chapter restarts it without changing anything else, so compare
+  // this across a command. Not saved.
+  u32 chapter_selections = 0;
 };
+
+// Whether a command changed anything the picture follows.
+inline bool HasChanged(const State& before, const State& after)
+{
+  return (before.powered != after.powered || before.chapter != after.chapter || before.transport != after.transport ||
+          before.chapter_selections != after.chapter_selections);
+}
 
 // Shared by the player devices' save states. Returns false for a transport value that does not exist.
 template<typename Wrapper>
@@ -55,6 +66,7 @@ inline bool SeekChapter(State& state, u32 chapter, u32 max_chapter)
 
   // A chapter selected while stopped starts playing. A paused player stays paused.
   state.chapter = chapter;
+  state.chapter_selections++;
   if (state.transport == Transport::Stopped)
     state.transport = Transport::Playing;
   return true;

@@ -3,8 +3,10 @@
 
 #include "core/arcade/systems/konami/twinkle/konami_twinkle.h"
 
+#include "core/arcade/arcade_bemanitools.h"
 #include "core/arcade/arcade_database.h"
 #include "core/arcade/arcade_input.h"
+#include "core/arcade/arcade_output.h"
 #include "core/arcade/arcade_rom_loader.h"
 #include "core/arcade/systems/konami/twinkle/konami_twinkle_link.h"
 #include "core/arcade/systems/konami/twinkle/konami_twinkle_rtc.h"
@@ -35,6 +37,7 @@
 #include <array>
 #include <cmath>
 #include <cstring>
+#include <span>
 
 Log_SetChannel(KonamiTwinkle);
 
@@ -88,6 +91,55 @@ constexpr u32 IN6_COIN = 0x4000;
 constexpr u32 KEYS_PER_PLAYER = 7;
 constexpr u32 OPEN_BUS = UINT32_C(0xFFFFFFFF);
 
+// Cabinet outputs behind the I/O port, written at CABINET_IO_OFFSET after the index. All are active low.
+constexpr u32 CABINET_IO_INDEX_PANEL_LAMPS = 0x37;
+constexpr u32 CABINET_IO_INDEX_DISPLAY_FIRST = 0x3F; // Nine characters, one every 8 indices
+constexpr u32 CABINET_IO_INDEX_SPOTLIGHTS = 0x87;
+constexpr u32 CABINET_IO_INDEX_NEON = 0x8F;
+constexpr u32 DISPLAY_CHARACTERS = 9;
+
+// The cabinet's 16-segment display decodes 7-bit ASCII. Segment masks use MAME's twinkle.cpp layout (A1 0x0001,
+// A2 0x0002, B 0x0004, C 0x0008, D1 0x0010, D2 0x0020, E 0x0040, F 0x0080, G1 0x0100, G2 0x0200, I 0x0400, L 0x0800,
+// M 0x1000, H 0x2000, J 0x4000, K 0x8000) and its character table, which leaves characters it has not seen blank.
+constexpr std::array<u16, 128> DISPLAY_SEGMENTS = {{
+  0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000,
+  0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000,
+  0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x4422, 0x0404, 0x0000, 0x0000, 0x0000, 0xF03B,
+  0x0000, 0xC000, 0x3000, 0xFF00, 0x0000, 0x0000, 0x0300, 0x0000, 0x5000, 0x50FF, 0x000C, 0x0377, 0x033F,
+  0x038C, 0x03BB, 0x03FB, 0x008F, 0x03FF, 0x03BF, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x4023, 0x0000,
+  0x03CF, 0xC1F3, 0x00F3, 0x037C, 0x03F3, 0x03C3, 0x02FB, 0x03CC, 0x0C33, 0x0C23, 0xC1C0, 0x00F0, 0x60CC,
+  0xA0CC, 0x00FF, 0x03C7, 0x80FF, 0x83C7, 0x03BB, 0x0C03, 0x00FC, 0x50C0, 0x90CC, 0xF000, 0x6800, 0x5033,
+  0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0xFFFF,
+  0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0020, 0x0000, 0x0000, 0x0000, 0x4000, 0x0000, 0x0000, 0x0000,
+  0x1000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000,
+}};
+
+// Output names follow MAME's twinkle.cpp, listed in register bit order.
+constexpr std::array<const char*, 5> PANEL_LAMP_NAMES = {"1p", "2p", "vefx", "effect", "credit"};
+constexpr std::array<const char*, 8> SPOTLIGHT_NAMES = {"spotlight3", "spotlight2", "spotlight1", "spotlight0",
+                                                        "spotlight4", "spotlight5", "spotlight6", "spotlight7"};
+constexpr std::array<const char*, 3> NEON_NAMES = {"neonlamp", "unknown1", "unknown2"};
+constexpr std::array<const char*, 9> MAIN_LED_NAMES = {"main_led0", "main_led1", "main_led2", "main_led3", "main_led4",
+                                                       "main_led5", "main_led6", "main_led7", "main_led8"};
+constexpr std::array<const char*, 16> KEY_LED_NAMES = {"key1-1", "key1-2", "key1-3",   "key1-4",  "key1-5", "key1-6",
+                                                       "key1-7", "key2-1", "key2-2",   "key2-3",  "key2-4", "key2-5",
+                                                       "key2-6", "key2-7", "unknown3", "unknown4"};
+constexpr std::array<const char*, DISPLAY_CHARACTERS> DISPLAY_NAMES = {"led0", "led1", "led2", "led3", "led4",
+                                                                       "led5", "led6", "led7", "led8"};
+constexpr const char* OUTPUT_SOURCE = "Konami Twinkle";
+
+// Output latches as last written. The power-on values are all lamps off and a blank display; nothing is published
+// until the game writes a latch.
+struct CabinetOutputs
+{
+  u8 panel_lamps = 0xFF;
+  u8 spotlights = 0xFF;
+  u8 neon = 0xFF;
+  std::array<u8, DISPLAY_CHARACTERS> display = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+  u16 main_leds = 0xFFFF; // EXP1 0x1F230000, bits 0-8, active low
+  u16 key_leds = 0x0000;  // EXP1 0x1F250000, active high
+};
+
 // Hardware that is not emulated yet. Each is reported on first access so the next one to add is visible.
 struct Region
 {
@@ -108,6 +160,25 @@ std::array<u32, 2> s_turntable_origin = {};
 std::array<bool, 2> s_turntable_origin_set = {};
 bool s_external_video_enabled = false;
 std::array<bool, UNIMPLEMENTED_REGIONS.size()> s_region_reported = {};
+CabinetOutputs s_outputs;
+u32 s_outputs_published = 0; // Latches published since the last reset or state load, one bit each
+
+enum : u32
+{
+  PUBLISHED_PANEL_LAMPS = 1u << 0,
+  PUBLISHED_SPOTLIGHTS = 1u << 1,
+  PUBLISHED_NEON = 1u << 2,
+  PUBLISHED_MAIN_LEDS = 1u << 3,
+  PUBLISHED_KEY_LEDS = 1u << 4,
+  PUBLISHED_DISPLAY = 1u << 5, // Shifted left by the character index
+  PUBLISHED_ALL = (PUBLISHED_DISPLAY << DISPLAY_CHARACTERS) - 1,
+};
+
+// Host cabinet I/O through a Bemanitools iidxio library. These are host settings, not machine state.
+bool s_cabinet_io = false;
+bool s_cabinet_lights = false;
+bool s_cabinet_display = false;
+bool s_cabinet_standard_inputs = false;
 
 bool InRange(u32 offset, u32 base, u32 size)
 {
@@ -141,20 +212,23 @@ bool LoadSetROM(const char* archive_path, const Arcade::Database::GameDefinition
     add_path(Arcade::Database::GetIndexedArchivePath(firmware->archive_name));
   }
 
-  return Arcade::LoadROMFromArchives(archive_paths, rom, data, error);
+  return Arcade::LoadGameROM(archive_paths, game, rom, data, error);
 }
 
-// Write-only ports whose effects (watchdog, lamps, video DAC and mixer) are not emulated.
+// Write-only ports whose effects (watchdog, video DAC and mixer) are not emulated.
 bool IsWriteOnlyPort(u32 offset)
 {
-  return offset == WATCHDOG_OFFSET || offset == LED_CONTROL_OFFSET || offset == KEY_LED_OFFSET ||
-         offset == VIDEO_SERIAL_OFFSET || InRange(offset, VIDEO_MIXER_OFFSET, VIDEO_MIXER_SIZE) ||
-         InRange(offset, NCR_TRANSFER_COUNT_ALIAS_OFFSET, 4);
+  return offset == WATCHDOG_OFFSET || offset == VIDEO_SERIAL_OFFSET ||
+         InRange(offset, VIDEO_MIXER_OFFSET, VIDEO_MIXER_SIZE) || InRange(offset, NCR_TRANSFER_COUNT_ALIAS_OFFSET, 4);
 }
 
-// The turntables are free-running 8-bit counters. The game differences consecutive samples once per frame.
+// The turntables are free-running 8-bit counters. The game differences consecutive samples once per frame, so the
+// cabinet's absolute positions are read as they are.
 u32 ReadTurntable(u32 player)
 {
+  if (s_cabinet_io)
+    return Arcade::Bemanitools::GetIIDXInputs().turntables[player];
+
   const u32 counter = ArcadeInput::GetRotaryCounter(player);
   if (!s_turntable_origin_set[player])
   {
@@ -167,6 +241,9 @@ u32 ReadTurntable(u32 player)
 // The effect panel sliders read as 4-bit values, two to a byte. They start at the top, the panel's idle reading.
 u32 ReadKnob(u32 knob)
 {
+  if (s_cabinet_io)
+    return Arcade::Bemanitools::GetIIDXInputs().sliders[knob];
+
   constexpr std::array<const char*, 5> KNOB_KEYS = {"VolumeKnob1", "VolumeKnob2", "VolumeKnob3", "VolumeKnob4",
                                                     "VolumeKnob5"};
   const float value = std::clamp(ArcadeInput::GetAnalogValue(0, KNOB_KEYS[knob]), 0.0f, 1.0f);
@@ -195,14 +272,24 @@ u32 ReadCabinetInput()
       return value;
   }
 
-  if (ArcadeInput::IsDigitalPressed(0, "Start"))
-    value &= ~0x01u;
-  if (ArcadeInput::IsDigitalPressed(1, "Start"))
-    value &= ~0x02u;
-  if (ArcadeInput::IsDigitalPressed(0, "VEFX"))
-    value &= ~0x04u;
-  if (ArcadeInput::IsDigitalPressed(0, "Effect"))
-    value &= ~0x08u;
+  // iidxio's panel bits match bits 0-3, and its Test and Service bits match bits 4-5.
+  if (s_cabinet_io)
+  {
+    const Arcade::Bemanitools::IIDXInputs cabinet = Arcade::Bemanitools::GetIIDXInputs();
+    value &= ~(static_cast<u32>(cabinet.panel & 0x0F) | (static_cast<u32>(cabinet.sys & 0x03) << 4));
+  }
+
+  if (!s_cabinet_io || s_cabinet_standard_inputs)
+  {
+    if (ArcadeInput::IsDigitalPressed(0, "Start"))
+      value &= ~0x01u;
+    if (ArcadeInput::IsDigitalPressed(1, "Start"))
+      value &= ~0x02u;
+    if (ArcadeInput::IsDigitalPressed(0, "VEFX"))
+      value &= ~0x04u;
+    if (ArcadeInput::IsDigitalPressed(0, "Effect"))
+      value &= ~0x08u;
+  }
   if (ArcadeInput::IsOperatorPressed("Test"))
     value &= ~0x10u;
   if (ArcadeInput::IsOperatorPressed("Service"))
@@ -217,6 +304,18 @@ u32 ReadIN6()
     "Button1", "Button2", "Button3", "Button4", "Button5", "Button6", "Button7"};
 
   u32 value = IN6_IDLE_INPUT;
+
+  // iidxio's 14 key bits are laid out as bits 0-13.
+  if (s_cabinet_io)
+  {
+    const Arcade::Bemanitools::IIDXInputs cabinet = Arcade::Bemanitools::GetIIDXInputs();
+    value &= ~static_cast<u32>(cabinet.keys & 0x3FFF);
+    if (cabinet.sys & 0x04)
+      value &= ~IN6_COIN;
+    if (!s_cabinet_standard_inputs)
+      return value;
+  }
+
   for (u32 player = 0; player < 2; player++)
   {
     for (u32 key = 0; key < KEYS_PER_PLAYER; key++)
@@ -229,6 +328,109 @@ u32 ReadIN6()
   if (ArcadeInput::IsDigitalPressed(0, "Coin") || ArcadeInput::IsDigitalPressed(1, "Coin"))
     value &= ~IN6_COIN;
   return value;
+}
+
+void PublishBits(std::span<const char* const> names, u32 active)
+{
+  for (size_t bit = 0; bit < names.size(); bit++)
+    Arcade::Output::SetValue(names[bit], static_cast<s32>((active >> bit) & 1), OUTPUT_SOURCE);
+}
+
+char GetDisplayCharacter(u32 index)
+{
+  return static_cast<char>((s_outputs.display[index] ^ 0xFF) & 0x7F);
+}
+
+void PublishDisplayCharacter(u32 index)
+{
+  Arcade::Output::SetValue(DISPLAY_NAMES[index], DISPLAY_SEGMENTS[static_cast<u8>(GetDisplayCharacter(index))],
+                           OUTPUT_SOURCE);
+}
+
+// The cabinet I/O library receives the same latches in iidxio's layout. The spotlight latch is passed through in bit
+// order, as the Bemanitools MAME plugin does; a BIO2 cabinet lights the spotlights in the same order as under MAME.
+void UpdateCabinetIOOutputs()
+{
+  if (!s_cabinet_io)
+    return;
+
+  Arcade::Bemanitools::IIDXOutputs outputs;
+  if (s_cabinet_lights)
+  {
+    outputs.deck_lights = s_outputs.key_leds & 0x3FFF;
+    outputs.panel_lights = static_cast<u8>(~s_outputs.panel_lamps & 0x0F);
+    outputs.top_lamps = static_cast<u8>(~s_outputs.spotlights);
+    outputs.top_neons = (s_outputs.neon & 0x01) == 0;
+  }
+  if (s_cabinet_display)
+  {
+    for (u32 i = 0; i < DISPLAY_CHARACTERS; i++)
+      outputs.text[i] = GetDisplayCharacter(i);
+  }
+  Arcade::Bemanitools::SetIIDXOutputs(outputs);
+}
+
+void PublishAllOutputs()
+{
+  PublishBits(PANEL_LAMP_NAMES, ~static_cast<u32>(s_outputs.panel_lamps));
+  PublishBits(SPOTLIGHT_NAMES, ~static_cast<u32>(s_outputs.spotlights));
+  PublishBits(NEON_NAMES, ~static_cast<u32>(s_outputs.neon));
+  PublishBits(MAIN_LED_NAMES, ~static_cast<u32>(s_outputs.main_leds));
+  PublishBits(KEY_LED_NAMES, s_outputs.key_leds);
+  for (u32 i = 0; i < DISPLAY_CHARACTERS; i++)
+    PublishDisplayCharacter(i);
+  s_outputs_published = PUBLISHED_ALL;
+  UpdateCabinetIOOutputs();
+}
+
+// Returns true when the latch has to be published: its value changed, or it has not been published yet.
+template<typename T>
+bool UpdateLatch(T& latch, T value, u32 published_bit)
+{
+  if (latch == value && (s_outputs_published & published_bit))
+    return false;
+
+  latch = value;
+  s_outputs_published |= published_bit;
+  return true;
+}
+
+void WriteCabinetOutput(u32 index, u8 data)
+{
+  if (index == CABINET_IO_INDEX_PANEL_LAMPS)
+  {
+    if (UpdateLatch(s_outputs.panel_lamps, data, PUBLISHED_PANEL_LAMPS))
+    {
+      PublishBits(PANEL_LAMP_NAMES, ~static_cast<u32>(data));
+      UpdateCabinetIOOutputs();
+    }
+  }
+  else if (index == CABINET_IO_INDEX_SPOTLIGHTS)
+  {
+    if (UpdateLatch(s_outputs.spotlights, data, PUBLISHED_SPOTLIGHTS))
+    {
+      PublishBits(SPOTLIGHT_NAMES, ~static_cast<u32>(data));
+      UpdateCabinetIOOutputs();
+    }
+  }
+  else if (index == CABINET_IO_INDEX_NEON)
+  {
+    if (UpdateLatch(s_outputs.neon, data, PUBLISHED_NEON))
+    {
+      PublishBits(NEON_NAMES, ~static_cast<u32>(data));
+      UpdateCabinetIOOutputs();
+    }
+  }
+  else if (index >= CABINET_IO_INDEX_DISPLAY_FIRST && ((index - CABINET_IO_INDEX_DISPLAY_FIRST) % 8) == 0 &&
+           ((index - CABINET_IO_INDEX_DISPLAY_FIRST) / 8) < DISPLAY_CHARACTERS)
+  {
+    const u32 character = (index - CABINET_IO_INDEX_DISPLAY_FIRST) / 8;
+    if (UpdateLatch(s_outputs.display[character], data, PUBLISHED_DISPLAY << character))
+    {
+      PublishDisplayCharacter(character);
+      UpdateCabinetIOOutputs();
+    }
+  }
 }
 
 void ReportFirstAccess(bool is_write, u32 width, u32 offset, u32 value)
@@ -416,6 +618,30 @@ bool Initialize(const BIOS::Image& bios, const LoadedContent& content, std::stri
 
   KonamiTwinkleSecurity::Initialize(content.security_chip, content.security_image);
 
+  s_outputs = {};
+  s_outputs_published = 0;
+  if (const Arcade::Bemanitools::GameSettings io = Arcade::Bemanitools::GetGameSettings(); io.enabled)
+  {
+    Error io_error;
+    if (!Arcade::Bemanitools::OpenIIDX(io.library, io.poll_interval_ms, &io_error))
+    {
+      Error::SetStringFmt(error,
+                          TRANSLATE_FS("KonamiTwinkle",
+                                       "Cabinet I/O is enabled for this game but could not be started.\n{}\n\nTo play "
+                                       "without the cabinet, turn off Bemanitools 5 (BT5) I/O in the game's Controls "
+                                       "settings."),
+                          io_error.GetDescription());
+      Shutdown();
+      return false;
+    }
+
+    s_cabinet_io = true;
+    s_cabinet_lights = io.lights;
+    s_cabinet_display = io.display;
+    s_cabinet_standard_inputs = io.standard_inputs;
+    UpdateCabinetIOOutputs();
+  }
+
   std::memcpy(Bus::g_bios, bios.data.data(), BIOS::BIOS_SIZE);
   s_active = true;
   s_cabinet_io_index = 0;
@@ -443,11 +669,22 @@ void Reset()
   s_turntable_origin_set.fill(false);
   s_external_video_enabled = false;
   s_region_reported.fill(false);
+
+  // The host output list was cleared before the reset; the cabinet goes dark until the game writes the latches.
+  s_outputs = {};
+  s_outputs_published = 0;
+  UpdateCabinetIOOutputs();
   INFO_LOG("[TWINKLE] reset");
 }
 
 void Shutdown()
 {
+  if (s_cabinet_io)
+  {
+    Arcade::Bemanitools::CloseIIDX();
+    s_cabinet_io = false;
+  }
+
   KonamiTwinkleLink::Shutdown();
   KonamiTwinkleUART::Shutdown();
   if (s_player_on_sio1)
@@ -554,11 +791,30 @@ void WriteEXP1(u32 width, u32 offset, u32 value)
     return;
   }
 
-  // The lamps behind the cabinet I/O port are not emulated.
   if (InRange(offset, CABINET_IO_OFFSET, CABINET_IO_SIZE))
   {
     if (offset == CABINET_IO_INDEX_OFFSET)
       s_cabinet_io_index = value;
+    else if (offset == CABINET_IO_OFFSET)
+      WriteCabinetOutput(s_cabinet_io_index & 0xFF, static_cast<u8>(value));
+    return;
+  }
+
+  if (offset == LED_CONTROL_OFFSET)
+  {
+    if (UpdateLatch(s_outputs.main_leds, static_cast<u16>(value), PUBLISHED_MAIN_LEDS))
+      PublishBits(MAIN_LED_NAMES, ~value);
+    return;
+  }
+
+  // The key lamps are written with a byte store; the register carries the whole word.
+  if (offset == KEY_LED_OFFSET)
+  {
+    if (UpdateLatch(s_outputs.key_leds, static_cast<u16>(value), PUBLISHED_KEY_LEDS))
+    {
+      PublishBits(KEY_LED_NAMES, value);
+      UpdateCabinetIOOutputs();
+    }
     return;
   }
 
@@ -657,7 +913,29 @@ bool DoState(StateWrapper& sw)
   if (!sw.DoMarker("TwinkleSecurity") || !KonamiTwinkleSecurity::DoState(sw))
     return false;
 
-  return !sw.HasError();
+  if (sw.GetVersion() >= 78)
+  {
+    if (!sw.DoMarker("TwinkleCabinetOutputs"))
+      return false;
+    sw.Do(&s_outputs.panel_lamps);
+    sw.Do(&s_outputs.spotlights);
+    sw.Do(&s_outputs.neon);
+    sw.DoArray(s_outputs.display.data(), s_outputs.display.size());
+    sw.Do(&s_outputs.main_leds);
+    sw.Do(&s_outputs.key_leds);
+  }
+  else if (sw.IsReading())
+  {
+    s_outputs = {};
+  }
+
+  if (sw.HasError())
+    return false;
+
+  // The host outputs and the cabinet follow the loaded latches.
+  if (sw.IsReading())
+    PublishAllOutputs();
+  return true;
 }
 
 } // namespace KonamiTwinkle

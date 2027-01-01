@@ -110,6 +110,10 @@ std::vector<AudioStream::DeviceInfo> AudioStream::GetOutputDevices(AudioBackend 
       // The exclusive stream opens endpoints by the identifiers Cubeb's WASAPI driver reports.
       ret = GetCubebOutputDevices("wasapi", sample_rate);
       break;
+
+    case AudioBackend::ASIO:
+      ret = GetASIOOutputDevices();
+      break;
 #endif
 
     default:
@@ -134,6 +138,9 @@ std::unique_ptr<AudioStream> AudioStream::CreateStream(AudioBackend backend, u32
 #ifdef _WIN32
     case AudioBackend::WASAPIExclusive:
       return CreateWASAPIExclusiveAudioStream(sample_rate, parameters, device_name, error);
+
+    case AudioBackend::ASIO:
+      return CreateASIOAudioStream(sample_rate, parameters, device_name, error);
 #endif
 
     case AudioBackend::Null:
@@ -167,12 +174,14 @@ static constexpr const std::array s_backend_names = {
   "Cubeb",
   "SDL",
   "WASAPIExclusive",
+  "ASIO",
 };
 static constexpr const std::array s_backend_display_names = {
   TRANSLATE_NOOP("AudioStream", "Null (No Output)"),
   TRANSLATE_NOOP("AudioStream", "Cubeb"),
   TRANSLATE_NOOP("AudioStream", "SDL"),
   TRANSLATE_NOOP("AudioStream", "WASAPI Exclusive (Windows)"),
+  TRANSLATE_NOOP("AudioStream", "ASIO (Windows)"),
 };
 
 std::optional<AudioBackend> AudioStream::ParseBackendName(const char* str)
@@ -1304,6 +1313,9 @@ void AudioStreamParameters::Load(SettingsInterface& si, const char* section)
     si.GetUIntValue(section, "OutputLatencyMS", DEFAULT_OUTPUT_LATENCY_MS), std::numeric_limits<u16>::max()));
   output_latency_minimal = si.GetBoolValue(section, "OutputLatencyMinimal", DEFAULT_OUTPUT_LATENCY_MINIMAL);
   wasapi_raw_output = si.GetBoolValue(section, "WasapiRawOutput", DEFAULT_WASAPI_RAW_OUTPUT);
+  asio_buffer_frames = static_cast<u16>(
+    std::min<u32>(si.GetUIntValue(section, "ASIOBufferFrames", static_cast<u32>(DEFAULT_ASIO_BUFFER_FRAMES)),
+                  std::numeric_limits<u16>::max()));
   buffer_ms = static_cast<u16>(
     std::min<u32>(si.GetUIntValue(section, "BufferMS", DEFAULT_BUFFER_MS), std::numeric_limits<u16>::max()));
   low_latency_buffer_ms = static_cast<u16>(std::min<u32>(
@@ -1349,6 +1361,7 @@ void AudioStreamParameters::Save(SettingsInterface& si, const char* section) con
   si.SetUIntValue(section, "OutputLatencyMS", output_latency_ms);
   si.SetBoolValue(section, "OutputLatencyMinimal", output_latency_minimal);
   si.SetBoolValue(section, "WasapiRawOutput", wasapi_raw_output);
+  si.SetUIntValue(section, "ASIOBufferFrames", asio_buffer_frames);
 
   si.SetUIntValue(section, "StretchSequenceLengthMS", stretch_sequence_length_ms);
   si.SetUIntValue(section, "StretchSeekWindowMS", stretch_seekwindow_ms);
@@ -1377,6 +1390,7 @@ void AudioStreamParameters::Clear(SettingsInterface& si, const char* section)
   si.DeleteValue(section, "OutputLatencyMS");
   si.DeleteValue(section, "OutputLatencyMinimal");
   si.DeleteValue(section, "WasapiRawOutput");
+  si.DeleteValue(section, "ASIOBufferFrames");
 
   si.DeleteValue(section, "StretchSequenceLengthMS");
   si.DeleteValue(section, "StretchSeekWindowMS");

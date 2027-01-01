@@ -29,6 +29,7 @@ enum class AudioBackend : u8
   Cubeb,
   SDL,
   WASAPIExclusive,
+  ASIO,
   Count
 };
 
@@ -67,6 +68,7 @@ struct AudioStreamParameters
   u16 stretch_overlap_ms = DEFAULT_STRETCH_OVERLAP;
   bool stretch_use_quickseek = DEFAULT_STRETCH_USE_QUICKSEEK;
   bool stretch_use_aa_filter = DEFAULT_STRETCH_USE_AA_FILTER;
+  u16 asio_buffer_frames = DEFAULT_ASIO_BUFFER_FRAMES; // zero for the driver's preferred size
 
   float expand_circular_wrap = DEFAULT_EXPAND_CIRCULAR_WRAP;
   float expand_shift = DEFAULT_EXPAND_SHIFT;
@@ -86,6 +88,7 @@ struct AudioStreamParameters
   static constexpr u16 DEFAULT_LOW_LATENCY_BUFFER_MS = 10;
   static constexpr bool DEFAULT_OUTPUT_LATENCY_MINIMAL = false;
   static constexpr bool DEFAULT_WASAPI_RAW_OUTPUT = false;
+  static constexpr u16 DEFAULT_ASIO_BUFFER_FRAMES = 0;
   static constexpr u16 DEFAULT_EXPAND_BLOCK_SIZE = 2048;
   static constexpr float DEFAULT_EXPAND_CIRCULAR_WRAP = 90.0f;
   static constexpr float DEFAULT_EXPAND_SHIFT = 0.0f;
@@ -252,6 +255,9 @@ private:
   static std::unique_ptr<AudioStream> CreateWASAPIExclusiveAudioStream(u32 sample_rate,
                                                                        const AudioStreamParameters& parameters,
                                                                        const char* device_name, Error* error);
+  static std::vector<DeviceInfo> GetASIOOutputDevices();
+  static std::unique_ptr<AudioStream> CreateASIOAudioStream(u32 sample_rate, const AudioStreamParameters& parameters,
+                                                            const char* device_name, Error* error);
 #endif
 
   ALWAYS_INLINE bool IsExpansionEnabled() const { return m_parameters.expansion_mode != AudioExpansionMode::Disabled; }

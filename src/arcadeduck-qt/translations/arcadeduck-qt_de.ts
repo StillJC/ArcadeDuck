@@ -1267,6 +1267,91 @@ QFile::exists: %2</translation>
         <source>Settings</source>
         <translation>Einstellungen</translation>
     </message>
+    <message>
+        <location filename="../arcadecontrollerbindingwidget.cpp" line="783"/>
+        <source>Cabinet I/O</source>
+        <translation>Automaten-E/A</translation>
+    </message>
+    <message>
+        <location filename="../arcadecontrollerbindingwidget.cpp" line="788"/>
+        <source>Drive the cabinet through a Bemanitools 5 I/O library for this game. Changes apply the next time the game starts.</source>
+        <translation>Steuert den Automaten für dieses Spiel über eine Bemanitools-5-E/A-Bibliothek. Änderungen gelten ab dem nächsten Spielstart.</translation>
+    </message>
+    <message>
+        <location filename="../arcadecontrollerbindingwidget.cpp" line="790"/>
+        <source>Enable Bemanitools 5 (BT5) I/O</source>
+        <translation>Bemanitools 5 (BT5) E/A aktivieren</translation>
+    </message>
+    <message>
+        <location filename="../arcadecontrollerbindingwidget.cpp" line="797"/>
+        <source>The x64 BT5 library for this game&apos;s I/O board, such as iidxio.dll or iidxio-bio2.dll.</source>
+        <translation>Die x64-BT5-Bibliothek für die E/A-Platine dieses Spiels, zum Beispiel iidxio.dll oder iidxio-bio2.dll.</translation>
+    </message>
+    <message>
+        <location filename="../arcadecontrollerbindingwidget.cpp" line="805"/>
+        <source>Select I/O Library</source>
+        <translation>E/A-Bibliothek auswählen</translation>
+    </message>
+    <message>
+        <location filename="../arcadecontrollerbindingwidget.cpp" line="806"/>
+        <source>Dynamic Link Libraries (*.dll)</source>
+        <translation>Dynamische Bibliotheken (*.dll)</translation>
+    </message>
+    <message>
+        <location filename="../arcadecontrollerbindingwidget.cpp" line="812"/>
+        <source>I/O Library</source>
+        <translation>E/A-Bibliothek</translation>
+    </message>
+    <message>
+        <location filename="../arcadecontrollerbindingwidget.cpp" line="817"/>
+        <source>%1 ms</source>
+        <translation>%1 ms</translation>
+    </message>
+    <message>
+        <location filename="../arcadecontrollerbindingwidget.cpp" line="820"/>
+        <source>The shortest time between two exchanges with the library. The board&apos;s own response time limits the real rate.</source>
+        <translation>Die kürzeste Zeit zwischen zwei Austauschvorgängen mit der Bibliothek. Die tatsächliche Rate wird durch die Antwortzeit der Platine begrenzt.</translation>
+    </message>
+    <message>
+        <location filename="../arcadecontrollerbindingwidget.cpp" line="824"/>
+        <source>Polling Interval</source>
+        <translation>Abfrageintervall</translation>
+    </message>
+    <message>
+        <location filename="../arcadecontrollerbindingwidget.cpp" line="830"/>
+        <source>Enable Cabinet Lighting</source>
+        <translation>Automatenbeleuchtung aktivieren</translation>
+    </message>
+    <message>
+        <location filename="../arcadecontrollerbindingwidget.cpp" line="837"/>
+        <source>Show the game&apos;s text on the cabinet&apos;s 16-segment display.</source>
+        <translation>Zeigt den Text des Spiels auf der 16-Segment-Anzeige des Automaten an.</translation>
+    </message>
+    <message>
+        <location filename="../arcadecontrollerbindingwidget.cpp" line="840"/>
+        <source>Enable Cabinet Display</source>
+        <translation>Automatenanzeige aktivieren</translation>
+    </message>
+    <message>
+        <location filename="../arcadecontrollerbindingwidget.cpp" line="845"/>
+        <source>Accept this game&apos;s button bindings alongside the cabinet. Turntables and sliders always come from the cabinet while BT5 I/O is enabled.</source>
+        <translation>Nimmt die Tastenbelegungen dieses Spiels zusätzlich zum Automaten an. Plattenteller und Schieberegler kommen bei aktivierter BT5-E/A immer vom Automaten.</translation>
+    </message>
+    <message>
+        <location filename="../arcadecontrollerbindingwidget.cpp" line="849"/>
+        <source>Allow Standard Input Bindings</source>
+        <translation>Standard-Eingabebelegungen zulassen</translation>
+    </message>
+    <message>
+        <location filename="../arcadecontrollerbindingwidget.cpp" line="798"/>
+        <source>The x64 BT5 library for this game&apos;s I/O board, such as ddrio.dll or ddrio-p3io.dll.</source>
+        <translation>Die x64-BT5-Bibliothek für die E/A-Platine dieses Spiels, zum Beispiel ddrio.dll oder ddrio-p3io.dll.</translation>
+    </message>
+    <message>
+        <location filename="../arcadecontrollerbindingwidget.cpp" line="848"/>
+        <source>Accept this game&apos;s button and panel bindings alongside the cabinet.</source>
+        <translation>Nimmt die Tasten- und Panelbelegungen dieses Spiels zusätzlich zum Automaten an.</translation>
+    </message>
 </context>
 <context>
     <name>AudioExpansionSettingsDialog</name>
@@ -10555,6 +10640,17 @@ Rekursives Durchsuchen benötigt mehr Zeit, erkennt allerdings auch Dateien in U
         <source>{} is inserted as the {}. Eject it first.</source>
         <translation>{} ist als {} eingelegt. Werfen Sie sie zuerst aus.</translation>
     </message>
+    <message>
+        <location filename="../../core/arcade/systems/konami/system573/konami_system573.cpp" line="5616"/>
+        <source>Cabinet I/O is enabled for this game but could not be started.
+{}
+
+To play without the cabinet, turn off Bemanitools 5 (BT5) I/O in the game&apos;s Controls settings.</source>
+        <translation>Die Automaten-E/A ist für dieses Spiel aktiviert, konnte aber nicht gestartet werden.
+{}
+
+Um ohne Automaten zu spielen, deaktivieren Sie Bemanitools 5 (BT5) E/A in den Steuerelemente-Einstellungen des Spiels.</translation>
+    </message>
 </context>
 <context>
     <name>LogLevel</name>
@@ -14512,6 +14608,123 @@ Dies kann daran liegen, dass Ihre GPU den gewählten Renderer ({1}) nicht unters
         <location filename="../../core/arcade/systems/sony/zn/sony_zn.cpp" line="9278"/>
         <source>Save states are not available while System Link is enabled for this game. Turn System Link off in the game&apos;s properties to save or load.</source>
         <translation>Speicherstände sind für dieses Spiel nicht verfügbar, solange System Link aktiviert ist. Deaktivieren Sie System Link in den Eigenschaften des Spiels, um zu speichern oder zu laden.</translation>
+    </message>
+</context>
+<context>
+    <name>Bemanitools</name>
+    <message>
+        <location filename="../../core/arcade/arcade_bemanitools.cpp" line="339"/>
+        <source>&apos;{}&apos; is not a BT5 iidxio library. Missing exports: {}.</source>
+        <translation>&apos;{}&apos; ist keine BT5-iidxio-Bibliothek. Fehlende Exporte: {}.</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/arcade_bemanitools.cpp" line="357"/>
+        <source>&apos;{}&apos; is not a 64-bit Windows DLL. ArcadeDuck needs the x64 build of the I/O library.</source>
+        <translation>&apos;{}&apos; ist keine 64-Bit-Windows-DLL. ArcadeDuck benötigt die x64-Version der E/A-Bibliothek.</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/arcade_bemanitools.cpp" line="364"/>
+        <source>A library that &apos;{}&apos; depends on was not found. Its dependencies must be in the same folder (the generic iidxio.dll needs geninput.dll and vefxio.dll).</source>
+        <translation>Eine Bibliothek, von der &apos;{}&apos; abhängt, wurde nicht gefunden. Ihre Abhängigkeiten müssen im selben Ordner liegen (die generische iidxio.dll benötigt geninput.dll und vefxio.dll).</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/arcade_bemanitools.cpp" line="371"/>
+        <source>Loading &apos;{}&apos; failed: </source>
+        <translation>Laden von &apos;{}&apos; fehlgeschlagen: </translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/arcade_bemanitools.cpp" line="405"/>
+        <source>Copy the iidxio-bio2.conf you use with MAME there, or start ArcadeDuck from the folder that holds it.</source>
+        <translation>Kopieren Sie die iidxio-bio2.conf, die Sie mit MAME verwenden, dorthin, oder starten Sie ArcadeDuck aus dem Ordner, der sie enthält.</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/arcade_bemanitools.cpp" line="410"/>
+        <source>&apos;{}&apos; reads its configuration from &apos;{}&apos;, which does not exist. {} Without it the library writes a default file and closes ArcadeDuck.</source>
+        <translation>&apos;{}&apos; liest seine Konfiguration aus &apos;{}&apos;, die nicht existiert. {} Ohne sie schreibt die Bibliothek eine Standarddatei und beendet ArcadeDuck.</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/arcade_bemanitools.cpp" line="421"/>
+        <source>&apos;{}&apos; cannot use its configuration file &apos;{}&apos;: {} {}</source>
+        <translation>&apos;{}&apos; kann seine Konfigurationsdatei &apos;{}&apos; nicht verwenden: {} {}</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/arcade_bemanitools.cpp" line="423"/>
+        <source>the file is empty.</source>
+        <translation>Die Datei ist leer.</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/arcade_bemanitools.cpp" line="453"/>
+        <source>&apos;{}&apos; cannot read the line &quot;{}&quot; in &apos;{}&apos;. Each line must be a comment or key=value. {}</source>
+        <translation>&apos;{}&apos; kann die Zeile &quot;{}&quot; in &apos;{}&apos; nicht lesen. Jede Zeile muss ein Kommentar oder key=value sein. {}</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/arcade_bemanitools.cpp" line="588"/>
+        <source>Cabinet I/O communication restored.</source>
+        <translation>Kommunikation mit der Automaten-E/A wiederhergestellt.</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/arcade_bemanitools.cpp" line="603"/>
+        <source>Cabinet I/O communication failed. Check the I/O board and the log.</source>
+        <translation>Kommunikation mit der Automaten-E/A fehlgeschlagen. Prüfen Sie die E/A-Platine und das Protokoll.</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/arcade_bemanitools.cpp" line="641"/>
+        <source>No I/O library is selected.</source>
+        <translation>Keine E/A-Bibliothek ausgewählt.</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/arcade_bemanitools.cpp" line="653"/>
+        <source>The I/O library &apos;{}&apos; was not found.</source>
+        <translation>Die E/A-Bibliothek &apos;{}&apos; wurde nicht gefunden.</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/arcade_bemanitools.cpp" line="674"/>
+        <source>&apos;{}&apos; could not initialize the cabinet I/O. The library&apos;s messages are in the log.</source>
+        <translation>&apos;{}&apos; konnte die Automaten-E/A nicht initialisieren. Die Meldungen der Bibliothek stehen im Protokoll.</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/arcade_bemanitools.cpp" line="691"/>
+        <source>&apos;{}&apos; initialized, but the first exchange with the I/O board failed.</source>
+        <translation>&apos;{}&apos; wurde initialisiert, aber der erste Austausch mit der E/A-Platine ist fehlgeschlagen.</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/arcade_bemanitools.cpp" line="705"/>
+        <source>Cabinet I/O: {} initialized.</source>
+        <translation>Automaten-E/A: {} initialisiert.</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/arcade_bemanitools.cpp" line="756"/>
+        <source>BT5 I/O libraries are Windows DLLs and are only supported on Windows.</source>
+        <translation>BT5-E/A-Bibliotheken sind Windows-DLLs und werden nur unter Windows unterstützt.</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/arcade_bemanitools.cpp" line="384"/>
+        <source>&apos;{}&apos; is not a BT5 ddrio library. Missing exports: {}.</source>
+        <translation>&apos;{}&apos; ist keine BT5-ddrio-Bibliothek. Fehlende Exporte: {}.</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/arcade_bemanitools.cpp" line="438"/>
+        <source>A library that &apos;{}&apos; depends on was not found. Its dependencies must be in the same folder (the generic ddrio.dll needs geninput.dll, and ddrio-smx.dll also needs SMX.dll).</source>
+        <translation>Eine Bibliothek, von der &apos;{}&apos; abhängt, wurde nicht gefunden. Ihre Abhängigkeiten müssen im selben Ordner liegen (die generische ddrio.dll benötigt geninput.dll, und ddrio-smx.dll benötigt zusätzlich SMX.dll).</translation>
+    </message>
+    <message>
+        <location filename="../../core/arcade/arcade_bemanitools.cpp" line="496"/>
+        <source>Copy the ddrio-p3io.conf you use with your other games there, or start ArcadeDuck from the folder that holds it.</source>
+        <translation>Kopieren Sie die ddrio-p3io.conf, die Sie mit Ihren anderen Spielen verwenden, dorthin, oder starten Sie ArcadeDuck aus dem Ordner, der sie enthält.</translation>
+    </message>
+</context>
+<context>
+    <name>KonamiTwinkle</name>
+    <message>
+        <location filename="../../core/arcade/systems/konami/twinkle/konami_twinkle.cpp" line="629"/>
+        <source>Cabinet I/O is enabled for this game but could not be started.
+{}
+
+To play without the cabinet, turn off Bemanitools 5 (BT5) I/O in the game&apos;s Controls settings.</source>
+        <translation>Die Automaten-E/A ist für dieses Spiel aktiviert, konnte aber nicht gestartet werden.
+{}
+
+Um ohne Automaten zu spielen, deaktivieren Sie Bemanitools 5 (BT5) E/A in den Steuerelemente-Einstellungen des Spiels.</translation>
     </message>
 </context>
 </TS>

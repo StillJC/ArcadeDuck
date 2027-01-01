@@ -327,6 +327,32 @@
      </layout>
     </widget>
    </item>
+   <item row="4" column="0">
+    <widget class="QGroupBox" name="keyboardGroup">
+     <property name="title">
+      <string>Keyboard Source</string>
+     </property>
+     <layout class="QVBoxLayout" name="keyboardLayout">
+      <item>
+       <widget class="QLabel" name="rawKeyboardDescription">
+        <property name="text">
+         <string>Reads the keyboard with Windows Raw Input while the game display has focus. Bindings are unchanged, and typing elsewhere is unaffected.</string>
+        </property>
+        <property name="wordWrap">
+         <bool>true</bool>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QCheckBox" name="enableRawKeyboard">
+        <property name="text">
+         <string>Enable Raw Input Keyboard</string>
+        </property>
+       </widget>
+      </item>
+     </layout>
+    </widget>
+   </item>
    <item row="6" column="0">
     <spacer name="verticalSpacer">
      <property name="orientation">

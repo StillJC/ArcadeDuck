@@ -41,6 +41,8 @@ private:
   void addPhysicalDeviceRow(QFormLayout* form, QWidget* parent);
   void addBindingsPage(QVBoxLayout* layout);
   void addSettingsPage(QVBoxLayout* layout);
+  void addCabinetIOSettings(QVBoxLayout* layout);
+  void addShortPressSettings(QVBoxLayout* layout);
   void setStringValue(const char* key, const char* value);
   void setBoolValue(const char* key, bool value);
   void setIntValue(const char* key, s32 value);
@@ -52,6 +54,9 @@ private:
   bool hasDial() const;
   bool dialButtonsAsAxis() const;
   bool hasAdditionalSettings() const;
+  bool hasControllerSettings() const;
+  bool hasCabinetIOSettings() const;
+  bool hasShortPressSettings() const;
   bool hasPunchManiaOverlay() const;
   bool usesNativeDevice() const;
 

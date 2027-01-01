@@ -65,8 +65,8 @@ public:
     m_player.ReceiveByte(data);
 
     const DiscPlayer::State& after = m_player.GetState();
-    if (before.powered != after.powered || before.chapter != after.chapter || before.transport != after.transport)
-      KonamiTwinkleVideo::SetPlayerState(after);
+    if (DiscPlayer::HasChanged(before, after))
+      KonamiTwinkleVideo::SetPlayerState(after, before.chapter_selections != after.chapter_selections);
   }
 
   void OnModemOutputsChanged(bool dtr, bool rts) override

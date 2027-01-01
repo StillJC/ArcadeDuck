@@ -124,5 +124,13 @@
             <numerusform>%n cheats are enabled. This may crash games.</numerusform>
         </translation>
     </message>
+    <message numerus="yes">
+        <location filename="../../core/system.cpp" line="2150"/>
+        <source>%n modified game file(s) loaded. Modified game files are not supported.</source>
+        <translation>
+            <numerusform>%n modified game file loaded. Modified game files are not supported.</numerusform>
+            <numerusform>%n modified game files loaded. Modified game files are not supported.</numerusform>
+        </translation>
+    </message>
 </context>
 </TS>

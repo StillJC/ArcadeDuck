@@ -15,6 +15,7 @@
     <ClCompile Include="hotkeysettingswidget.cpp" />
     <ClCompile Include="audiosettingswidget.cpp" />
     <ClCompile Include="displaywidget.cpp" />
+    <ClCompile Include="win32rawkeyboard.cpp" />
     <ClCompile Include="qtprogresscallback.cpp" />
     <ClCompile Include="interfacesettingswidget.cpp" />
     <ClCompile Include="advancedsettingswidget.cpp" />
@@ -168,6 +169,7 @@
     <ClCompile Include="qtthemes.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="win32rawkeyboard.h" />
     <ClInclude Include="qtutils.h" />
     <ClInclude Include="arcadecontrollerbindingwidget.h" />
     <ClInclude Include="settingwidgetbinder.h" />

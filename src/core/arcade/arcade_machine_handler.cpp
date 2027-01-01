@@ -557,7 +557,8 @@ public:
             return false;
 
           const std::string digest_string = SHA1Digest::DigestToString(digest);
-          if (!StringUtil::EqualNoCase(digest_string, disc_media->sha1))
+          if (!StringUtil::EqualNoCase(digest_string, disc_media->sha1) &&
+              !AcceptModifiedGameFile(*context.game_definition, media_path, disc_media->sha1, digest_string))
           {
             Error::SetStringFmt(error, "System 573 {} CD '{}' SHA-1 mismatch.\nGot: {}\nExpected: {}",
                                 disc_role, media_path, digest_string, disc_media->sha1);

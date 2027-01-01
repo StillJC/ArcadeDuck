@@ -56,7 +56,30 @@
         </property>
        </widget>
       </item>
-      <item row="9" column="0" colspan="2">
+      <item row="9" column="0">
+       <widget class="QLabel" name="label_asioBufferFrames">
+        <property name="text">
+         <string>ASIO Buffer Size:</string>
+        </property>
+       </widget>
+      </item>
+      <item row="9" column="1">
+       <widget class="QSpinBox" name="asioBufferFrames">
+        <property name="specialValueText">
+         <string>Driver Preferred</string>
+        </property>
+        <property name="suffix">
+         <string> frames</string>
+        </property>
+        <property name="maximum">
+         <number>4096</number>
+        </property>
+        <property name="singleStep">
+         <number>16</number>
+        </property>
+       </widget>
+      </item>
+      <item row="10" column="0" colspan="2">
        <widget class="QLabel" name="bufferingLabel">
         <property name="text">
          <string>Maximum latency: 0 frames (0.00ms)</string>
@@ -454,6 +477,45 @@
          </widget>
         </item>
        </layout>
+      </item>
+     </layout>
+    </widget>
+   </item>
+   <item>
+    <widget class="QGroupBox" name="system573Group">
+     <property name="title">
+      <string>System 573 Chart Timing</string>
+     </property>
+     <layout class="QFormLayout" name="system573Layout">
+      <item row="0" column="0">
+       <widget class="QLabel" name="system573OffsetLabel">
+        <property name="text">
+         <string>Chart Timing Offset:</string>
+        </property>
+       </widget>
+      </item>
+      <item row="0" column="1">
+       <widget class="QSpinBox" name="system573Offset">
+        <property name="suffix">
+         <string> ms</string>
+        </property>
+        <property name="minimum">
+         <number>-500</number>
+        </property>
+        <property name="maximum">
+         <number>500</number>
+        </property>
+       </widget>
+      </item>
+      <item row="1" column="0" colspan="2">
+       <widget class="QLabel" name="system573OffsetDescription">
+        <property name="text">
+         <string>Positive values move the chart later relative to the song, negative values move it earlier, and zero leaves it unchanged. Saved for this game only and applies from the next song. This does not reduce audio latency.</string>
+        </property>
+        <property name="wordWrap">
+         <bool>true</bool>
+        </property>
+       </widget>
       </item>
      </layout>
     </widget>

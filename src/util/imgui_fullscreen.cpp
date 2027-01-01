@@ -1,5 +1,7 @@
 // SPDX-FileCopyrightText: 2019-2024 Connor McLaughlin <stenzek@gmail.com>
-// SPDX-License-Identifier: (GPL-3.0 OR PolyForm-Strict-1.0.0)
+// SPDX-FileCopyrightText: 2026 StillJC
+// SPDX-License-Identifier: GPL-3.0-only
+// Modified for ArcadeDuck by StillJC, 2026.
 
 #include "imgui_fullscreen.h"
 #include "gpu_device.h"
@@ -38,7 +40,8 @@
 Log_SetChannel(ImGuiFullscreen);
 
 namespace ImGuiFullscreen {
-using MessageDialogCallbackVariant = std::variant<InfoMessageDialogCallback, ConfirmMessageDialogCallback>;
+using MessageDialogCallbackVariant =
+  std::variant<InfoMessageDialogCallback, ConfirmMessageDialogCallback, MessageDialogCallback>;
 
 static constexpr float MENU_BACKGROUND_ANIMATION_TIME = 0.5f;
 
@@ -129,6 +132,7 @@ static std::string s_message_dialog_title;
 static std::string s_message_dialog_message;
 static std::array<std::string, 3> s_message_dialog_buttons;
 static MessageDialogCallbackVariant s_message_dialog_callback;
+static bool s_message_dialog_cancel_hint = true;
 
 static ImAnimatedVec2 s_menu_button_frame_min_animated;
 static ImAnimatedVec2 s_menu_button_frame_max_animated;
@@ -277,6 +281,7 @@ void ImGuiFullscreen::Shutdown()
   s_message_dialog_message = {};
   s_message_dialog_buttons = {};
   s_message_dialog_callback = {};
+  s_message_dialog_cancel_hint = true;
 }
 
 const std::shared_ptr<GPUTexture>& ImGuiFullscreen::GetPlaceholderTexture()
@@ -2689,7 +2694,13 @@ void ImGuiFullscreen::CloseMessageDialog()
   s_message_dialog_message = {};
   s_message_dialog_buttons = {};
   s_message_dialog_callback = {};
+  s_message_dialog_cancel_hint = true;
   QueueResetFocus(FocusResetType::PopupClosed);
+}
+
+void ImGuiFullscreen::HideMessageDialogCancelHint()
+{
+  s_message_dialog_cancel_hint = false;
 }
 
 void ImGuiFullscreen::DrawMessageDialog()
@@ -2764,10 +2775,21 @@ void ImGuiFullscreen::DrawMessageDialog()
       if (func)
         func(result.value_or(1) == 0);
     }
+    else if (std::holds_alternative<MessageDialogCallback>(cb))
+    {
+      // Passes the chosen button, or -1 when the dialog was dismissed without choosing one.
+      const MessageDialogCallback& func = std::get<MessageDialogCallback>(cb);
+      if (func)
+        func(result.value_or(-1));
+    }
+  }
+  else if (s_message_dialog_cancel_hint)
+  {
+    GetChoiceDialogHelpText(s_fullscreen_footer_text);
   }
   else
   {
-    GetChoiceDialogHelpText(s_fullscreen_footer_text);
+    GetButtonDialogHelpText(s_fullscreen_footer_text);
   }
 }
 

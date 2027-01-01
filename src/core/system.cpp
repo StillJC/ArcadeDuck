@@ -1957,6 +1957,7 @@ bool System::BootSystem(SystemBootParameters parameters, Error* error)
     }
 
     Arcade::ClearROMArchiveCache();
+    Arcade::ResetModifiedGameFiles();
     const bool preflight_succeeded = arcade_machine_handler->Preflight(*arcade_boot_context, error);
     Arcade::ClearROMArchiveCache();
     if (!preflight_succeeded)
@@ -2217,6 +2218,15 @@ bool System::BootSystem(SystemBootParameters parameters, Error* error)
 
   Host::OnSystemStarted();
   Host::OnIdleStateChanged();
+
+  if (arcade_boot_context.has_value() && !Arcade::GetModifiedGameFiles().empty())
+  {
+    Host::AddIconOSDMessage(
+      "modified_game_files", ICON_EMOJI_WARNING,
+      TRANSLATE_PLURAL_STR("System", "%n modified game file(s) loaded. Modified game files are not supported.", "",
+                           static_cast<int>(Arcade::GetModifiedGameFiles().size())),
+      Host::OSD_WARNING_DURATION);
+  }
 
   // try to load the state, if it fails, bail out. A refused arcade state keeps the freshly booted machine, since
   // the refusal has already been shown to the user.
@@ -5752,6 +5762,9 @@ std::string System::BuildArcadeIdentityRecord(const Arcade::BootContext& context
   }
   for (const Arcade::Database::MediaDefinition& media : game.media)
     fmt::format_to(out, "media={}:{}:{}\n", media.role, media.name, media.sha1);
+  // Modified files tie a state to the exact files it was saved with. Original files add nothing.
+  for (const std::string& file : Arcade::GetModifiedGameFiles())
+    fmt::format_to(out, "modified_file={}\n", file);
   // The Konami GV BIOS gained a database definition after GV save states existed. Its image is identified by
   // bios_hash below, so leaving it out keeps those states loadable.
   if (context.firmware_definition && context.machine_handler_id != "konami_gv")

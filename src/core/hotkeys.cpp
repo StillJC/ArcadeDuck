@@ -206,7 +206,7 @@ DEFINE_HOTKEY("OpenCheatMenu", TRANSLATE_NOOP("Hotkeys", "General"), TRANSLATE_N
 
 DEFINE_HOTKEY("FastForward", TRANSLATE_NOOP("Hotkeys", "General"), TRANSLATE_NOOP("Hotkeys", "Fast Forward"),
               [](s32 pressed) {
-                if (pressed < 0)
+                if (pressed < 0 && pressed != InputManager::BUTTON_CANCELLED)
                   return;
                 System::SetFastForwardEnabled(pressed > 0);
               })
@@ -218,7 +218,7 @@ DEFINE_HOTKEY("ToggleFastForward", TRANSLATE_NOOP("Hotkeys", "General"),
               })
 
 DEFINE_HIDDEN_HOTKEY("Turbo", TRANSLATE_NOOP("Hotkeys", "General"), TRANSLATE_NOOP("Hotkeys", "Turbo"), [](s32 pressed) {
-  if (pressed < 0)
+  if (pressed < 0 && pressed != InputManager::BUTTON_CANCELLED)
     return;
   System::SetTurboEnabled(pressed > 0);
 })
@@ -295,7 +295,7 @@ DEFINE_HIDDEN_HOTKEY("FrameStep", TRANSLATE_NOOP("Hotkeys", "System"), TRANSLATE
               })
 
 DEFINE_HIDDEN_HOTKEY("Rewind", TRANSLATE_NOOP("Hotkeys", "System"), TRANSLATE_NOOP("Hotkeys", "Rewind"), [](s32 pressed) {
-  if (pressed < 0)
+  if (pressed < 0 && pressed != InputManager::BUTTON_CANCELLED)
     return;
   System::SetRewindState(pressed > 0);
 })
@@ -481,7 +481,7 @@ DEFINE_HOTKEY("TogglePGXPDepth", TRANSLATE_NOOP("Hotkeys", "Graphics"),
 
 DEFINE_HOTKEY("TogglePGXPCPU", TRANSLATE_NOOP("Hotkeys", "Graphics"), TRANSLATE_NOOP("Hotkeys", "Toggle PGXP CPU Mode"),
               [](s32 pressed) {
-                if (pressed && System::IsValid())
+                if (pressed > 0 && System::IsValid())
                 {
                   if (!g_settings.gpu_pgxp_enable)
                     return;

@@ -74,6 +74,7 @@ public:
   ALWAYS_INLINE bool isEditingProfile() const { return !m_profile_name.isEmpty(); }
   ALWAYS_INLINE SettingsInterface* getEditingSettingsInterface() { return m_editing_settings_interface; }
   ALWAYS_INLINE bool isGameControlsEditor() const { return m_controls_only; }
+  ALWAYS_INLINE const Arcade::ArcadeGameControlProfile* getGameControlProfile() const { return m_game_control_profile; }
   ALWAYS_INLINE const Arcade::ArcadePortProfile* getGamePortProfile(u32 port) const
   {
     return (m_game_control_profile && port < m_game_control_profile->ports.size()) ? &m_game_control_profile->ports[port] :

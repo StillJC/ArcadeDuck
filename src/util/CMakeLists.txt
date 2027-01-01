@@ -223,8 +223,13 @@ if(WIN32)
     xinput_source.cpp
     xinput_source.h
     wasapi_exclusive_audio_stream.cpp
+    asio_audio_format.h
+    asio_audio_stream.cpp
+    asio_driver.cpp
+    asio_driver.h
   )
   target_link_libraries(util PRIVATE d3d12ma)
+  target_include_directories(util PRIVATE "${CMAKE_SOURCE_DIR}/dep/asio")
   target_link_libraries(util PRIVATE d3d11.lib d3d12.lib d3dcompiler.lib dxgi.lib winmm.lib Dwmapi.lib winhttp.lib)
 
   if("${CMAKE_BUILD_TYPE}" STREQUAL "Debug")

@@ -81,6 +81,17 @@ private:
   u32 m_io_bank = 0;
 };
 
+// The play counter as the game reads it with the user's timing calibration, in samples. A positive offset reports it
+// later, holding it at zero until the offset has passed. A stopped counter still reads zero.
+[[nodiscard]] constexpr u32 ApplyPlayCounterOffset(u32 counter, s32 offset)
+{
+  if (counter == 0)
+    return 0;
+
+  const s64 value = static_cast<s64>(counter) - offset;
+  return (value > 0) ? static_cast<u32>(value) : 0u;
+}
+
 // GX894 digital I/O board, behind the 0x1F640000 expansion window of the main board.
 //
 // The board carries a Spartan-XL FPGA with 24 MiB of DRAM, a MAS3507D MPEG decoder, a DS2401 and the digital
@@ -103,7 +114,8 @@ public:
   static constexpr u32 OUTPUT_COUNT = 8;
 
   // 'identity' is the board's DS2401 as stored in its firmware archive; without it the 1-Wire line has no device.
-  void Initialize(const std::optional<DS2401Serial>& identity, u64 ticks_per_second);
+  // Without 'timing_offset_supported' the user's chart timing offset is ignored.
+  void Initialize(const std::optional<DS2401Serial>& identity, u64 ticks_per_second, bool timing_offset_supported);
   void Reset();
 
   [[nodiscard]] u16 ReadRegister(u32 offset, u64 now);
@@ -151,6 +163,7 @@ private:
   [[nodiscard]] u16 DecryptStreamWord(u16 data);
   [[nodiscard]] bool IsStreaming() const;
   void UpdatePlayCounter(u64 now);
+  void LatchPlayCounterOffset();
   [[nodiscard]] u32 GetPlayCounter(u64 now);
 
   MPEGDecoderControl m_mpeg_control;
@@ -196,6 +209,10 @@ private:
   u64 m_counter_ticks = 0;
   u64 m_counter_updated = 0;
   u32 m_counter_latch = 0;
+  // Latched at start-up and when the counter restarts, so that a changed setting never moves it while it runs. Not in
+  // save states: loading one keeps the current value.
+  s32 m_counter_offset = 0;
+  bool m_timing_offset_supported = false;
 
   u32 m_ram_write_address = 0;
   u32 m_ram_read_address = 0;

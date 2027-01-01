@@ -11,6 +11,8 @@
 #include "ui_audioexpansionsettingsdialog.h"
 #include "ui_audiostretchsettingsdialog.h"
 
+#include "core/arcade/arcade_database.h"
+#include "core/arcade/systems/konami/system573/konami_system573.h"
 #include "core/spu.h"
 
 #include "util/audio_stream.h"
@@ -26,11 +28,22 @@ AudioSettingsWidget::AudioSettingsWidget(SettingsWindow* dialog, QWidget* parent
 
   if (dialog->isPerGameSettings())
   {
+    const Arcade::Database::GameDefinition* game = Arcade::Database::GetGame(dialog->getGameSerial());
+    m_ui.system573Group->setVisible(game && KonamiSystem573::GameSupportsChartTimingOffset(*game));
+
+    // A per-game calibration with no global value behind it, so the binder's "use global" handling does not apply.
+    m_ui.system573Offset->setValue(dialog->getIntValue("ArcadeSystem573", "DigitalAudioOffsetMs", 0).value_or(0));
+    connect(m_ui.system573Offset, &QSpinBox::valueChanged, this, [dialog](int value) {
+      dialog->setIntSettingValue("ArcadeSystem573", "DigitalAudioOffsetMs",
+                                 (value != 0) ? std::optional<int>(value) : std::nullopt);
+    });
     m_ui.groupBox->setVisible(false);
     m_ui.groupBox_2->setTitle(tr("Game Audio"));
   }
   else
   {
+    m_ui.system573Group->setVisible(false);
+
     for (u32 i = 0; i < static_cast<u32>(AudioBackend::Count); i++)
       m_ui.audioBackend->addItem(QString::fromUtf8(AudioStream::GetBackendDisplayName(static_cast<AudioBackend>(i))));
 
@@ -65,9 +78,13 @@ AudioSettingsWidget::AudioSettingsWidget(SettingsWindow* dialog, QWidget* parent
                                                  AudioStreamParameters::DEFAULT_OUTPUT_LATENCY_MINIMAL);
     SettingWidgetBinder::BindWidgetToBoolSetting(sif, m_ui.wasapiRawOutput, "Audio", "WasapiRawOutput",
                                                  AudioStreamParameters::DEFAULT_WASAPI_RAW_OUTPUT);
+    SettingWidgetBinder::BindWidgetToIntSetting(sif, m_ui.asioBufferFrames, "Audio", "ASIOBufferFrames",
+                                                AudioStreamParameters::DEFAULT_ASIO_BUFFER_FRAMES);
 #ifndef _WIN32
     m_ui.label_wasapiRawOutput->setVisible(false);
     m_ui.wasapiRawOutput->setVisible(false);
+    m_ui.label_asioBufferFrames->setVisible(false);
+    m_ui.asioBufferFrames->setVisible(false);
 #endif
     connect(m_ui.audioBackend, &QComboBox::currentIndexChanged, this, &AudioSettingsWidget::updateDriverNames);
     connect(m_ui.expansionMode, &QComboBox::currentIndexChanged, this, &AudioSettingsWidget::onExpansionModeChanged);
@@ -232,6 +249,7 @@ void AudioSettingsWidget::updateDriverNames()
   const AudioBackend backend = getEffectiveBackend();
 #ifdef _WIN32
   m_ui.wasapiRawOutput->setEnabled(backend == AudioBackend::Cubeb);
+  m_ui.asioBufferFrames->setEnabled(backend == AudioBackend::ASIO);
 #endif
   const std::vector<std::pair<std::string, std::string>> names = AudioStream::GetDriverNames(backend);
 
@@ -337,7 +355,9 @@ void AudioSettingsWidget::updateLatencyLabel()
   m_ui.lowLatencyBufferMSLabel->setText(tr("%1 ms").arg(low_latency_buffer_ms));
 
   const bool automatic_output_latency = low_latency_mode || minimal_output;
-  const u32 output_latency_ms = automatic_output_latency ?
+  // ASIO takes its latency from the driver's buffer, which is not known until the driver is open.
+  const u32 output_latency_ms = (getEffectiveBackend() == AudioBackend::ASIO) ? 0 :
+                                automatic_output_latency ?
                                   AudioStream::GetMSForBufferSize(SPU::SAMPLE_RATE, m_output_device_latency) :
                                   config_output_latency_ms;
   if (output_latency_ms > 0)

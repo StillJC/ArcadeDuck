@@ -3,6 +3,8 @@
 
 #include "core/arcade/arcade_input.h"
 
+#include "core/arcade/arcade_button_latch.h"
+
 #include "core/arcade/arcade_control_registry.h"
 #include "core/arcade/systems/konami/konami.h"
 #include "core/arcade/systems/namco/system11/namco_system11.h"
@@ -166,7 +168,8 @@ struct PortState
   float clutch_sensitivity = 1.0f;
   u64 direction_sequence = 0;
   std::array<u64, 4> direction_order = {};
-  std::array<u32, NUM_CONTROLS> pressed_counts = {};
+  std::array<u32, NUM_CONTROLS> pressed_counts = {};              // held host bindings
+  std::array<ArcadeInput::ButtonLatch, NUM_CONTROLS> buttons = {}; // the state the guest reads
 };
 
 struct OperatorState
@@ -181,6 +184,7 @@ std::array<PortState, Arcade::NUM_ARCADE_CONTROLLER_PORTS> s_ports;
 std::string s_bound_game_id;
 OperatorState s_operator;
 bool s_sinden_border_enabled = false;
+bool s_preserve_short_presses = false; // per-game option
 u32 s_sinden_border_width = 4;
 float s_lightgun_viewport_left = 0.0f;
 float s_lightgun_viewport_top = 0.0f;
@@ -234,7 +238,7 @@ bool IsSingleControllerAxisBinding(std::string_view binding)
 
 bool IsPressed(const PortState& port, Control control)
 {
-  return port.pressed_counts[static_cast<u32>(control)] != 0;
+  return port.buttons[static_cast<u32>(control)].IsPressed();
 }
 
 u32 GetGVOperatorMask(OperatorControl control)
@@ -368,30 +372,61 @@ void ApplyPort(u32 index)
   }
 }
 
+// Runs when a control becomes pressed for the guest.
+void OnButtonDown(PortState& port, Control control)
+{
+  if (control <= Control::Down)
+    port.direction_order[static_cast<u32>(control)] = ++port.direction_sequence;
+  if (port.type == Arcade::ArcadeControllerType::Tokimeki)
+  {
+    // Legacy GSR binding names control the combined excitement level for profile compatibility.
+    if (control == Control::GSRIncrease)
+      Konami::AdjustGVTokimekiExcitement(+1);
+    if (control == Control::GSRDecrease)
+      Konami::AdjustGVTokimekiExcitement(-1);
+  }
+}
+
+// Applies button changes that were held back for the guest to see the previous one.
+void UpdateButtons(u32 port_index)
+{
+  PortState& port = s_ports[port_index];
+  const u64 ticks = static_cast<u64>(System::GetGlobalTickCounter());
+  bool changed = false;
+  for (u32 i = 0; i < NUM_CONTROLS; i++)
+  {
+    if (!port.buttons[i].Update(ticks))
+      continue;
+
+    changed = true;
+    if (port.buttons[i].IsPressed())
+      OnButtonDown(port, static_cast<Control>(i));
+  }
+  if (changed)
+    ApplyPort(port_index);
+}
+
 void OnDigital(u32 port_index, Control control, s32 value)
 {
   std::lock_guard<std::mutex> lock(s_mutex);
   PortState& port = s_ports[port_index];
   const u32 control_index = static_cast<u32>(control);
-  const bool was_pressed = port.pressed_counts[control_index] != 0;
   if (value > 0)
     port.pressed_counts[control_index]++;
   else if (value <= 0 && port.pressed_counts[control_index] > 0)
     port.pressed_counts[control_index]--;
   const bool pressed = port.pressed_counts[control_index] != 0;
-  if (pressed && !was_pressed)
-  {
-    if (control <= Control::Down)
-      port.direction_order[static_cast<u32>(control)] = ++port.direction_sequence;
-    if (port.type == Arcade::ArcadeControllerType::Tokimeki)
-    {
-      // Legacy GSR binding names control the combined excitement level for profile compatibility.
-      if (control == Control::GSRIncrease)
-        Konami::AdjustGVTokimekiExcitement(+1);
-      if (control == Control::GSRDecrease)
-        Konami::AdjustGVTokimekiExcitement(-1);
-    }
-  }
+
+  // Without the option the guest follows the host state at once. A negative value cancels the binding, and no frames
+  // run while paused: neither leaves anything to hold back.
+  ArcadeInput::ButtonLatch& button = port.buttons[control_index];
+  const bool was_pressed = button.IsPressed();
+  if (!s_preserve_short_presses || value < 0 || !System::IsRunning())
+    button.Reset(pressed);
+  else
+    button.Set(pressed, static_cast<u64>(System::GetGlobalTickCounter()));
+  if (button.IsPressed() && !was_pressed)
+    OnButtonDown(port, control);
   ApplyPort(port_index);
 }
 
@@ -409,6 +444,10 @@ void OnOperatorDigital(OperatorControl control, s32 value)
   {
     s_service_hold_until = System::GetGlobalTickCounter() +
                            (static_cast<GlobalTicks>(s_service_min_hold_ms) * System::GetTicksPerSecond()) / 1000;
+  }
+  else if (control == OperatorControl::Service && value == InputManager::BUTTON_CANCELLED && !pressed)
+  {
+    s_service_hold_until = 0; // a cancelled press is not held on to
   }
   if (Konami::IsGQActive())
   {
@@ -1314,6 +1353,7 @@ void RegisterBindings(SettingsInterface& binding_si, SettingsInterface& operator
     s_ports[port].rotary_counter = rotary_counters[port];
   s_operator = {};
   s_sinden_border_enabled = si.GetBoolValue("ArcadeControllerPort1", "SindenBorder", false);
+  s_preserve_short_presses = game_si && game_si->GetBoolValue("ArcadeInput", "PreserveShortPresses", false);
   s_sinden_border_width = std::clamp<u32>(si.GetUIntValue("ArcadeControllerPort1", "SindenBorderWidth", 4), 1, 64);
   AddOperatorBinding(operator_si, "ArcadeOperator", "Test", OperatorControl::Test);
   AddOperatorBinding(operator_si, "ArcadeOperator", "Service", OperatorControl::Service);
@@ -1693,6 +1733,7 @@ void Update()
   for (u32 port = 0; port < Arcade::NUM_ARCADE_CONTROLLER_PORTS; port++)
   {
     PortState& state = s_ports[port];
+    UpdateButtons(port);
     UpdateSliders(state);
     if (state.speed_lever.enabled)
       UpdateSpeedLever(state, frame_seconds);

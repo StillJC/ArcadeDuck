@@ -7,7 +7,9 @@
 #include "inputbindingwidgets.h"
 #include "qtutils.h"
 
+#include "core/arcade/arcade_bemanitools.h"
 #include "core/arcade/arcade_control_registry.h"
+#include "core/arcade/arcade_database.h"
 #include "core/host.h"
 #include "core/settings.h"
 
@@ -232,7 +234,38 @@ bool ArcadeControllerBindingWidget::hasPunchManiaOverlay() const
          profile->game_layout_key == "pnchmn";
 }
 
+namespace {
+
+Arcade::Bemanitools::Interface GetCabinetIOInterface(const ControllerSettingsWindow* dialog, u32 port)
+{
+  const Arcade::ArcadeGameControlProfile* const profile = dialog->getGameControlProfile();
+  if (!dialog->isGameControlsEditor() || !dialog->isEditingGameSettings() || port != 0 || !profile)
+    return Arcade::Bemanitools::Interface::None;
+
+  const Arcade::Database::GameDefinition* const game = Arcade::Database::GetGame(profile->game_id);
+  return game ? Arcade::Bemanitools::GetInterface(*game) : Arcade::Bemanitools::Interface::None;
+}
+
+} // namespace
+
+bool ArcadeControllerBindingWidget::hasCabinetIOSettings() const
+{
+  return GetCabinetIOInterface(m_dialog, m_port_number) != Arcade::Bemanitools::Interface::None;
+}
+
+bool ArcadeControllerBindingWidget::hasShortPressSettings() const
+{
+  // One setting for the game, shown with its first controller.
+  return m_dialog->isGameControlsEditor() && m_dialog->isEditingGameSettings() && m_port_number == 0 &&
+         m_dialog->getGameControlProfile();
+}
+
 bool ArcadeControllerBindingWidget::hasAdditionalSettings() const
+{
+  return hasControllerSettings() || hasCabinetIOSettings() || hasShortPressSettings();
+}
+
+bool ArcadeControllerBindingWidget::hasControllerSettings() const
 {
   const Arcade::ArcadeControllerType type = getType();
   return type == Arcade::ArcadeControllerType::Trackball || type == Arcade::ArcadeControllerType::Lightgun ||
@@ -748,10 +781,124 @@ void ArcadeControllerBindingWidget::addBindingsPage(QVBoxLayout* layout)
     layout->addStretch(1);
 }
 
+void ArcadeControllerBindingWidget::addShortPressSettings(QVBoxLayout* layout)
+{
+  if (!hasShortPressSettings())
+    return;
+
+  QGroupBox* group = new QGroupBox(tr("Short Presses"), this);
+  QVBoxLayout* group_layout = new QVBoxLayout(group);
+  QCheckBox* preserve = new QCheckBox(tr("Preserve Short Presses"), group);
+  preserve->setChecked(m_dialog->getBoolValue("ArcadeInput", "PreserveShortPresses", false));
+  preserve->setToolTip(tr("Holds a press or release that is too quick for the game to see until the next frame. This "
+                          "lengthens short presses and short gaps, and can change how presses of different buttons "
+                          "overlap. Does not apply to Bemanitools cabinet inputs."));
+  connect(preserve, &QCheckBox::toggled, this,
+          [this](bool value) { m_dialog->setBoolValue("ArcadeInput", "PreserveShortPresses", value); });
+  group_layout->addWidget(preserve);
+  layout->addWidget(group);
+  layout->addStretch(1);
+}
+
+void ArcadeControllerBindingWidget::addCabinetIOSettings(QVBoxLayout* layout)
+{
+  const Arcade::Bemanitools::Interface io_interface = GetCabinetIOInterface(m_dialog, m_port_number);
+  if (io_interface == Arcade::Bemanitools::Interface::None)
+    return;
+
+  QGroupBox* group = new QGroupBox(tr("Cabinet I/O"), this);
+  QFormLayout* form = new QFormLayout(group);
+
+  QCheckBox* enabled = new QCheckBox(group);
+  enabled->setChecked(m_dialog->getBoolValue("Bemanitools", "Enabled", false));
+  enabled->setToolTip(tr("Drive the cabinet through a Bemanitools 5 I/O library for this game. Changes apply the next "
+                         "time the game starts."));
+  form->addRow(tr("Enable Bemanitools 5 (BT5) I/O"), enabled);
+
+  QWidget* library_row = new QWidget(group);
+  QHBoxLayout* library_layout = new QHBoxLayout(library_row);
+  library_layout->setContentsMargins(0, 0, 0, 0);
+  QLineEdit* library = new QLineEdit(library_row);
+  library->setText(QString::fromStdString(m_dialog->getStringValue("Bemanitools", "Library", "")));
+  library->setToolTip((io_interface == Arcade::Bemanitools::Interface::DDR) ?
+                        tr("The x64 BT5 library for this game's I/O board, such as ddrio.dll or ddrio-p3io.dll.") :
+                        tr("The x64 BT5 library for this game's I/O board, such as iidxio.dll or iidxio-bio2.dll."));
+  QPushButton* browse = new QPushButton(tr("Browse..."), library_row);
+  library_layout->addWidget(library, 1);
+  library_layout->addWidget(browse);
+  connect(library, &QLineEdit::editingFinished, this, [this, library]() {
+    m_dialog->setStringValue("Bemanitools", "Library", library->text().trimmed().toUtf8().constData());
+  });
+  connect(browse, &QPushButton::clicked, this, [this, library]() {
+    const QString path = QFileDialog::getOpenFileName(this, tr("Select I/O Library"), library->text(),
+                                                      tr("Dynamic Link Libraries (*.dll)"));
+    if (path.isEmpty())
+      return;
+    library->setText(QDir::toNativeSeparators(path));
+    m_dialog->setStringValue("Bemanitools", "Library", library->text().toUtf8().constData());
+  });
+  form->addRow(tr("I/O Library"), library_row);
+
+  QComboBox* poll = new QComboBox(group);
+  ConfigureComboBoxPopup(poll);
+  for (const int interval : {1, 2, 4, 8, 16})
+    poll->addItem(tr("%1 ms").arg(interval), interval);
+  const int poll_index = poll->findData(m_dialog->getIntValue("Bemanitools", "PollInterval", 1));
+  poll->setCurrentIndex(std::max(poll_index, 0));
+  poll->setToolTip(tr("The shortest time between two exchanges with the library. The board's own response time "
+                      "limits the real rate."));
+  connect(poll, &QComboBox::currentIndexChanged, this,
+          [this, poll](int) { m_dialog->setIntValue("Bemanitools", "PollInterval", poll->currentData().toInt()); });
+  form->addRow(tr("Polling Interval"), poll);
+
+  QCheckBox* lights = new QCheckBox(group);
+  lights->setChecked(m_dialog->getBoolValue("Bemanitools", "Lights", true));
+  connect(lights, &QCheckBox::toggled, this,
+          [this](bool value) { m_dialog->setBoolValue("Bemanitools", "Lights", value); });
+  form->addRow(tr("Enable Cabinet Lighting"), lights);
+
+  QCheckBox* display = nullptr;
+  if (io_interface == Arcade::Bemanitools::Interface::IIDX)
+  {
+    display = new QCheckBox(group);
+    display->setChecked(m_dialog->getBoolValue("Bemanitools", "Display", true));
+    display->setToolTip(tr("Show the game's text on the cabinet's 16-segment display."));
+    connect(display, &QCheckBox::toggled, this,
+            [this](bool value) { m_dialog->setBoolValue("Bemanitools", "Display", value); });
+    form->addRow(tr("Enable Cabinet Display"), display);
+  }
+
+  QCheckBox* standard_inputs = new QCheckBox(group);
+  standard_inputs->setChecked(m_dialog->getBoolValue("Bemanitools", "StandardInputs", true));
+  standard_inputs->setToolTip((io_interface == Arcade::Bemanitools::Interface::DDR) ?
+                                tr("Accept this game's button and panel bindings alongside the cabinet.") :
+                                tr("Accept this game's button bindings alongside the cabinet. Turntables and sliders "
+                                   "always come from the cabinet while BT5 I/O is enabled."));
+  connect(standard_inputs, &QCheckBox::toggled, this,
+          [this](bool value) { m_dialog->setBoolValue("Bemanitools", "StandardInputs", value); });
+  form->addRow(tr("Allow Standard Input Bindings"), standard_inputs);
+
+  const auto update_enabled = [library_row, poll, lights, display, standard_inputs](bool value) {
+    for (QWidget* widget : {library_row, static_cast<QWidget*>(poll), static_cast<QWidget*>(lights),
+                            static_cast<QWidget*>(display), static_cast<QWidget*>(standard_inputs)})
+    {
+      if (widget)
+        widget->setEnabled(value);
+    }
+  };
+  update_enabled(enabled->isChecked());
+  connect(enabled, &QCheckBox::toggled, this, [this, update_enabled](bool value) {
+    m_dialog->setBoolValue("Bemanitools", "Enabled", value);
+    update_enabled(value);
+  });
+
+  layout->addWidget(group);
+}
+
 void ArcadeControllerBindingWidget::addSettingsPage(QVBoxLayout* layout)
 {
   const Arcade::ArcadeControllerType type = getType();
-  if (!hasAdditionalSettings())
+  if (!hasControllerSettings())
     return;
 
   if (hasPunchManiaOverlay())
@@ -1295,6 +1442,8 @@ void ArcadeControllerBindingWidget::rebuildPage()
     QWidget* settings = new QWidget(m_tabs);
     QVBoxLayout* settings_layout = new QVBoxLayout(settings);
     addSettingsPage(settings_layout);
+    addCabinetIOSettings(settings_layout);
+    addShortPressSettings(settings_layout);
     m_tabs->addTab(settings, tr("Settings"));
   }
 

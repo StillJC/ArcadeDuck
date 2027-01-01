@@ -30,8 +30,9 @@ void Shutdown();
 /// and three for a DVD.
 u32 GetSeekDigits();
 
-/// Called when a command changes the player's state.
-void SetPlayerState(const DiscPlayer::State& state);
+/// Called when a command changes the player's state. chapter_selected is set if the command selected a chapter, the
+/// current one included.
+void SetPlayerState(const DiscPlayer::State& state, bool chapter_selected);
 
 /// Brings the picture up to the current emulated time. Returns false if there is none.
 bool UpdateFrame(Frame* frame);

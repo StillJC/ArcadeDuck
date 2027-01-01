@@ -2,6 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "core/arcade/arcade_rom_loader.h"
+#include "core/host.h"
+#include "core/system.h"
+
+#include "util/ini_settings_interface.h"
 
 #include "common/error.h"
 #include "common/file_system.h"
@@ -19,6 +23,7 @@
 #include <cstdio>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <span>
 #include <unordered_map>
 #include <unordered_set>
@@ -249,17 +254,23 @@ private:
 };
 
 std::unordered_map<std::string, std::unique_ptr<SevenZipArchive>> s_seven_zip_archive_cache;
+std::vector<std::string> s_modified_game_files;
 
 bool IsSevenZipPath(std::string_view path)
 {
   return StringUtil::EqualNoCase(Path::GetExtension(path), "7z");
 }
 
+bool ROMNameMatches(std::string_view member_name, const Database::ROMDefinition& rom)
+{
+  return StringUtil::EqualNoCase(member_name, rom.name) ||
+         StringUtil::EqualNoCase(Path::GetFileName(member_name), rom.name);
+}
+
 bool ROMMetadataMatches(std::string_view member_name, u64 member_size, u32 member_crc32, bool member_has_crc32,
                         const Database::ROMDefinition& rom)
 {
-  const bool name_matches = StringUtil::EqualNoCase(member_name, rom.name) ||
-                            StringUtil::EqualNoCase(Path::GetFileName(member_name), rom.name);
+  const bool name_matches = ROMNameMatches(member_name, rom);
   const bool size_matches = member_size == rom.size;
   const bool known_crc = member_crc32 == rom.crc32 || rom.alternate_crc32 == member_crc32;
   const bool crc_matches = !rom.has_crc32 || !member_has_crc32 || known_crc;
@@ -267,41 +278,101 @@ bool ROMMetadataMatches(std::string_view member_name, u64 member_size, u32 membe
   return (name_matches && size_matches && crc_matches) || crc_fallback_matches;
 }
 
-bool ValidateROMData(const Database::ROMDefinition& rom, std::span<const u8> data, Error* error)
+// A modified ROM keeps the name of the ROM it replaces. Members that are an original dump of any ROM in the
+// parent/clone family belong to that ROM, so a clone never picks up its parent's version of a file.
+bool ModifiedROMNameMatches(std::string_view member_name, u32 member_crc32, bool member_has_crc32,
+                            const Database::ROMDefinition& rom, std::span<const u32> family_crcs)
 {
-  bool primary_crc_matches = true;
-  bool alternate_crc_matches = false;
-  if (rom.has_crc32)
+  return ROMNameMatches(member_name, rom) &&
+         !(member_has_crc32 && std::find(family_crcs.begin(), family_crcs.end(), member_crc32) != family_crcs.end());
+}
+
+std::vector<u32> GetFamilyROMCRCs(const Database::GameDefinition& game)
+{
+  const Database::GameDefinition* root = &game;
+  for (size_t depth = 0; !root->parent.empty() && depth < Database::GetGames().size(); depth++)
   {
-    EnsureSevenZipCRCTable();
-    const u32 crc32 = static_cast<u32>(CrcCalc(data.data(), data.size()));
-    primary_crc_matches = crc32 == rom.crc32;
-    alternate_crc_matches = rom.alternate_crc32 == crc32;
-    if (!primary_crc_matches && !alternate_crc_matches)
-    {
-      if (rom.alternate_crc32)
-        Error::SetStringFmt(error, "Arcade ROM '{}' has CRC32 {:08x}, expected {:08x} or {:08x}.", rom.name,
-                            crc32, rom.crc32, *rom.alternate_crc32);
-      else
-        Error::SetStringFmt(error, "Arcade ROM '{}' has CRC32 {:08x}, expected {:08x}.", rom.name, crc32, rom.crc32);
-      return false;
-    }
+    const Database::GameDefinition* const parent = Database::GetGame(root->parent);
+    if (!parent)
+      break;
+    root = parent;
   }
 
-  if (rom.sha1.empty())
+  std::vector<u32> crcs;
+  const auto add_game = [&crcs](const Database::GameDefinition& member) {
+    for (const Database::ROMDefinition& rom : member.roms)
+    {
+      if (rom.has_crc32)
+        crcs.push_back(rom.crc32);
+      if (rom.alternate_crc32)
+        crcs.push_back(*rom.alternate_crc32);
+    }
+  };
+  add_game(*root);
+  for (const Database::GameDefinition* clone : Database::GetClones(root->id))
+    add_game(*clone);
+  return crcs;
+}
+
+bool IsFirmwareROM(const Database::GameDefinition& game, const Database::ROMDefinition& rom)
+{
+  for (const Database::FirmwareDefinition* firmware : Database::GetGameFirmware(game))
+  {
+    if (std::any_of(firmware->roms.begin(), firmware->roms.end(), [&rom](const Database::ROMDefinition& firmware_rom) {
+          return rom.size == firmware_rom.size && StringUtil::EqualNoCase(rom.sha1, firmware_rom.sha1);
+        }))
+    {
+      return true;
+    }
+  }
+  return false;
+}
+
+// Game ROMs pass the game so a checksum mismatch can be accepted as a modification; firmware passes nullptr.
+bool ValidateROMData(const Database::ROMDefinition& rom, std::span<const u8> data,
+                     const Database::GameDefinition* game, Error* error)
+{
+  EnsureSevenZipCRCTable();
+  const u32 crc32 = static_cast<u32>(CrcCalc(data.data(), data.size()));
+  const bool primary_crc_matches = !rom.has_crc32 || crc32 == rom.crc32;
+  const bool alternate_crc_matches = rom.has_crc32 && rom.alternate_crc32 == crc32;
+  if ((primary_crc_matches || alternate_crc_matches) && rom.sha1.empty())
     return true;
 
   auto digest = SHA1Digest::GetDigest(data);
   const std::string digest_string = SHA1Digest::DigestToString(digest);
   if ((primary_crc_matches && StringUtil::EqualNoCase(digest_string, rom.sha1)) ||
       (alternate_crc_matches && StringUtil::EqualNoCase(digest_string, rom.alternate_sha1)))
+  {
     return true;
+  }
 
-  if (alternate_crc_matches)
+  if (game)
+  {
+    std::string expected = rom.has_crc32 ? fmt::format("CRC32 {:08x}", rom.crc32) : std::string();
+    if (!rom.sha1.empty())
+      expected.append(expected.empty() ? "" : " ").append("SHA-1 ").append(rom.sha1);
+    if (AcceptModifiedGameFile(*game, rom.name, expected, fmt::format("CRC32 {:08x} SHA-1 {}", crc32, digest_string)))
+      return true;
+  }
+
+  if (!primary_crc_matches && !alternate_crc_matches)
+  {
+    if (rom.alternate_crc32)
+      Error::SetStringFmt(error, "Arcade ROM '{}' has CRC32 {:08x}, expected {:08x} or {:08x}.", rom.name, crc32,
+                          rom.crc32, *rom.alternate_crc32);
+    else
+      Error::SetStringFmt(error, "Arcade ROM '{}' has CRC32 {:08x}, expected {:08x}.", rom.name, crc32, rom.crc32);
+  }
+  else if (alternate_crc_matches)
+  {
     Error::SetStringFmt(error, "Arcade ROM '{}' has SHA-1 {}, which does not match its accepted checksum pair.",
                         rom.name, digest_string);
+  }
   else
+  {
     Error::SetStringFmt(error, "Arcade ROM '{}' has SHA-1 {}, expected {}.", rom.name, digest_string, rom.sha1);
+  }
   return false;
 }
 
@@ -366,8 +437,11 @@ bool ReadArchiveMembers(std::string_view archive_path, std::vector<ArchiveMember
                                        ReadZipArchiveMembers(archive_path, members);
 }
 
+// modified_family_crcs selects the name-only match used for modified game ROMs.
 LoadResult TryLoadROMFromZipArchive(std::string_view archive_path, const Database::ROMDefinition& rom,
-                                    std::vector<u8>* data, Error* error)
+                                    const Database::GameDefinition* game,
+                                    const std::vector<u32>* modified_family_crcs, std::vector<u8>* data,
+                                    Error* error)
 {
   const std::string archive_path_string(archive_path);
   unzFile zf = MinizipHelpers::OpenUnzFile(archive_path_string.c_str());
@@ -396,9 +470,19 @@ LoadResult TryLoadROMFromZipArchive(std::string_view archive_path, const Databas
     }
 
     member_name[sizeof(member_name) - 1] = '\0';
-    if (ROMMetadataMatches(member_name, static_cast<u64>(file_info.uncompressed_size),
-                           static_cast<u32>(file_info.crc), true, rom))
+    const u64 member_size = static_cast<u64>(file_info.uncompressed_size);
+    const u32 member_crc32 = static_cast<u32>(file_info.crc);
+    if (modified_family_crcs ? ModifiedROMNameMatches(member_name, member_crc32, true, rom, *modified_family_crcs) :
+                               ROMMetadataMatches(member_name, member_size, member_crc32, true, rom))
     {
+      if (member_size != rom.size)
+      {
+        unzClose(zf);
+        Error::SetStringFmt(error, "Arcade ROM '{}' in '{}' has size {}, expected {} bytes.", rom.name, archive_path,
+                            member_size, rom.size);
+        return LoadResult::Error;
+      }
+
       if (unzOpenCurrentFile(zf) != UNZ_OK)
       {
         unzClose(zf);
@@ -430,7 +514,7 @@ LoadResult TryLoadROMFromZipArchive(std::string_view archive_path, const Databas
         return LoadResult::Error;
       }
 
-      if (!ValidateROMData(rom, std::span<const u8>(data->data(), data->size()), error))
+      if (!ValidateROMData(rom, std::span<const u8>(data->data(), data->size()), game, error))
       {
         unzClose(zf);
         return LoadResult::Error;
@@ -472,7 +556,9 @@ SevenZipArchive* GetCachedSevenZipArchive(std::string_view archive_path, Error* 
 }
 
 LoadResult TryLoadROMFromSevenZipArchive(std::string_view archive_path, const Database::ROMDefinition& rom,
-                                         std::vector<u8>* data, Error* error)
+                                         const Database::GameDefinition* game,
+                                         const std::vector<u32>* modified_family_crcs, std::vector<u8>* data,
+                                         Error* error)
 {
   SevenZipArchive* const archive = GetCachedSevenZipArchive(archive_path, error);
   if (!archive)
@@ -484,8 +570,12 @@ LoadResult TryLoadROMFromSevenZipArchive(std::string_view archive_path, const Da
       continue;
 
     const ArchiveMemberInfo member = archive->GetMemberInfo(index);
-    if (!ROMMetadataMatches(member.name, member.size, member.crc32, member.has_crc32, rom))
+    if (modified_family_crcs ?
+          !ModifiedROMNameMatches(member.name, member.crc32, member.has_crc32, rom, *modified_family_crcs) :
+          !ROMMetadataMatches(member.name, member.size, member.crc32, member.has_crc32, rom))
+    {
       continue;
+    }
 
     if (!archive->ExtractMember(index, data, error))
     {
@@ -500,7 +590,7 @@ LoadResult TryLoadROMFromSevenZipArchive(std::string_view archive_path, const Da
       return LoadResult::Error;
     }
 
-    if (!ValidateROMData(rom, std::span<const u8>(data->data(), data->size()), error))
+    if (!ValidateROMData(rom, std::span<const u8>(data->data(), data->size()), game, error))
       return LoadResult::Error;
 
     VERBOSE_LOG("Loaded arcade ROM '{}' from '{}' member='{}'.", rom.name, archive_path, member.name);
@@ -511,10 +601,59 @@ LoadResult TryLoadROMFromSevenZipArchive(std::string_view archive_path, const Da
 }
 
 LoadResult TryLoadROMFromArchive(std::string_view archive_path, const Database::ROMDefinition& rom,
+                                 const Database::GameDefinition* game, const std::vector<u32>* modified_family_crcs,
                                  std::vector<u8>* data, Error* error)
 {
-  return IsSevenZipPath(archive_path) ? TryLoadROMFromSevenZipArchive(archive_path, rom, data, error) :
-                                       TryLoadROMFromZipArchive(archive_path, rom, data, error);
+  return IsSevenZipPath(archive_path) ?
+           TryLoadROMFromSevenZipArchive(archive_path, rom, game, modified_family_crcs, data, error) :
+           TryLoadROMFromZipArchive(archive_path, rom, game, modified_family_crcs, data, error);
+}
+
+bool LoadROMFromArchivePaths(std::span<const std::string> archive_paths, const Database::ROMDefinition& rom,
+                             const Database::GameDefinition* game, std::vector<u8>* data, Error* error)
+{
+  // Firmware listed among a game's ROMs is verified as firmware.
+  const Database::GameDefinition* const modifiable_game = (game && !IsFirmwareROM(*game, rom)) ? game : nullptr;
+  bool had_error = false;
+  std::optional<bool> modified_allowed;
+  std::vector<u32> family_crcs;
+  for (const std::string& archive_path : archive_paths)
+  {
+    LoadResult result = TryLoadROMFromArchive(archive_path, rom, modifiable_game, nullptr, data, error);
+
+    // A modified game ROM no longer matches its checksums, so it is looked for by name in the same archive before an
+    // original is taken from a later one.
+    if (result == LoadResult::NotFound && modifiable_game)
+    {
+      if (!modified_allowed.has_value())
+      {
+        modified_allowed = AreModifiedGameFilesAllowed(*modifiable_game);
+        if (*modified_allowed)
+          family_crcs = GetFamilyROMCRCs(*modifiable_game);
+      }
+      if (*modified_allowed)
+        result = TryLoadROMFromArchive(archive_path, rom, modifiable_game, &family_crcs, data, error);
+    }
+
+    if (result == LoadResult::Loaded)
+      return true;
+    if (result == LoadResult::Error)
+      had_error = true;
+  }
+
+  if (had_error)
+    return false;
+
+  std::string searched_paths;
+  for (const std::string& archive_path : archive_paths)
+  {
+    if (!searched_paths.empty())
+      searched_paths.append("\n");
+    searched_paths.append("  ").append(archive_path);
+  }
+
+  Error::SetStringFmt(error, "Required arcade ROM '{}' was not found in:\n{}", rom.name, searched_paths);
+  return false;
 }
 
 } // namespace
@@ -575,7 +714,7 @@ std::vector<std::string> GetFirmwareArchiveSearchPaths(
 bool LoadROMFromArchive(std::string_view archive_path, const Database::ROMDefinition& rom, std::vector<u8>* data,
                         Error* error)
 {
-  const LoadResult result = TryLoadROMFromArchive(archive_path, rom, data, error);
+  const LoadResult result = TryLoadROMFromArchive(archive_path, rom, nullptr, nullptr, data, error);
   if (result == LoadResult::Loaded)
     return true;
   if (result == LoadResult::Error)
@@ -588,36 +727,20 @@ bool LoadROMFromArchive(std::string_view archive_path, const Database::ROMDefini
 bool LoadROMFromArchives(std::span<const std::string> archive_paths, const Database::ROMDefinition& rom,
                          std::vector<u8>* data, Error* error)
 {
-  bool had_error = false;
-  for (const std::string& archive_path : archive_paths)
-  {
-    const LoadResult result = TryLoadROMFromArchive(archive_path, rom, data, error);
-    if (result == LoadResult::Loaded)
-      return true;
-    if (result == LoadResult::Error)
-      had_error = true;
-  }
-
-  if (had_error)
-    return false;
-
-  std::string searched_paths;
-  for (const std::string& archive_path : archive_paths)
-  {
-    if (!searched_paths.empty())
-      searched_paths.append("\n");
-    searched_paths.append("  ").append(archive_path);
-  }
-
-  Error::SetStringFmt(error, "Required arcade ROM '{}' was not found in:\n{}", rom.name, searched_paths);
-  return false;
+  return LoadROMFromArchivePaths(archive_paths, rom, nullptr, data, error);
 }
 
 bool LoadGameROM(std::string_view archive_path, const Database::GameDefinition& game,
                  const Database::ROMDefinition& rom, std::vector<u8>* data, Error* error)
 {
   const std::vector<std::string> archive_paths = Database::GetROMArchiveSearchPaths(archive_path, game);
-  return LoadROMFromArchives(archive_paths, rom, data, error);
+  return LoadROMFromArchivePaths(archive_paths, rom, &game, data, error);
+}
+
+bool LoadGameROM(std::span<const std::string> archive_paths, const Database::GameDefinition& game,
+                 const Database::ROMDefinition& rom, std::vector<u8>* data, Error* error)
+{
+  return LoadROMFromArchivePaths(archive_paths, rom, &game, data, error);
 }
 
 bool LoadGameROMByRole(std::string_view archive_path, const Database::GameDefinition& game, std::string_view role,
@@ -670,6 +793,8 @@ bool CanResolveGameROMs(std::string_view archive_path, const Database::GameDefin
     return false;
   }
 
+  std::optional<bool> modified_allowed;
+  std::vector<u32> family_crcs;
   for (const Database::ROMDefinition& rom : game.roms)
   {
     if (!rom.required)
@@ -698,12 +823,81 @@ bool CanResolveGameROMs(std::string_view archive_path, const Database::GameDefin
 
     if (!found)
     {
+      if (!modified_allowed.has_value())
+        modified_allowed = AreModifiedGameFilesAllowed(game);
+      if (*modified_allowed)
+      {
+        if (family_crcs.empty())
+          family_crcs = GetFamilyROMCRCs(game);
+        for (const std::vector<ArchiveMemberInfo>& members : archive_members)
+        {
+          if (std::any_of(members.begin(), members.end(), [&rom, &family_crcs](const ArchiveMemberInfo& member) {
+                return member.size == rom.size &&
+                       ModifiedROMNameMatches(member.name, member.crc32, member.has_crc32, rom, family_crcs);
+              }))
+          {
+            found = true;
+            break;
+          }
+        }
+      }
+    }
+
+    if (!found)
+    {
       VERBOSE_LOG("Required arcade ROM '{}' is unavailable while resolving game '{}'.", rom.name, game.id);
       return false;
     }
   }
 
   return true;
+}
+
+bool AreModifiedGameFilesAllowed(const Database::GameDefinition& game)
+{
+  bool allowed = Host::GetBaseBoolSettingValue("ArcadeMachine", "AllowModifiedGameFiles", false);
+  if (!Host::GetBaseBoolSettingValue("Main", "ApplyGameSettings", true))
+    return allowed;
+
+  // A clone's settings are created from its parent's on first launch, so until then the parent's apply.
+  for (const std::string& id : {game.id, game.parent})
+  {
+    if (id.empty())
+      continue;
+
+    INISettingsInterface game_settings(System::GetGameSettingsPath(id));
+    if (!FileSystem::FileExists(game_settings.GetFileName().c_str()))
+      continue;
+
+    if (game_settings.Load())
+      game_settings.GetBoolValue("ArcadeMachine", "AllowModifiedGameFiles", &allowed);
+    break;
+  }
+
+  return allowed;
+}
+
+bool AcceptModifiedGameFile(const Database::GameDefinition& game, std::string_view file, std::string_view expected,
+                            std::string_view actual)
+{
+  if (!AreModifiedGameFilesAllowed(game))
+    return false;
+
+  WARNING_LOG("Accepted modified game file for '{}': '{}' expected {}, got {}.", game.id, file, expected, actual);
+  std::string record = fmt::format("{}:{}", Path::GetFileName(file), actual);
+  if (std::find(s_modified_game_files.begin(), s_modified_game_files.end(), record) == s_modified_game_files.end())
+    s_modified_game_files.push_back(std::move(record));
+  return true;
+}
+
+void ResetModifiedGameFiles()
+{
+  s_modified_game_files.clear();
+}
+
+const std::vector<std::string>& GetModifiedGameFiles()
+{
+  return s_modified_game_files;
 }
 
 } // namespace Arcade

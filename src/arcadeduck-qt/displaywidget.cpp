@@ -22,6 +22,10 @@
 #include <QtCore/QTimer>
 #include <QtGui/QGuiApplication>
 #include <QtGui/QKeyEvent>
+#include <QtGui/QAction>
+#include <QtWidgets/QMenuBar>
+#include <QtWidgets/QMenu>
+#include <QtWidgets/QMainWindow>
 #include <QtGui/QScreen>
 #include <QtGui/QWindow>
 #include <QtGui/QWindowStateChangeEvent>
@@ -30,6 +34,47 @@
 
 #ifdef _WIN32
 #include "common/windows_headers.h"
+#include "win32rawkeyboard.h"
+
+// The display widget that has the keyboard, for the Raw Input keyboard.
+static DisplayWidget* s_keyboard_focus_widget = nullptr;
+
+static void AddShortcut(std::vector<std::uint32_t>& shortcuts, const QKeySequence& sequence)
+{
+  if (sequence.count() == 1)
+    shortcuts.push_back(static_cast<std::uint32_t>(sequence[0].toCombined()));
+}
+
+static void AddMenuShortcuts(std::vector<std::uint32_t>& shortcuts, const QList<QAction*>& actions)
+{
+  for (const QAction* action : actions)
+  {
+    if (!action->isEnabled())
+      continue;
+
+    for (const QKeySequence& sequence : action->shortcuts())
+      AddShortcut(shortcuts, sequence);
+    if (action->menu())
+      AddMenuShortcuts(shortcuts, action->menu()->actions());
+  }
+}
+
+// What Qt takes from the key presses of this window before they reach the display: menu shortcuts, and the Alt
+// mnemonics of the menu bar. Only a visible menu bar has any.
+static void UpdateRawKeyboardShortcuts(QWidget* window)
+{
+  std::vector<std::uint32_t> shortcuts;
+  const QMainWindow* main_window = qobject_cast<QMainWindow*>(window);
+  const QMenuBar* menu_bar = main_window ? qobject_cast<QMenuBar*>(main_window->menuWidget()) : nullptr;
+  if (menu_bar && menu_bar->isVisible())
+  {
+    for (const QAction* action : menu_bar->actions())
+      AddShortcut(shortcuts, QKeySequence::mnemonic(action->text()));
+    AddMenuShortcuts(shortcuts, menu_bar->actions());
+  }
+
+  Win32RawKeyboard::SetShortcuts(std::move(shortcuts));
+}
 
 static void ConstrainWindowSizingRectTo16By9(RECT* rect, WPARAM edge, LONG extra_width, LONG extra_height)
 {
@@ -94,7 +139,35 @@ DisplayWidget::DisplayWidget(QWidget* parent) : QWidget(parent)
   setMouseTracking(true);
 }
 
-DisplayWidget::~DisplayWidget() = default;
+DisplayWidget::~DisplayWidget()
+{
+  setRawKeyboardFocus(false);
+}
+
+void DisplayWidget::cancelHeldKeys()
+{
+  // Only the presses this widget passed on. Their releases may go to another window.
+  const std::vector<u32> keys = std::move(m_keys_forwarded);
+  m_keys_forwarded.clear();
+  m_keys_pressed_with_modifiers.clear();
+  for (const u32 key : keys)
+    emit windowKeyCancelled(static_cast<int>(key));
+}
+
+void DisplayWidget::setRawKeyboardFocus(bool focused)
+{
+#ifdef _WIN32
+  // A widget being replaced must not take the focus away from its successor.
+  if (!focused && s_keyboard_focus_widget != this)
+    return;
+
+  s_keyboard_focus_widget = focused ? this : nullptr;
+  if (focused)
+    UpdateRawKeyboardShortcuts(window());
+  Win32RawKeyboard::SetFocusWindow(focused ? reinterpret_cast<HWND>(window()->winId()) : nullptr);
+  emit windowKeyboardFocusChanged(focused);
+#endif
+}
 
 int DisplayWidget::scaledWindowWidth() const
 {
@@ -268,6 +341,9 @@ void DisplayWidget::destroy()
 {
   m_destroying = true;
 
+  // A widget can be deleted without receiving a focus-out event.
+  cancelHeldKeys();
+
 #ifdef _WIN32
   if (m_clip_mouse_enabled)
     ClipCursor(nullptr);
@@ -371,6 +447,28 @@ bool DisplayWidget::event(QEvent* event)
         m_keys_pressed_with_modifiers.push_back(key);
       }
 
+      // The keys passed on and still held, to cancel them if the focus is lost.
+      const auto forwarded = std::find(m_keys_forwarded.begin(), m_keys_forwarded.end(), key);
+#ifdef _WIN32
+      // While the Raw Input keyboard runs, keys reach the emulator from there. Releases of keys that were pressed
+      // through Qt still pass. Text fields in the overlay keep their keys on this path, in order with the characters
+      // typed.
+      if (Win32RawKeyboard::IsRunning() &&
+          (pressed ? !ImGuiManager::WantsTextInput() : forwarded == m_keys_forwarded.end()))
+      {
+        return true;
+      }
+#endif
+      if (pressed)
+      {
+        if (forwarded == m_keys_forwarded.end())
+          m_keys_forwarded.push_back(key);
+      }
+      else if (forwarded != m_keys_forwarded.end())
+      {
+        m_keys_forwarded.erase(forwarded);
+      }
+
       emit windowKeyEvent(key, pressed);
       return true;
     }
@@ -379,6 +477,15 @@ bool DisplayWidget::event(QEvent* event)
     {
       QWidget::event(event);
       requestWindowedPointerResync();
+      setRawKeyboardFocus(true);
+      return true;
+    }
+
+    case QEvent::FocusOut:
+    {
+      QWidget::event(event);
+      cancelHeldKeys();
+      setRawKeyboardFocus(false);
       return true;
     }
 
@@ -466,6 +573,12 @@ bool DisplayWidget::event(QEvent* event)
     case QEvent::Paint:
     case QEvent::Resize:
     {
+#ifdef _WIN32
+      // Going in or out of fullscreen can show or hide the menu bar without changing the focus.
+      if (s_keyboard_focus_widget == this)
+        UpdateRawKeyboardShortcuts(window());
+#endif
+
       QWidget::event(event);
 #ifndef _WIN32
       if (event->type() == QEvent::Resize && m_bezel_aspect_ratio_lock_enabled && isWindow() && !isFullScreen() &&
