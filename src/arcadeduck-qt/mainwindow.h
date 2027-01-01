@@ -231,6 +231,7 @@ private:
   void switchToGameListView();
   void switchToEmulationView();
   void saveStateToConfig();
+  void cancelStartupAndExit();
   void restoreStateFromConfig();
   void saveDisplayWindowGeometryToConfig();
   void restoreDisplayWindowGeometryFromConfig();

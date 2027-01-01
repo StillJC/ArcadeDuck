@@ -373,6 +373,7 @@ static bool s_use_central_widget = false;
 
 // UI thread VM validity.
 static bool s_system_valid = false;
+static bool s_system_starting = false;
 static bool s_system_paused = false;
 static QString s_current_game_title;
 
@@ -1044,6 +1045,7 @@ void MainWindow::onMouseModeRequested(bool relative_mode, bool hide_cursor)
 void MainWindow::onSystemStarting()
 {
   s_system_valid = false;
+  s_system_starting = true;
   s_system_paused = false;
 
   updateEmulationActions(true, false, Achievements::IsHardcoreModeActive());
@@ -1052,6 +1054,7 @@ void MainWindow::onSystemStarting()
 void MainWindow::onSystemStarted()
 {
   s_system_valid = true;
+  s_system_starting = false;
   updateEmulationActions(false, true, Achievements::IsHardcoreModeActive());
   updateWindowTitle();
   updateStatusBarWidgetVisibility();
@@ -1102,6 +1105,7 @@ void MainWindow::onSystemDestroyed()
   }
 
   s_system_valid = false;
+  s_system_starting = false;
   s_system_paused = false;
   setBezelAspectRatioLockEnabled(false);
   destroyCabinetLEDWindow();
@@ -3052,8 +3056,24 @@ void MainWindow::showEvent(QShowEvent* event)
     m_game_list_widget->resizeTableViewColumnsToFit();
 }
 
+void MainWindow::cancelStartupAndExit()
+{
+  // The emulation thread is still booting and using the display. Cancel the boot, and exit once it reports the system
+  // destroyed; releasing the display from here would take the GPU device from under it.
+  saveStateToConfig();
+  m_is_closing = true;
+  g_emu_thread->shutdownSystem(false);
+}
+
 void MainWindow::closeEvent(QCloseEvent* event)
 {
+  if (s_system_starting)
+  {
+    event->ignore();
+    cancelStartupAndExit();
+    return;
+  }
+
   // If there's no VM, we can just exit as normal.
   if (!s_system_valid || !m_display_created)
   {
@@ -3249,6 +3269,12 @@ bool MainWindow::requestShutdown(bool allow_confirm /* = true */, bool allow_sav
 
 void MainWindow::requestExit(bool allow_confirm /* = true */)
 {
+  if (s_system_starting)
+  {
+    cancelStartupAndExit();
+    return;
+  }
+
   // this is block, because otherwise closeEvent() will also prompt
   if (!requestShutdown(allow_confirm, true, g_settings.save_state_on_exit))
     return;

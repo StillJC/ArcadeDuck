@@ -1059,6 +1059,10 @@ void EmuThread::bootSystem(std::shared_ptr<SystemBootParameters> params)
   Error error;
   if (!System::BootSystem(std::move(*params), &error))
   {
+    // A boot the user cancelled by closing the window is not an error.
+    if (System::IsStartupCancelled())
+      return;
+
     const QString message = IsSaveStateUnsupportedError(error) ?
                               QString::fromUtf8(System::GetSaveStateUnsupportedMessage()) :
                               tr("Failed to boot system: %1").arg(QString::fromStdString(error.GetDescription()));

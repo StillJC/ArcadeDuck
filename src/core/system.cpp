@@ -1306,7 +1306,12 @@ std::unique_ptr<INISettingsInterface> System::LoadGameSettings(std::string_view 
   {
     INISettingsInterface legacy_profile(GetInputProfilePath(profile_name));
     Error profile_error;
-    if (legacy_profile.Load(&profile_error))
+    if (!FileSystem::FileExists(legacy_profile.GetFileName().c_str()))
+    {
+      // A deleted profile must not block the game's settings. Its name is dropped below.
+      WARNING_LOG("Arcade input profile '{}' for '{}' no longer exists.", profile_name, game->id);
+    }
+    else if (legacy_profile.Load(&profile_error))
     {
       for (u32 port = 0; port < Arcade::NUM_ARCADE_CONTROLLER_PORTS; port++)
         settings->ClearSection(fmt::format("ArcadeControllerPort{}", port + 1).c_str());
@@ -1955,7 +1960,29 @@ bool System::BootSystem(SystemBootParameters parameters, Error* error)
     const bool preflight_succeeded = arcade_machine_handler->Preflight(*arcade_boot_context, error);
     Arcade::ClearROMArchiveCache();
     if (!preflight_succeeded)
+    {
+      // Loader errors list only the archives that exist, so name a missing firmware archive here. Only for a failure on a
+      // firmware ROM: games that carry their firmware fail on other files without needing the BIOS folder.
+      const Arcade::Database::FirmwareDefinition* const firmware = arcade_boot_context->firmware_definition;
+      if (firmware && error &&
+          std::any_of(firmware->roms.begin(), firmware->roms.end(),
+                      [description = error->GetDescription()](const Arcade::Database::ROMDefinition& rom) {
+                        return description.find(fmt::format("'{}'", rom.name)) != std::string::npos;
+                      }))
+      {
+        const std::string_view firmware_title = Path::GetFileTitle(firmware->archive_name);
+        const std::vector<std::string> paths = Arcade::GetFirmwareArchiveSearchPaths(
+          parameters.filename, *arcade_game, EmuFolders::Bios, firmware->archive_name);
+        if (std::none_of(paths.begin(), paths.end(), [firmware_title](const std::string& path) {
+              return StringUtil::EqualNoCase(Path::GetFileTitle(path), firmware_title);
+            }))
+        {
+          Error::AddSuffixFmt(error, "\nFirmware archive '{}' was not found in the BIOS folder '{}'.",
+                              firmware->archive_name, EmuFolders::Bios);
+        }
+      }
       return false;
+    }
   }
 
   const bool supports_save_states =
@@ -2714,6 +2741,10 @@ void System::FrameDone()
     }
   }
 
+  // The host work above may have shut the system down.
+  if (!g_gpu)
+    return;
+
   g_gpu->RestoreDeviceContext();
 
   // Update perf counters *after* throttling, we want to measure from start-of-frame
@@ -2726,6 +2757,11 @@ void System::RunFrameHostWork()
 {
   ProcessPendingArcadeSave();
   Host::PumpMessagesOnCPUThread();
+
+  // A queued shutdown runs from the message pump, and destroys the system at once when the CPU is not executing.
+  if (!g_gpu)
+    return;
+
   InputManager::PollSources();
   StepArcadeInputFrame();
   g_gpu->RestoreDeviceContext();

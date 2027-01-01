@@ -4021,7 +4021,8 @@ std::optional<SetPeripherals> LoadPeripherals(std::string_view archive_path, std
       image.name = rom.name;
       if (!Arcade::LoadROMFromArchives(firmware_paths, rom, &image.data, &archive_error))
       {
-        WARNING_LOG("System 573 sub-board firmware '{}' is unusable: {}", firmware->id, archive_error.GetDescription());
+        WARNING_LOG("System 573 sub-board firmware '{}' ('{}', BIOS folder '{}') is unusable: {}", firmware->id,
+                    firmware->archive_name, bios_directory, archive_error.GetDescription());
         loaded = false;
         break;
       }
